@@ -23,14 +23,17 @@
 
 ## docs/troubleshooting.md
 
-Entries, each: message as printed, cause, fix.
+Nine entries, each: message as printed, cause, fix (proposal review, suggestion 3):
 
-- Gate marker stale (`gate=stale`, push blocked "gate marker missing or stale").
-- A hook did not fire (install not run, config dir mismatch, `.orca/config.json` missing at the repo root).
-- A session blocked at startup (`role start` message above; answer in the tab, rerun).
-- Ports clash (`portScheme` modulo collision between two tickets; change `slots`/`step` or `base`).
-- `gh` uses the wrong account (direnv `.envrc` token not loaded; `direnv exec <repo> gh …`).
-- `git merge` blocked; test file edit blocked; install stops on another checkout or another config dir.
+1. Gate marker stale (`gate=stale`, push blocked "gate marker missing or stale"); the push block is this entry.
+2. A hook did not fire (install not run, config dir mismatch, `.orca/config.json` missing at the repo root).
+3. A session blocked at startup (`role start` message above; answer in the tab, rerun).
+4. Ports clash (`portScheme` modulo collision between two tickets; change `slots`/`step` or `base`).
+5. `gh` uses the wrong account (direnv `.envrc` token not loaded; `direnv exec <repo> gh …`).
+6. `git merge` blocked.
+7. Test file edit blocked.
+8. Install stops: the install belongs to another checkout.
+9. Install stops: the install is in another config dir.
 
 ## Moves
 
@@ -41,9 +44,10 @@ Entries, each: message as printed, cause, fix.
 
 `tests/config-reference.sh`, standalone and run by `tests/run.sh`:
 
-- Read set: keys from `cfg '\.<key>` in `bin/orca-lc`, `.<key>` lookups on the config in `hooks/*.sh`, top-level keys of `orca.example.json`, and backticked keys the skills name from the config (`reviewPasses`, `applyChecks`, `reviewChecks`, `prShareLimit`, `tracker`), nested keys reduced to their top level.
+- Read set, from code and skills only: keys from `cfg '\.<key>` in `bin/orca-lc`, `.<key>` lookups on the config in `hooks/*.sh`, and the skill-read keys (`reviewPasses`, `applyChecks`, `reviewChecks`, `prShareLimit`, `tracker`), nested keys reduced to their top level. The skill list is maintained by hand in the test: the skills read keys in prose, with no pattern to grep; a new skill-read key is added there in the same change (proposal review, suggestion 2).
 - Reference set: first-column backticked keys of the table in `docs/configuration.md`.
-- Fails, naming the key, on any key in one set and not the other.
+- Example set: top-level keys of `orca.example.json`.
+- Fails, naming the key, when read ≠ reference, or when the example has a key not in the reference (proposal review, should-fix 1).
 
 ## Decisions
 
