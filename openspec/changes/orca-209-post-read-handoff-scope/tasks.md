@@ -1,0 +1,13 @@
+## 1. bin/orca-lc
+
+- [ ] 1.1 `cmd_handoff consume`: after the archive skip and existence check, refuse (`die`, exit 1, nothing moved) unless the file's physical directory's parent is the physical `$(shared)/handoffs` and `fm role "$f"` is non-empty (design.md "Change").
+
+## 2. hooks/post-read.sh
+
+- [ ] 2.1 Run consume from the read file's directory first, then from `cwd` when that fails; output, archive skip and writer skip unchanged.
+
+## 3. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
+
+- [ ] 3.1 `tests/handoff.test.sh`: the consume cases in design.md "Tests".
+- [ ] 3.2 `tests/hook-post-read.test.sh`: the hook cases in design.md "Tests".
+- [ ] 3.3 Run the affected tests (`orca-lc test-affected`) and the gate (`orca-lc gate`); all pass on Linux.
