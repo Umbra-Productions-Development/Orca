@@ -159,3 +159,18 @@ assert_contains "$out" "mine.txt" "no base: own change listed"
 out=$(cd "$r" && orca-lc test-affected 2>&1)
 assert_contains "$out" "mine.txt" "no base: test-affected own change"
 assert_not_contains "$out" "upstream.txt" "no base: test-affected reached past HEAD~1"
+
+# 15. evidence, baseBranch written with the remote prefix: origin/ is dropped, origin/main fetched (#275)
+r=$(stale_repo '{"project":"proj","gate":"true","baseBranch":"origin/main"}'); om=$(git -C "$r" rev-parse origin/main)
+out=$(evidence "$r")
+assert_contains "$out" "Base: origin/main (fetched)" "prefixed baseBranch: Base line"
+assert_contains "$out" "Merge base: $om" "prefixed baseBranch: merge base is origin/main"
+assert_not_contains "$out" "upstream.txt" "prefixed baseBranch: base-branch commit leaked into the evidence"
+
+# 16. worktree up, prefixed baseBranch, refspec without main: cut from the fetched origin/main (#275)
+r=$(stale_repo '{"project":"proj","gate":"true","baseBranch":"origin/main"}'); d=$(dirname "$r")
+git -C "$r" update-ref refs/remotes/origin/main main
+git -C "$r" config remote.origin.fetch '+refs/heads/t-*:refs/remotes/origin/t-*'
+out=$(wt_up "$r" T-2); assert_status $? 0 "prefixed baseBranch: worktree up failed: $out"
+assert_contains "$out" "base origin/main (fetched)" "prefixed baseBranch: worktree base line"
+[ -f "$d/T-2/upstream.txt" ] || fail "prefixed baseBranch: worktree not cut from the fetched origin/main"

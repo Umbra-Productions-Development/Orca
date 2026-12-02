@@ -113,3 +113,11 @@ assert_contains "$c" "stack init --base main abc-2/one abc-2/two"; assert_eq "$(
 assert_not_contains "$c" "stack add abc-2/two"; assert_contains "$c" "stack add abc-2/three"
 assert_contains "$c" "stack view --short"; assert_contains "$c" "stack submit --auto"; assert_contains "$c" "stack rebase"
 assert_not_contains "$(cat "$GH_STUB/calls")" "pr create"
+
+# ---- baseBranch written with the remote prefix: the parent is stored as the bare branch (#275)
+r=$(new_repo '{"project":"p","gate":"true","stackTool":"git","baseBranch":"origin/main"}'); cd "$r" || exit 1
+out=$(orca-lc stack add two 2>&1); assert_status $? 1 "prefixed baseBranch: stack add on main: $out"; assert_contains "$out" "ticket branch"
+git checkout -q -b abc-5/one; commit one
+orca-lc stack add two >/dev/null || fail "prefixed baseBranch: stack add failed"
+assert_eq "$(git config branch.abc-5/one.orcaParent)" main "prefixed baseBranch: orcaParent"
+assert_eq "$(git config branch.abc-5/one.orcaParentTip)" "$(git rev-parse origin/main)" "prefixed baseBranch: orcaParentTip"
