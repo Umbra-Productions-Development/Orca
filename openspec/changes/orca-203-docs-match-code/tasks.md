@@ -13,4 +13,4 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `orca-lc test-affected` passes, then `orca-lc gate` passes. Tick "Verified on Linux" in the PR notes.
+- [x] 3.1 `orca-lc test-affected` passes, then `orca-lc gate` passes. Tick "Verified on Linux" in the PR notes.
