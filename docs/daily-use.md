@@ -121,7 +121,7 @@ Apply fixes the findings. When the user approves, the review is posted to the PR
 
 ## What persists between tickets
 
-**Discoveries.** When something cost time and a future session would hit it again (a hook block nobody expected, a quirk of the gate), `/discover` records it as one rule with where it is enforced: a hook, a skill, a memory, or nothing yet. With `leakCheck` on, a discovery whose slug, rule or body carries a denylisted term is refused and nothing is written. `orca-lc triage` lists the ones nothing enforces; turning them into hooks or skill text is how the setup gets better.
+**Discoveries.** When something cost time and a future session would hit it again (a hook block nobody expected, a quirk of the gate), `/discover` records it as one rule with where it is enforced: a hook, a skill, a memory, `reference` (a fact that needs no enforcement), or nothing yet. With `leakCheck` on, a discovery whose slug, rule or body carries a denylisted term is refused and nothing is written. `orca-lc discover list` lists them all; `orca-lc triage` lists the ones nothing enforces; turning them into hooks or skill text is how the setup gets better.
 
 ## When a session starts
 
