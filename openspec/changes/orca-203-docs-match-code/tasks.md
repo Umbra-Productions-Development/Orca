@@ -1,7 +1,7 @@
 ## 1. discover list
 
 - [x] 1.1 `tests/discover.test.sh`: add the `discover list` cases in design.md "Test" (`orca-lc test-lock on`, reason in commit body, `orca-lc test-lock off`); confirm they fail before 1.2 via `orca-lc test-affected`.
-- [ ] 1.2 `bin/orca-lc` `cmd_discover`: add the `list` branch per design.md "`discover list`", without creating the directory.
+- [x] 1.2 `bin/orca-lc` `cmd_discover`: add the `list` branch per design.md "`discover list`", without creating the directory.
 - [ ] 1.3 `orca-lc help`: add `discover list` to the discover lines. README lists no discover subcommands, so it needs nothing beyond 2.3 (applyChecks).
 
 ## 2. Docs
