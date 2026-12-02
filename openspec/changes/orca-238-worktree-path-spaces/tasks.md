@@ -1,6 +1,6 @@
 ## 1. bin/orca-lc
 
-- [ ] 1.1 `repo_wts`: replace `awk '/^worktree /{print $2}'` with `sed -n 's/^worktree //p'`. Nothing else changes.
+- [x] 1.1 `repo_wts`: replace `awk '/^worktree /{print $2}'` with `sed -n 's/^worktree //p'`. Nothing else changes.
 
 ## 2. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
 
