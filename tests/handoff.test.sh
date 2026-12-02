@@ -137,6 +137,10 @@ mkdir -p "$h/abc-30/sub"; printf -- '---\nticket: abc-30\nwritten: 2026-01-01T10
 check "consume refuses a handoff without role:" '! "$lc" handoff consume "$h/abc-30/norole.md" 2>/dev/null && [ -f "$h/abc-30/norole.md" ]'
 printf -- "$fmh" >"$h/abc-30/sub/x.md"
 check "consume refuses a file deeper than handoffs/<ticket>/" '! "$lc" handoff consume "$h/abc-30/sub/x.md" 2>/dev/null && [ -f "$h/abc-30/sub/x.md" ]'
+mkdir -p "$repo/docs/archive/handoffs"; printf -- "$fmh" >"$repo/docs/archive/handoffs/guide.md"
+check "consume refuses a non-handoff under an archive/ path" '! "$lc" handoff consume "$repo/docs/archive/handoffs/guide.md" 2>/dev/null && [ -f "$repo/docs/archive/handoffs/guide.md" ]'
+mkdir -p "$h/abc-30/archive"; printf -- "$fmh" >"$h/abc-30/archive/x.md"
+check "consume refuses an already archived handoff" '! "$lc" handoff consume "$h/abc-30/archive/x.md" 2>/dev/null && [ -f "$h/abc-30/archive/x.md" ]'
 rm -rf "$h/abc-30"
 f=$(as s1 handoff write ABC-31 apply)
 check "a written handoff is still consumed" 'as s2 handoff consume "$f" >/dev/null && [ ! -e "$f" ] && [ -n "$(ls "$h/abc-31/archive"/apply-*.md)" ]'

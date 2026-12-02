@@ -46,6 +46,10 @@ mkdir -p "$r/docs/handoffs"; printf -- '---\nticket: abc-9\nrole: apply\nconsume
 out=$(read_in "$r/docs/handoffs/guide.md" "$r")
 assert_eq "$out" "" "Orca repo docs/handoffs file: nothing printed"
 [ -f "$r/docs/handoffs/guide.md" ] && [ ! -e "$r/docs/handoffs/archive" ] || fail "Orca repo docs/handoffs file: untouched"
+mkdir -p "$n/docs/archive/handoffs"; printf -- '---\nticket: abc-9\nrole: apply\nconsumed-by:\n---\n' >"$n/docs/archive/handoffs/guide.md"
+out=$(read_in "$n/docs/archive/handoffs/guide.md" "$n")
+assert_eq "$out" "" "docs/archive/handoffs file: nothing printed"
+[ -f "$n/docs/archive/handoffs/guide.md" ] || fail "docs/archive/handoffs file: untouched"
 f=$(write ABC-5)
 out=$(read_in "$f" "$n")
 [ ! -e "$f" ] || fail "handoff read from another cwd: consumed from its own repo"
