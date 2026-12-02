@@ -375,6 +375,8 @@ pick_base() {
   elif git rev-parse -q --verify "$base_branch^{commit}" >/dev/null; then base=$base_branch base_label="local; fetch failed"
   else base=HEAD~1 base_label="no base"; return 1; fi
 }
+# merge_base_or_die <base> -> the merge base of HEAD and <base>; dies naming <base> when there is none.
+merge_base_or_die() { git merge-base HEAD "$1" 2>/dev/null || die "no merge base between HEAD and $1"; }
 has() { command -v "$1" >/dev/null; }
 ensure_graphs() { # codegraph and codebase-memory indexes for this checkout, when those tools are installed
   has codegraph && { [ -d .codegraph ] || codegraph init >/dev/null 2>&1; }
