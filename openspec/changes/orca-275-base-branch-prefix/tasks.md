@@ -5,7 +5,7 @@
 
 ## 2. Code
 
-- [ ] 2.1 `bin/orca-lc`: add `base_branch` (design.md "Normalising baseBranch"), empty after the strip reading as `main`.
+- [x] 2.1 `bin/orca-lc`: add `base_branch` (design.md "Normalising baseBranch"), empty after the strip reading as `main`.
 - [ ] 2.2 `pick_base` and `cmd_stack` read the base through `base_branch`.
 - [ ] 2.3 `cmd_init`: an existing `baseBranch` starting with `origin/` is proposed without it (design.md "init").
 
