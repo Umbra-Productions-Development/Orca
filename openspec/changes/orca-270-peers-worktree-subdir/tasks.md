@@ -1,7 +1,7 @@
 ## 1. Matching
 
 - [x] 1.1 `bin/orca-lc` `agents_json`: keep an agent whose cwd equals a worktree root or starts with `root + "/"`; take the longest matching root (design.md "Matching").
-- [ ] 1.2 Set `dir` to the matched root's basename; keep `cwd` as the agent's cwd (design.md "Output").
+- [x] 1.2 Set `dir` to the matched root's basename; keep `cwd` as the agent's cwd (design.md "Output").
 
 ## 2. Tests
 
