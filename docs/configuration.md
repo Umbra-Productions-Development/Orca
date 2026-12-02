@@ -29,8 +29,8 @@ Default is what Orca does when the key is absent or empty. Where `orca-lc init` 
 | `standardsFile` | string | none; the `orca-standards` pass is skipped | `"docs/standards.md"` | Path, relative to the repository root, of the coding standards `orca-standards` reads |
 | `reviewExcludes` | string (regex) | none | `"\\.lock$\|^dist/"` | Paths left out of every review pass and check; see [reviewExcludes](#reviewexcludes) |
 | `skipDefaultPasses` | array of strings | none; all three default passes run | `["orca-standards"]` | Default passes not run; see [skipDefaultPasses](#skipdefaultpasses) |
-| `envFiles` | array of strings | none (init: `[".env"]`) | `[".env"]` | Env files copied from the main checkout into each new worktree |
-| `linkPaths` | array of strings | none | `[".envrc"]` | Untracked paths each worktree links back to the main checkout |
+| `envFiles` | array of strings | none (init: `[".env"]`) | `[".env"]` | Env files copied from the main checkout into each new worktree. Literal paths relative to the repository root; no patterns |
+| `linkPaths` | array of strings | none | `[".envrc"]` | Untracked paths each worktree links back to the main checkout. Literal paths relative to the repository root; no patterns |
 | `claude.mcp` | object | none; every session gets Claude Code's usual MCP servers (init: `{}`) | see [claude.mcp](#claudemcp) | Per role, the only MCP servers a session started by `role start` loads |
 | `envCommand` | string | none | `"./scripts/stack-env.sh"` | Command printing the worktree stack's env vars (`KEY=value` lines), loaded before the gate runs |
 | `ports` | array of strings | none | `["web", "db"]` | Port names a ticket's stack needs; each becomes `<NAME>_PORT` in the worktree's `.env.local` |
