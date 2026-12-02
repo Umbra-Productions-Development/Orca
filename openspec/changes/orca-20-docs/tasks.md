@@ -6,5 +6,5 @@
 - [x] 4. `docs/troubleshooting.md`: the eleven entries in design.md, each with the message as the code prints it.
 - [x] 5. README: Requirements, Quickstart and Configuration become a line and a link; Install clone line takes `-b stable`. daily-use.md setup sections become a link, two-checkout layout under "If you also develop Orca", key reference points at configuration.md.
 - [x] 6. Check every link and every quoted message against the code; no WSL2 content.
-- [ ] 7. `orca-lc gate` passes.
+- [x] 7. `orca-lc gate` passes.
 - [ ] 8. Review: follow getting-started literally in a throwaway HOME and sample repo on native Linux (install, adopt, `worktree up`, `role start propose`); record each step and any deviation.
