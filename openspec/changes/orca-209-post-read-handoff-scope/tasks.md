@@ -10,4 +10,4 @@
 
 - [x] 3.1 `tests/handoff.test.sh`: the consume cases in design.md "Tests".
 - [x] 3.2 `tests/hook-post-read.test.sh`: the hook cases in design.md "Tests".
-- [ ] 3.3 Run the affected tests (`orca-lc test-affected`) and the gate (`orca-lc gate`); all pass on Linux.
+- [x] 3.3 Run the affected tests (`orca-lc test-affected`) and the gate (`orca-lc gate`); all pass on Linux.
