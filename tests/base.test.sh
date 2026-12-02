@@ -169,3 +169,11 @@ assert_contains "$out" "Merge base: $om" "explicit remote base: merge base is or
 assert_contains "$out" "--base-branch $om" "explicit remote base: detect_changes gets the merge-base sha"
 assert_contains "$out" "mine.txt" "explicit remote base: own change listed"
 assert_not_contains "$out" "upstream.txt" "explicit remote base: stale local main leaked into the evidence"
+
+# 16. test-affected, no merge base: dies naming the base, as evidence does, before the test command runs
+r=$(new_repo '{"project":"proj","gate":"true","baseBranch":"orphan","testCommand":"echo TESTED"}'); git -C "$r" remote remove origin
+git -C "$r" checkout -q --orphan orphan; echo o > "$r/orphan.txt"; git -C "$r" add -A; git -C "$r" commit -qm orphan
+git -C "$r" checkout -q main; echo two > "$r/two.txt"; git -C "$r" add two.txt; git -C "$r" commit -qm two
+out=$(cd "$r" && orca-lc test-affected 2>&1); assert_status $? 1 "test-affected, no merge base: exited 0: $out"
+assert_contains "$out" "no merge base between HEAD and orphan" "test-affected, no merge base: message"
+assert_not_contains "$out" "TESTED" "test-affected, no merge base: test command ran"
