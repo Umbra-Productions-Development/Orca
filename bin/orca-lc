@@ -495,16 +495,18 @@ cmd_handoff() {
            # shellcheck disable=SC2012
            f=$(ls -t "$(tdir "$d" "$t")"/${r:+$r-[0-9]}*.md 2>/dev/null | head -1); [ -n "$f" ] || die "no handoff for $t ${r:-}"
            cat "$f"; cmd_handoff consume "$f" >/dev/null;;
-    consume) need file "${2:-}"; local f="$2"; case "$f" in */archive/*) return 0;; esac; [ -f "$f" ] || die "no handoff at $f"
-           # Only a direct child of <sharedDir>/handoffs/<ticket>/ with a role: in its front matter is a handoff (#209).
-           # Physical paths, so a worktree's .orca symlink and a symlinked sharedDir both match.
-           local fp hp; fp=$(cd -P "$(dirname "$f")" 2>/dev/null && pwd -P) && hp=$(cd -P "$d" 2>/dev/null && pwd -P) \
-             && [ "$(dirname "$fp")" = "$hp" ] && [ -n "$(fm role "$f")" ] || die "not a handoff under <sharedDir>/handoffs: $f"
+    consume) need file "${2:-}"; local f="$2"; [ -f "$f" ] || die "no handoff at $f"
+           # Only a direct child of <sharedDir>/handoffs/<ticket>/ with a role: in its front matter is a handoff (#209);
+           # anything deeper, archive/ included, is refused. Physical paths, so a worktree's .orca symlink and a
+           # symlinked sharedDir both match.
+           local r fp hp; r=$(fm role "$f")
+           fp=$(cd -P "$(dirname "$f")" 2>/dev/null && pwd -P) && hp=$(cd -P "$d" 2>/dev/null && pwd -P) \
+             && [ "$(dirname "$fp")" = "$hp" ] && [ -n "$r" ] || die "not a handoff under <sharedDir>/handoffs: $f"
            # Archived by role and the second it was written, with -2, -3 on a tie, so same-day handoffs never collide.
-           local r s; r=$(fm role "$f")
+           local s
            s=$(fm written "$f" | sed -n 's/^\([0-9]\{4\}-[0-9][0-9]-[0-9][0-9]\)T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\).*/\1-\2\3\4/p')
            [ -n "$s" ] || s=$(date +%F-%H%M%S)
-           sed -i "2,/^---\$/s/^consumed-by:.*/consumed-by: $(me id) $(date -Is)/" "$f"; mv_free "$f" "$(dirname "$f")/archive" "${r:-handoff}-$s.md";;
+           sed -i "2,/^---\$/s/^consumed-by:.*/consumed-by: $(me id) $(date -Is)/" "$f"; mv_free "$f" "$(dirname "$f")/archive" "$r-$s.md";;
     list)  local o; for o in "$d"/*/; do [ -d "$o" ] && tdir "$d" "$(basename "$o")" >/dev/null; done
            find "$d" -name '*.md' -not -path '*/archive/*' | sort;;
     *) usage "handoff write|read|consume|list";;
