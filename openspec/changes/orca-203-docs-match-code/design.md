@@ -1,0 +1,49 @@
+## Context
+
+One change for three docs bugs triaged together (#203, #160, #111). All three reproduce on origin/main as of 2026-12-02, except that #111's `docs/daily-use.md` half was already fixed by #110; its `orca` skill half remains.
+
+## `discover list`
+
+#203 step 1 needs a command that lists the discoveries directory with the code's defaults. Options weighed:
+
+- `orca-lc triage`: lists only `none` and untagged files, so a discovery already enforced by a hook or skill, or a `reference` one, would be missed and recorded twice. Not enough for "check existing first".
+- A shell expression in the skill re-stating the defaults (`<root>/.orca`, `discoveries`): duplicates `disc_dir` and drifts when a default changes.
+- Making `orca-lc config` print defaults for unset keys: changes a command every hook and script reads, far past this ticket.
+- **`orca-lc discover list`** (chosen): reuses `disc_dir`, so it always lists the folder `discover` writes to.
+
+Behaviour:
+
+- Lists `"$(disc_dir)"/*.md`, not `archive/`. Each tagged file: `printf '%-9s %s  %s\n' <enforced-by> <slug> <rule>` — same column style as `triage` (`<enforced-by>` padded to the width `triage` uses for `none`/`untagged`), slug without `.md`. A file without frontmatter: `untagged  <file name>`, as `triage` prints it.
+- An empty or missing directory prints nothing and exits 0; `list` does not create the directory (unlike the create path, which `mkdir -p`s first — move that `mkdir -p` below the `list` branch or skip it for `list`).
+- `list` takes no arguments; extra arguments are a usage error (exit 2) like other subcommands.
+- `list` becomes a reserved word like `set` and `archive`: `orca-lc discover list "<rule>"` no longer creates a slug named `list`. Acceptable; no existing discovery uses it.
+
+## Test
+
+`tests/discover.test.sh`, in the existing `new_repo` repo, whose default config (`tests/lib.sh`) sets neither `sharedDir` nor `discoveriesDir`:
+
+- `discover list` with no discoveries yet: empty output, status 0, and no discoveries directory created.
+- After creating `some-rule` (none), `hooked` (hook), one `reference`, and the loose untagged file: each appears once with its enforced-by and rule; the untagged file shows as `untagged  loose.md`.
+- After `discover archive` of one: it is no longer listed.
+- `discover list extra`: status 2.
+
+Test edits need the test lock: `orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`.
+
+## Docs wording
+
+- discover skill step 1: ``Check existing discoveries first: `orca-lc discover list`. If one covers it, update that file instead.``
+- discover skill step 3 gains: `` `reference` (a domain fact that needs no enforcement; it stays live and `triage` skips it) ``, placed before `none`.
+- README Configuration: "`orca-lc init` writes the config, proposing each value from the repository, and a rerun edits it."
+- orca skill Handoffs, after "`write` refuses while another session's is unconsumed;": "a session with no session id is refused even over its own and passes `--as <name>`;" then the existing `--as` clause.
+- daily-use Discoveries: "a hook, a skill, a memory, `reference` (a fact that needs no enforcement), or nothing yet", and "`orca-lc discover list` lists them all; `orca-lc triage` lists the ones nothing enforces".
+
+## Decisions
+
+- Bundle #203, #160, #111 as one change and one PR — orchestrator handoff (triage).
+- #203 step 1 uses a new `orca-lc discover list` rather than `triage`, a shell default expression, or defaults in `orca-lc config`; reasons in "`discover list`" above — decided by: user (delegated: recommended option).
+- `discover list` shows live discoveries only, not `archive/`; step 1 is about rules still in force — decided by: user (delegated: recommended option).
+- `discover list` output follows `triage`'s column style and adds the enforced-by value — decided by: user (delegated: recommended option).
+- #160: reword "writes it" to "writes the config" rather than move the `.gitignore` sentence; smallest diff, both fixes were offered in the #159 review suggestion — decided by: user (delegated: recommended option).
+- #111: docs only, in the orca skill; no change to how an id-less session is matched (daily-use already documents `--as`, from #110's review) — decided by: user (delegated: recommended option).
+- `docs/daily-use.md` "Discoveries" also gains `reference`, found during exploration as the same omission as #203 — decided by: user (delegated: recommended option).
+- No spec delta: no `openspec/specs` baseline until #62 — propose.
