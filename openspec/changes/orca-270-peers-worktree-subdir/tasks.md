@@ -10,4 +10,4 @@
 
 ## 3. Docs
 
-- [ ] 3.1 `docs/daily-use.md` (the `orca-lc peers` line) and `skills/orca/SKILL.md` ("Identity, peers, messages"): a peer is a session whose cwd is any worktree of the repo or a directory under one.
+- [x] 3.1 `docs/daily-use.md` (the `orca-lc peers` line) and `skills/orca/SKILL.md` ("Identity, peers, messages"): a peer is a session whose cwd is any worktree of the repo or a directory under one.
