@@ -132,7 +132,7 @@ Open Claude Code in the worktree. The SessionStart hook prints the session's con
 |---|---|
 | `project` | Short project name, used in session names when no ticket applies |
 | `sharedDir` | Absolute path to the main checkout's `.orca`, shared by every worktree |
-| `baseBranch` | Branch new worktrees start from |
+| `baseBranch` | Branch new worktrees start from, as a branch name (`main`); a leading `origin/` is dropped |
 | `gate` | Command that must pass before a push |
 | `leakCheck` | `true`: the gate also runs `orca-lc leak-check` on commits no remote has, and a hit fails it; `discover`, `role start` and `inbox send` refuse denylisted text, and pretool blocks such writes into the shared handoffs and discoveries, and any write there it could not scan (a stale install: re-run `install.sh`). Default off |
 | `gateTimeoutMin` | Minutes before a hung gate is stopped (`ORCA_GATE_TIMEOUT`, exit 124). Fractions allowed. Default `30`; `0` or less sets no limit. Needs `timeout` or `gtimeout` on PATH; without either the limit is not enforced |
