@@ -53,24 +53,12 @@ The orchestrator dispatches `orca-apply` and `orca-review` by default, one at a 
 
 ## Requirements
 
-Required: Claude Code 2.1.318 or later, git, bash, [jq](https://jqlang.org), [gh](https://cli.github.com), [herdr](https://herdr.dev/tui). `install.sh` checks for each one before it changes anything, and stops naming every missing tool with where to get it.
-
-Recommended (`install.sh` offers the ones it has a command for, and lists the others with a link):
-- codegraph and codebase-memory-mcp, for `orca-lc evidence` and `orca-lc test-affected`
-- [direnv](https://direnv.net), for a per-repository GitHub account
-- [openspec](https://github.com/Fission-AI/OpenSpec), the CLI the propose role writes change proposals with
-- the mattpocock-skills Claude Code plugin, only as a fallback for Orca's `grilling` skill (see Install)
-
-Optional:
-- util-linux `flock`, to lock handoff writes; without it `orca-lc` falls back to a mkdir lock. The two locks do not exclude each other, so use one `sharedDir` from one kind of host (not WSL2 and Git Bash on the same checkout).
-- `playwright-mcp` on `PATH`, for the browser tools of `orca-apply` and `orca-review` (`npm i -g @playwright/mcp`, or any tool manager)
-
-A per-worktree stack (`orca-lc worktree up <ticket> --stack`) runs whatever `stackUp` names, so it needs only what that command needs.
+Required: Claude Code 2.1.318 or later, git, bash, jq, gh and herdr, on Linux. The recommended and optional tools, and what each enables, are in [Getting started](docs/getting-started.md#prerequisites).
 
 ## Install
 
 ```bash
-git clone https://github.com/Umbra-Productions-Development/Orca.git
+git clone -b stable https://github.com/Umbra-Productions-Development/Orca.git
 cd Orca && ./install.sh
 ```
 
@@ -115,56 +103,11 @@ It removes the links and copies install recorded, its own directories once they 
 
 ## Quickstart
 
-In the repository you want to work on:
-
-```bash
-orca-lc init            # writes .orca/config.json from what it detects, adds .orca to .gitignore
-orca-lc worktree up ABC-123
-```
-
-Open Claude Code in the worktree. The SessionStart hook prints the session's context and points it at the `orca` skill.
+[Getting started](docs/getting-started.md) takes a repository from `orca-lc init` to a first ticket; [Troubleshooting](docs/troubleshooting.md) covers the first messages you may meet.
 
 ## Configuration
 
-`.orca/config.json`, one per repository, never committed. Its `.gitignore` line is `.orca`, with no trailing slash: `.orca/` matches directories only and misses the `.orca` symlink in each worktree. `orca-lc init` writes it, proposing each value from the repository, and a rerun edits it. `orca.example.json` is the reference for every key.
-
-| Key | What |
-|---|---|
-| `project` | Short project name, used in session names when no ticket applies |
-| `sharedDir` | Absolute path to the main checkout's `.orca`, shared by every worktree |
-| `baseBranch` | Branch new worktrees start from |
-| `gate` | Command that must pass before a push |
-| `leakCheck` | `true`: the gate also runs `orca-lc leak-check` on commits no remote has, and a hit fails it; `discover`, `role start` and `inbox send` refuse denylisted text, and pretool blocks such writes into the shared handoffs and discoveries, and any write there it could not scan (a stale install: re-run `install.sh`). Default off |
-| `gateTimeoutMin` | Minutes before a hung gate is stopped (`ORCA_GATE_TIMEOUT`, exit 124). Fractions allowed. Default `30`; `0` or less sets no limit. Needs `timeout` or `gtimeout` on PATH; without either the limit is not enforced |
-| `testCommand` | Test runner `test-affected` calls with the affected files |
-| `testGlob` | Regex for test file paths, guarded by the test lock. Matched against the edited file's absolute physical path (links resolved), so anchor it to a directory such as `[/\\]tests[/\\]`, not to the repo root (`^tests/` never matches) |
-| `sourceGlob` | Regex for source paths; when set, searches over them get pointed at the code graph |
-| `toolAdvice` | Advise when Bash reads, searches or writes files the dedicated tools cover, once per session per kind. Default `true`; `false` turns it off |
-| `ticketPattern` | Regex for ticket ids in paths and branch names |
-| `tracker` | Where tickets live; sessions ask the user when it is empty |
-| `roles` | Map of tab labels to role names |
-| `reviewPasses` | Review passes run in addition to the three default passes `orca-complexity`, `orca-spec` and `orca-standards` (see the entry format below); naming a default pass does not run it twice |
-| `applyChecks` | Checks the apply session runs before the gate |
-| `reviewChecks` | Checks the review session runs on its own stack |
-| `standardsFile` | Path, relative to the repository root, to the project's coding standards, read by the `orca-standards` pass. Absent: that pass is skipped |
-| `reviewExcludes` | Regex of paths removed from what every review pass and `reviewChecks` entry reads, and from what the `when` patterns of `reviewPasses` and `reviewChecks` match. `applyChecks`, the gate and `orca-verifier` still see the whole diff; the verifier only drops excluded paths from its unasked-change findings |
-| `skipDefaultPasses` | Array of default passes (`orca-complexity`, `orca-spec`, `orca-standards`) not run; each stays in the findings file's passes table as `skipped: off in skipDefaultPasses`, also when `reviewPasses` names it. A name that is not a default pass is ignored and noted in the findings file header. Absent: all three run |
-| `envFiles` | Env files copied into each new worktree |
-| `linkPaths` | Untracked paths each worktree links back to the main checkout |
-| `claude.mcp` | Per role, the MCP servers a session started by `role start` gets, in Claude Code's `--mcp-config` format (`{"mcpServers": {...}}`). The role's session starts with `--strict-mcp-config`, so it loads only these, plus Claude Code's built-in integrations such as `claude-in-chrome`, which strict mode does not drop; an empty `mcpServers` leaves only those built-ins. Strict mode also drops claude.ai connectors (Gmail, Drive and the like) from that session. `role start` reads the entry only when it opens a new session, and checks only the started role's entry, so a malformed entry for another role does not stop it. A session `role start` reuses keeps the set it started with. A role with no entry and a session opened by hand get Claude Code's usual set. The JSON goes on the `claude` command line, visible in the process list, so keep secrets out of a server's `env` |
-| `envCommand` | Command printing the worktree stack's env vars for the gate |
-| `ports` | Port names a ticket's stack needs; each becomes `<NAME>_PORT` in the worktree's `.env.local` |
-| `portScheme` | `{base, slots, step}`: port = base + (ticket number mod slots) × step + position. Default `3000, 100, 10`. A ticket id with no trailing number uses `cksum` of the uppercased id in place of the number |
-| `stackUp` / `stackDown` | Commands that start and stop a worktree's stack, run with `ORCA_TICKET` (the lowercase ticket id, safe for compose project, container and volume names), `ORCA_WORKTREE` and the ports exported. Docker Compose examples in `examples/stack/` |
-| `migrateCommand` | Command run after `stackUp`, with the same `ORCA_TICKET`, `ORCA_WORKTREE` and ports exported |
-| `stackTool` | What `orca-lc stack` drives: `gh-stack` ([github/gh-stack](https://github.com/github/gh-stack)), `git` (plain git + `gh pr`), or `auto` (gh-stack when installed). Default `auto` |
-| `prShareLimit` | Size under which small changes may share one PR. Absent: no size counting; changes share a PR only when the proposal groups them |
-| `discoveriesDir` | Directory under `sharedDir` holding discoveries. Default `discoveries` |
-| `handoffArchiveDays` | Days before consumed handoffs are archived |
-| `minFreeMemMb` | Available memory, in MB, under which `role start` refuses to open a new session; reuse and `--replace` skip it, and so does any system without `/proc/meminfo` (macOS). Default `3000` |
-| `roleStartTimeoutMs` | How long, in ms, `role start` lets `herdr agent start` wait for a new session to reach its prompt. Default `60000`, capped at herdr's `300000` |
-
-Check entries (`reviewPasses`, `applyChecks`, `reviewChecks`): a skill name, an agent name, or `{"do": "<instruction>"}`. Any object entry may add `"when": "<regex>"` to run only when a path matches: a review path (the diff's paths minus `reviewExcludes`) for `reviewPasses` and `reviewChecks`, any path in the diff for `applyChecks`.
+`.orca/config.json`, one per repository, never committed; `orca-lc init` writes it. Every key, with its type, default and an example, is in the [configuration reference](docs/configuration.md).
 
 ## Contributing
 
