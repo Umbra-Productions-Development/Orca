@@ -5,7 +5,7 @@
 
 ## 2. Tests
 
-- [ ] 2.1 New `tests/peers.test.sh` with the fixture and six cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [x] 2.1 New `tests/peers.test.sh` with the fixture and six cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [ ] 2.2 Confirm cases 1, 3, 4 and 5 fail before 1.x and pass after.
 
 ## 3. Docs
