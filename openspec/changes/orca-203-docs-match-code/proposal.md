@@ -1,0 +1,24 @@
+## Why
+
+Three docs disagree with what `orca-lc` does today (checked on origin/main, 2026-12-02):
+
+- **#203** — `skills/discover/SKILL.md` step 3 offers `hook|skill|memory|none` and never `reference`, which `cmd_discover` accepts and the orca skill's Discoveries section describes; a domain fact recorded through the skill gets `none` and sits in `orca-lc triage` forever. Step 1 runs `ls "$(orca-lc config sharedDir)/$(orca-lc config discoveriesDir)"`; `orca-lc config` prints nothing for an unset key (`cmd_config` passes no default), while `disc_dir` defaults to `<root>/.orca` and `discoveries`, so with neither key set the command lists `/`. `docs/daily-use.md` "Discoveries" lists the same four places and omits `reference` too.
+- **#160** — README "Configuration": "`orca-lc init` writes it" follows the `.gitignore` sentence added by #159, so "it" reads as the `.gitignore` line instead of `.orca/config.json`.
+- **#111** — a session with no session id is refused by `handoff write` even when the live handoff is its own, and must pass `--as` (`bin/orca-lc`, the `no session id here, pass --as <name>` die). `docs/daily-use.md` already says so (added by #110); the `orca` skill's Handoffs section still does not.
+
+## What Changes
+
+- New `orca-lc discover list`: prints every live discovery in the discoveries directory, defaults applied, one per line as `<enforced-by>  <slug>  <rule>` (`untagged  <file>` for a file without frontmatter, as `triage` does). Archived ones are not listed.
+- `skills/discover/SKILL.md`: step 1 uses `orca-lc discover list`; step 3 adds `reference` (a domain fact that needs no enforcement; it stays live and out of `triage`).
+- `docs/daily-use.md` "Discoveries": adds `reference` to where a discovery is enforced, and names `orca-lc discover list`.
+- `orca-lc help`: add `discover list` (README lists no discover subcommands).
+- README "Configuration": "`orca-lc init` writes it" becomes "`orca-lc init` writes the config".
+- `skills/orca/SKILL.md` "Handoffs": a session with no session id is refused even over its own live handoff and passes `--as <name>`.
+- `tests/discover.test.sh`: cases for `discover list` with neither `sharedDir` nor `discoveriesDir` set.
+
+## Impact
+
+- Code: `bin/orca-lc` (`cmd_discover` gains a `list` branch; help line). Tests: `tests/discover.test.sh` (needs the test lock).
+- Docs: `skills/discover/SKILL.md`, `skills/orca/SKILL.md`, `docs/daily-use.md`, `README.md`.
+- One new subcommand, no config key or flag changes. No spec delta (`openspec/specs` does not exist yet, #62).
+- Closes #203, #160, #111 in one PR.
