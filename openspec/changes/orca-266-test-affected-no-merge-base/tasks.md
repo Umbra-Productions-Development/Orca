@@ -10,5 +10,5 @@
 
 ## 3. Docs and gate
 
-- [ ] 3.1 `docs/daily-use.md`, the `test-affected`/`evidence` base paragraph: both exit with `no merge base between HEAD and <base>` when the base shares no history with `HEAD`, as in a shallow clone that does not reach the fork point.
+- [x] 3.1 `docs/daily-use.md`, the `test-affected`/`evidence` base paragraph: both exit with `no merge base between HEAD and <base>` when the base shares no history with `HEAD`, as in a shallow clone that does not reach the fork point.
 - [ ] 3.2 Run `orca-lc gate`; it passes, case 15 included.
