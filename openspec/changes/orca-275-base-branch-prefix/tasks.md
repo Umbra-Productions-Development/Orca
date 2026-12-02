@@ -1,6 +1,6 @@
 ## 1. Tests first
 
-- [ ] 1.1 Add the four cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`); commit them before 2.x.
+- [x] 1.1 Add the four cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`); commit them before 2.x.
 - [ ] 1.2 Confirm cases 1, 2, 3 and 4 fail before 2.x; say so in the commit body.
 
 ## 2. Code
