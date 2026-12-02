@@ -6,7 +6,7 @@
 ## 2. Docs
 
 - [x] 2.1 `README.md` `testGlob` row: the text in design.md "Docs".
-- [ ] 2.2 Check `bin/orca-lc`'s `init_langs` comment and `orca-lc help` for wording about what `testGlob` matches; change only if it now reads wrong.
+- [x] 2.2 Check `bin/orca-lc`'s `init_langs` comment and `orca-lc help` for wording about what `testGlob` matches; change only if it now reads wrong.
 
 ## 3. Tests
 
