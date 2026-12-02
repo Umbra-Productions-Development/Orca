@@ -1,6 +1,6 @@
 ## 1. Tests first
 
-- [ ] 1.1 New `tests/run.test.sh` with cases 1–7 in design.md "Tests" (`orca-lc test-lock on`, reason in commit body, `test-lock off`).
+- [x] 1.1 New `tests/run.test.sh` with cases 1–7 in design.md "Tests" (`orca-lc test-lock on`, reason in commit body, `test-lock off`).
 - [ ] 1.2 Confirm cases 1, 2, 4, 5 and 6 fail on main's run.sh; say so in the commit body.
 
 ## 2. run.sh
