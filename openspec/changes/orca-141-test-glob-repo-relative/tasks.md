@@ -1,6 +1,6 @@
 ## 1. hooks/pretool.sh
 
-- [ ] 1.1 In `test_lock`, after `glob` is read: physical root `rp` from `abspath "$froot" "$win"` (else `froot`); when `m` starts with `$rp/`, candidates are `rel=${m#"$rp/"}` and `/$rel`, otherwise `m` alone. Block when `glob` matches any candidate and the marker is missing (design.md "The match").
+- [x] 1.1 In `test_lock`, after `glob` is read: physical root `rp` from `abspath "$froot" "$win"` (else `froot`); when `m` starts with `$rp/`, candidates are `rel=${m#"$rp/"}` and `/$rel`, otherwise `m` alone. Block when `glob` matches any candidate and the marker is missing (design.md "The match").
 - [ ] 1.2 Reword the comment above the match (`# testGlob always matches the physical path m …`) and the branch comment `its testGlob, its test lock` if needed, so they say the glob sees the repo-relative path.
 
 ## 2. Docs
