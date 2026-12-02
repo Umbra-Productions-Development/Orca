@@ -1,0 +1,74 @@
+# orca-lc peers and notify find sessions whose cwd is a worktree root or a directory under one (#270):
+# a "/" boundary (ABC-1 never claims ABC-10 or ABC-1x), the longest root wins for a worktree nested in the
+# main checkout, and dir is the worktree's name so ticket targeting reaches subdirectory sessions.
+lc="$ORCA_SRC/bin/orca-lc"
+tmp=$(mktemp -d)
+main="$tmp/main"; H="$tmp/h"; mkdir -p "$main/.orca" "$H" "$tmp/bin"
+git -C "$main" init -q && git -C "$main" commit -q --allow-empty -m init
+echo '{"ticketPattern":"ABC-[0-9]+"}' >"$main/.orca/config.json"
+git -C "$main" worktree add -q -b abc-1 "$tmp/ABC-1"
+git -C "$main" worktree add -q -b abc-10 "$tmp/ABC-10"
+git -C "$main" worktree add -q -b abc-2 "$main/nested/ABC-2"
+# Paths as git prints them, so they compare equal to repo_wts on Git Bash too.
+w1=$(native "$tmp/ABC-1"); w10=$(native "$tmp/ABC-10"); w2=$(native "$main/nested/ABC-2")
+mkdir -p "$tmp/ABC-1/docs" "$main/nested/ABC-2/src" "$tmp/ABC-1x"
+
+jq -n --arg w1 "$w1" --arg w10 "$w10" --arg w2 "$w2" '[
+  {name:"abc1-orchestrator", agent_status:"idle", cwd:$w1,                pane_id:"p1", tab_id:"t1", agent_session:{value:"sidroot"}},
+  {name:"abc1-propose",      agent_status:"idle", cwd:($w1+"/docs"),      pane_id:"p2", tab_id:"t2", agent_session:{value:"sidsub"}},
+  {name:"abc10-apply",       agent_status:"idle", cwd:$w10,               pane_id:"p3", tab_id:"t3", agent_session:{value:"sidten"}},
+  {name:"abc2-review",       agent_status:"idle", cwd:($w2+"/src"),       pane_id:"p4", tab_id:"t4", agent_session:{value:"sidnest"}},
+  {name:"other",             agent_status:"idle", cwd:($w1+"x"),          pane_id:"p5", tab_id:"t5", agent_session:{value:"sidother"}}
+]' >"$H/agents"
+: >"$H/log"
+
+# Fake herdr: agent list answers from $H/agents; agent prompt is logged.
+cat >"$tmp/bin/herdr" <<EOF
+#!/usr/bin/env bash
+H="$H"
+EOF
+cat >>"$tmp/bin/herdr" <<'EOF'
+case "$1 ${2:-}" in
+  "agent list") jq '{result:{agents:.}}' "$H/agents";;
+  "agent prompt") echo "prompt $3" >>"$H/log";;
+  *) :;;
+esac
+EOF
+chmod +x "$tmp/bin/herdr"
+export PATH="$tmp/bin:$PATH" HERDR_ENV=1
+
+# line <name> -> the name's line of `orca-lc peers`, run from the main checkout
+out=$(cd "$main" && "$lc" peers)
+line() { grep -E "  $1  " <<<"$out"; }
+
+echo "-- peers lists subdirectory sessions"
+assert_eq "$(line abc1-propose)" "  sidsub  abc1-propose  idle  ABC-1  " "abc1-propose not listed with dir ABC-1: $out"
+assert_eq "$(line abc1-orchestrator)" "  sidroot  abc1-orchestrator  idle  ABC-1  " "abc1-orchestrator not listed with dir ABC-1: $out"
+
+echo "-- directory boundary"
+assert_eq "$(line abc10-apply)" "  sidten  abc10-apply  idle  ABC-10  " "abc10-apply not listed with dir ABC-10: $out"
+assert_not_contains "$out" "other" "a session outside every worktree is listed: $out"
+
+echo "-- nested worktree"
+assert_eq "$(line abc2-review)" "  sidnest  abc2-review  idle  ABC-2  " "abc2-review not listed with dir ABC-2: $out"
+
+echo "-- notify by ticket and role"
+: >"$H/log"
+o=$(cd "$main" && "$lc" notify ABC-1 --role propose "x" 2>&1); rc=$?
+assert_status "$rc" 0 "notify ABC-1 --role propose exit $rc: $o"
+assert_eq "$(cat "$H/log")" "prompt abc1-propose" "notify ABC-1 --role propose prompted: $(cat "$H/log")"
+
+echo "-- notify by session-id prefix"
+: >"$H/log"
+o=$(cd "$main" && "$lc" notify sidsub "x" 2>&1); rc=$?
+assert_status "$rc" 0 "notify sidsub exit $rc: $o"
+assert_eq "$(cat "$H/log")" "prompt abc1-propose" "notify sidsub prompted: $(cat "$H/log")"
+
+echo "-- notify by ticket, several sessions"
+: >"$H/log"
+o=$(cd "$main" && "$lc" notify ABC-1 "x" 2>&1); rc=$?
+assert_status "$rc" 2 "notify ABC-1 with two sessions exit $rc: $o"
+assert_contains "$o" "abc1-orchestrator"
+assert_contains "$o" "abc1-propose"
+assert_not_contains "$o" "abc10-apply"
+assert_eq "$(cat "$H/log")" "" "notify ABC-1 with two sessions prompted someone"
