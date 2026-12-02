@@ -366,6 +366,8 @@ ssh_variant() {
   case $p in \"*) p=${p#\"}; p=${p%%\"*} ;; \'*) p=${p#\'}; p=${p%%\'*} ;; *) p=${p%% *} ;; esac
   p=${p##*/}; p=${p##*\\}; p=$(echo "$p" | tr '[:upper:]' '[:lower:]'); echo "${p%.exe}"
 }
+# base_branch -> baseBranch (default main) without one leading origin/: orca-lc names the remote itself (#275).
+base_branch() { local b; b=$(cfg '.baseBranch' main); b="${b#origin/}"; echo "${b:-main}"; }
 # pick_base -> sets the caller's base, base_label and base_branch (baseBranch): origin/<baseBranch> after
 # fetching it, else the local branch, else HEAD~1, labelled "no base" and returning 1.
 pick_base() {
