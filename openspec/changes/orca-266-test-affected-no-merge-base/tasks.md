@@ -6,7 +6,7 @@
 
 - [x] 2.1 `bin/orca-lc`: add `merge_base_or_die` next to `pick_base` (design.md "Merge base helper").
 - [x] 2.2 `cmd_test_affected`: replace the `|| mb=$(git rev-parse HEAD~1)` fallback with `mb=$(merge_base_or_die "$base") || exit 1`.
-- [ ] 2.3 `cmd_evidence`: use the same helper, still before the redirect.
+- [x] 2.3 `cmd_evidence`: use the same helper, still before the redirect.
 
 ## 3. Docs and gate
 
