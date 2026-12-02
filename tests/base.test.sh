@@ -159,3 +159,9 @@ assert_contains "$out" "mine.txt" "no base: own change listed"
 out=$(cd "$r" && orca-lc test-affected 2>&1)
 assert_contains "$out" "mine.txt" "no base: test-affected own change"
 assert_not_contains "$out" "upstream.txt" "no base: test-affected reached past HEAD~1"
+
+# 15. evidence under forced color: the file holds plain text, no escape codes, and still lists the change (#264)
+r=$(stale_repo)
+out=$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always evidence "$r")
+assert_not_contains "$out" $'\e' "forced color: escape codes in the evidence file"
+assert_contains "$out" "mine.txt" "forced color: own change not listed"
