@@ -33,3 +33,21 @@ read_as "$f" writer sub-1 >/dev/null
 out=$(read_as "$r/README" reader)
 assert_eq "$out" "" "non-handoff file: nothing printed"
 [ -f "$r/README" ] || fail "non-handoff file: untouched"
+
+# Only handoffs under the file's own repo's sharedDir are consumed (#209)
+# read_in <file> <cwd>: a Read by another session with that cwd
+read_in() { F=$1 payload PostToolUse "$2" '{tool_input: {file_path: $ENV.F}}' '{session_id: "reader"}' | HERDR_PANE_ID=pane-r bash "$hook"; }
+n=$(mktemp -d); git init -q "$n"; mkdir -p "$n/docs/handoffs"; echo guide >"$n/docs/handoffs/guide.md"
+out=$(read_in "$n/docs/handoffs/guide.md" "$n")
+assert_eq "$out" "" "non-Orca repo docs/handoffs file: nothing printed"
+[ -f "$n/docs/handoffs/guide.md" ] && [ ! -e "$n/docs/handoffs/archive" ] || fail "non-Orca repo docs/handoffs file: untouched"
+[ ! -e "$n/.orca" ] || fail "non-Orca repo: no .orca created"
+mkdir -p "$r/docs/handoffs"; printf -- '---\nticket: abc-9\nrole: apply\nconsumed-by:\n---\n' >"$r/docs/handoffs/guide.md"
+out=$(read_in "$r/docs/handoffs/guide.md" "$r")
+assert_eq "$out" "" "Orca repo docs/handoffs file: nothing printed"
+[ -f "$r/docs/handoffs/guide.md" ] && [ ! -e "$r/docs/handoffs/archive" ] || fail "Orca repo docs/handoffs file: untouched"
+f=$(write ABC-5)
+out=$(read_in "$f" "$n")
+[ ! -e "$f" ] || fail "handoff read from another cwd: consumed from its own repo"
+assert_contains "$(jq -r .hookSpecificOutput.additionalContext <<<"$out" 2>/dev/null)" "orca-lc: handoff consumed and archived at" \
+  "handoff read from another cwd: additionalContext printed"
