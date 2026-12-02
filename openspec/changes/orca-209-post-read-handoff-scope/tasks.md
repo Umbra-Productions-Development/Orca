@@ -1,6 +1,6 @@
 ## 1. bin/orca-lc
 
-- [ ] 1.1 `cmd_handoff consume`: after the archive skip and existence check, refuse (`die`, exit 1, nothing moved) unless the file's physical directory's parent is the physical `$(shared)/handoffs` and `fm role "$f"` is non-empty (design.md "Change").
+- [x] 1.1 `cmd_handoff consume`: after the archive skip and existence check, refuse (`die`, exit 1, nothing moved) unless the file's physical directory's parent is the physical `$(shared)/handoffs` and `fm role "$f"` is non-empty (design.md "Change").
 
 ## 2. hooks/post-read.sh
 
