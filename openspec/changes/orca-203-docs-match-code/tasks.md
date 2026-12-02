@@ -9,7 +9,7 @@
 - [x] 2.1 `skills/discover/SKILL.md`: step 1 uses `orca-lc discover list`; step 3 adds `reference` (wording in design.md "Docs wording").
 - [x] 2.2 `docs/daily-use.md` "Discoveries": add `reference` and `discover list`.
 - [x] 2.3 `README.md` "Configuration": "`orca-lc init` writes it" → "`orca-lc init` writes the config".
-- [ ] 2.4 `skills/orca/SKILL.md` "Handoffs": the no-session-id `--as` sentence.
+- [x] 2.4 `skills/orca/SKILL.md` "Handoffs": the no-session-id `--as` sentence.
 
 ## 3. Verify
 
