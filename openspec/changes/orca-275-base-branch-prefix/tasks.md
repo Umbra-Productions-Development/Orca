@@ -12,4 +12,4 @@
 ## 3. Docs and gate
 
 - [x] 3.1 README config table: the `baseBranch` row as in design.md "Docs".
-- [ ] 3.2 Run `orca-lc gate`; it passes, and cases 1–4 pass.
+- [x] 3.2 Run `orca-lc gate`; it passes, and cases 1–4 pass.
