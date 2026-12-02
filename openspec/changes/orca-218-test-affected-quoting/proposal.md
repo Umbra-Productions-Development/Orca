@@ -1,0 +1,14 @@
+## Why
+
+`orca-lc test-affected` builds one shell string from `testCommand` and the affected file names joined with spaces, then runs it with `bash -c` (`bin/orca-lc`, `cmd_test_affected`). A file name with a space splits into two arguments, and shell metacharacters in a name run as commands (issue #218). The second matters when the diff comes from someone else's branch under review: a file named `x;<command>.test.sh` runs `<command>`. Reproduced on main with a `codegraph` stub that echoes its stdin and `testCommand` set to `printf ARG:%s\\n`: `my file.test.sh` arrives as `ARG:my` and `ARG:file.test.sh`, and `x;echo INJECTED.test.sh` prints `INJECTED.test.sh` from the executed `echo`.
+
+## What Changes
+
+- `cmd_test_affected` reads the affected files into an array, one per line, and passes them to `bash -c` as positional arguments: `bash -c "$tc \"\$@\"" _ "${files[@]}"`. `testCommand` stays a shell string; each file name reaches it as one argument and is never parsed as shell.
+- New `tests/test-affected.test.sh` covers a name with a space and a name with `;`.
+
+## Impact
+
+- Code: `bin/orca-lc` (`cmd_test_affected`). Tests: new `tests/test-affected.test.sh`.
+- Behaviour: none for ordinary file names. No command, flag, config key or output line changes; README, `docs/daily-use.md`, `orca.example.json` and `orca-lc help` are unaffected.
+- Out of scope: file names containing a newline (`codegraph affected` emits one name per line, so they cannot be told apart); which files `codegraph affected` picks (#155).
