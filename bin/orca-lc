@@ -409,7 +409,7 @@ cmd_evidence() {
   } > "$out"; echo "$out"
 }
 
-repo_wts() { git worktree list --porcelain | awk '/^worktree /{print $2}' | jq -R . | jq -s .; }
+repo_wts() { git worktree list --porcelain | sed -n 's/^worktree //p' | jq -R . | jq -s .; }
 agents_json() { herdr agent list 2>/dev/null | jq -c --argjson wts "$(repo_wts)" '[.result.agents[] | select(.cwd as $c | $wts | index($c)) | {name:(.agent_name // .name // ""), status:.agent_status, cwd:.cwd, dir:(.cwd|split("/")|last), tab:.tab_id, pane:.pane_id, sid:(.agent_session.value // ""), title:(.terminal_title_stripped // "")}]'; }
 cmd_peers() {
   inherdr || { echo "orca-lc: not inside herdr"; return 0; }
