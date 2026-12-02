@@ -8,7 +8,7 @@
 ## 2. Code
 
 - [x] 2.1 `bin/orca-lc` `leak_commits`: add `--no-color --no-ext-diff --no-textconv` to the `git show -p` call (design.md "leak_commits").
-- [ ] 2.2 `cmd_evidence`: `git diff --no-color --stat "$mb"`.
+- [x] 2.2 `cmd_evidence`: `git diff --no-color --stat "$mb"`.
 - [ ] 2.3 `tree_sig`: `git diff --no-color HEAD`.
 - [ ] 2.4 Confirm cases 1–5 pass; say so in the commit body.
 

@@ -405,7 +405,7 @@ cmd_evidence() {
     echo "## Affected test files (codegraph affected)"; echo '```'
     if has codegraph; then git diff --name-only "$mb" | codegraph affected --stdin --quiet 2>/dev/null
     else echo "codegraph not installed"; fi; echo '```'; echo
-    echo "## Changed files"; echo '```'; git diff --stat "$mb" | tail -30; echo '```'
+    echo "## Changed files"; echo '```'; git diff --no-color --stat "$mb" | tail -30; echo '```'
   } > "$out"; echo "$out"
 }
 
