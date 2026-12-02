@@ -1,6 +1,6 @@
 ## 1. Test first
 
-- [ ] 1.1 `tests/base.test.sh` case 15 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`). Commit it before 2.x and confirm it fails there; say so in the commit body.
+- [x] 1.1 `tests/base.test.sh` case 15 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`). Commit it before 2.x and confirm it fails there; say so in the commit body.
 
 ## 2. Merge base
 
