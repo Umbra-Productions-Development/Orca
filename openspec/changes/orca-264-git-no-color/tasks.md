@@ -14,4 +14,4 @@
 
 ## 3. Gate
 
-- [ ] 3.1 Run `orca-lc gate`; it passes.
+- [x] 3.1 Run `orca-lc gate`; it passes.
