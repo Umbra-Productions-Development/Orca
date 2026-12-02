@@ -398,7 +398,7 @@ cmd_evidence() {
   local base base_label base_branch mb out; out="$(gitdir)/orca-evidence.md"
   if [ $# -gt 0 ]; then base=$1 base_label=given; else pick_base; fi
   # Before the redirect opens: a failure here must not truncate the last good evidence file.
-  mb=$(git merge-base HEAD "$base" 2>/dev/null) || die "no merge base between HEAD and $base"
+  mb=$(merge_base_or_die "$base") || exit 1
   { echo "# Change evidence — $(git branch --show-current) @ $(date -Is)"
     echo "Base: $base ($base_label)"; echo "Merge base: $(git log -1 --format='%H %s' "$mb")"; echo
     echo "## Blast radius (codebase-memory detect_changes, inbound)"; echo '```'
