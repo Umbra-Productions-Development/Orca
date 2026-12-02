@@ -3,6 +3,11 @@
 # A file passes only when it parses, runs to its end, and records no failed assert.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+limit=${ORCA_TEST_TIMEOUT:-600} t=""
+case $limit in ''|*[!0-9]*) echo "run.sh: ORCA_TEST_TIMEOUT must be whole seconds, got '$limit'"; exit 2;; esac
+if [ "$limit" -gt 0 ]; then
+  t=$(command -v timeout || command -v gtimeout) || echo "run.sh: no timeout or gtimeout on PATH, files run without a limit"
+fi
 # The runner owns every temp dir: file N gets $root/N as its TMPDIR, removed once the file ends,
 # so a test that sets its own EXIT trap cannot leak it. $root/N.ok marks a file that passed.
 root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
