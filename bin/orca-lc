@@ -1131,7 +1131,9 @@ cmd_init() {
     cur=$(jq -c --arg s "$m/.orca" '.sharedDir = $s' <<<"$cur"); fi
   for k in project baseBranch ticketPattern tracker testCommand gate stackUp stackDown ports; do
     # A key already in the config proposes its value, even empty; detection runs only for missing keys.
-    if jq -e --arg k "$k" 'has($k)' <<<"$was" >/dev/null; then p=$(jq -c --arg k "$k" '.[$k]' <<<"$was"); else p=$(init_detect "$m" "$k" "$cur"); fi
+    # A baseBranch carrying origin/ is proposed as base_branch reads it, so a rerun repairs the file (#275).
+    if jq -e --arg k "$k" 'has($k)' <<<"$was" >/dev/null; then p=$(jq -c --arg k "$k" '.[$k]
+      | if $k == "baseBranch" and type == "string" and startswith("origin/") then ltrimstr("origin/") | if . == "" then "main" else . end else . end' <<<"$was"); else p=$(init_detect "$m" "$k" "$cur"); fi
     if [ $ask = 1 ]; then
       printf '%s [%s]: ' "$k" "$(jq -r 'if type == "string" then . elif type == "array" then map(tostring) | join(" ") else tojson end' <<<"$p")" >&2
       ans=""; read -r ans || true   # EOF accepts the proposal
