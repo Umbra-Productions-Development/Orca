@@ -371,7 +371,7 @@ base_branch() { local b; b=$(cfg '.baseBranch' main); b="${b#origin/}"; echo "${
 # pick_base -> sets the caller's base, base_label and base_branch (baseBranch): origin/<baseBranch> after
 # fetching it, else the local branch, else HEAD~1, labelled "no base" and returning 1.
 pick_base() {
-  local fetch="fetch failed"; base_branch=$(cfg '.baseBranch' main)
+  local fetch="fetch failed"; base_branch=$(base_branch)
   fetch_origin_branch "$base_branch" && fetch=fetched
   if git rev-parse -q --verify "refs/remotes/origin/$base_branch" >/dev/null; then base="origin/$base_branch" base_label=$fetch
   elif git rev-parse -q --verify "$base_branch^{commit}" >/dev/null; then base=$base_branch base_label="local; fetch failed"
@@ -666,7 +666,7 @@ pr_state() { ghx pr list --head "$1" --state all --json state -q '.[0].state // 
 stack_forget() { git config --unset "branch.$1.orcaParent"; git config --unset "branch.$1.orcaParentTip"; }
 cmd_stack() {
   local sub="${1:-}"; shift || true
-  local base cur tool; base=$(cfg '.baseBranch' main); cur=$(git branch --show-current); tool=$(stack_tool)
+  local base cur tool; base=$(base_branch); cur=$(git branch --show-current); tool=$(stack_tool)
   case "$sub" in
     add)
       need change "${1:-}"; [ -n "$cur" ] || die "not on a branch"
