@@ -10,6 +10,6 @@
 
 ## 3. Tests
 
-- [ ] 3.1 Add `tests/pretool-edit-lock-root.test.sh` with the cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [x] 3.1 Add `tests/pretool-edit-lock-root.test.sh` with the cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [ ] 3.2 Run `orca-lc test-affected`, then `orca-lc gate`; all pass, `tests/pretool-edit-lock.test.sh` and `tests/pretool-edit-lock-worktree.test.sh` unchanged.
 - [ ] 3.3 Verify on native Linux: a repo cloned under `~/…/tests/<repo>` with `[/\\]tests[/\\]`, locked: an Edit of a source file passes, an Edit under its `tests/` is blocked.
