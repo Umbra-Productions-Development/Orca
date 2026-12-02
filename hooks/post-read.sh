@@ -14,8 +14,11 @@ case "$f" in
     # The file's own repo decides its sharedDir; the session cwd covers a sharedDir outside any repo (#209).
     # consume refuses anything that is not a handoff under that sharedDir, so ordinary files stay put.
     cwd=$(jq -r '.cwd // empty' <<<"$in")
-    { a=$(cd "$(dirname "$f")" 2>/dev/null && orca-lc handoff consume "$f" 2>/dev/null) \
-      || { [ -n "$cwd" ] && a=$(cd "$cwd" 2>/dev/null && orca-lc handoff consume "$f" 2>/dev/null); }; } && jq -n --arg m "orca-lc: handoff consumed and archived at $a" \
-      '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}';;
+    for d in "$(dirname "$f")" "$cwd"; do
+      [ -n "$d" ] && a=$(cd "$d" 2>/dev/null && orca-lc handoff consume "$f" 2>/dev/null) || continue
+      jq -n --arg m "orca-lc: handoff consumed and archived at $a" \
+        '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}'
+      break
+    done;;
 esac
 exit 0
