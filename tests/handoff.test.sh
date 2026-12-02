@@ -127,3 +127,16 @@ out=$(cd "$cr" && HERDR_PANE_ID=pane-ctx "$lc" context 2>/dev/null)
 check "context: unconsumed handoffs line" '[[ $out == *"unconsumed handoffs for ctx-1"* ]]'
 got=$(grep '\.md$' <<<"$out" | xargs -n1 basename | cut -d- -f1 | tr '\n' ' ')
 check "context: last three in name order" '[ "$got" = "orchestrator propose review " ]'
+
+# consume takes only a direct child of <sharedDir>/handoffs/<ticket>/ with role: front matter (#209)
+fmh='---\nticket: abc-30\nrole: apply\nwritten: 2026-01-01T10:00:00\nby: x\nconsumed-by:\n---\n\nbody\n'
+mkdir -p "$repo/docs/handoffs"; printf -- "$fmh" >"$repo/docs/handoffs/x.md"
+check "consume refuses a file outside <sharedDir>/handoffs" '! "$lc" handoff consume "$repo/docs/handoffs/x.md" 2>/dev/null'
+check "refused outside file stays in place, no archive" '[ -f "$repo/docs/handoffs/x.md" ] && [ ! -e "$repo/docs/handoffs/archive" ]'
+mkdir -p "$h/abc-30/sub"; printf -- '---\nticket: abc-30\nwritten: 2026-01-01T10:00:00\nconsumed-by:\n---\n' >"$h/abc-30/norole.md"
+check "consume refuses a handoff without role:" '! "$lc" handoff consume "$h/abc-30/norole.md" 2>/dev/null && [ -f "$h/abc-30/norole.md" ]'
+printf -- "$fmh" >"$h/abc-30/sub/x.md"
+check "consume refuses a file deeper than handoffs/<ticket>/" '! "$lc" handoff consume "$h/abc-30/sub/x.md" 2>/dev/null && [ -f "$h/abc-30/sub/x.md" ]'
+rm -rf "$h/abc-30"
+f=$(as s1 handoff write ABC-31 apply)
+check "a written handoff is still consumed" 'as s2 handoff consume "$f" >/dev/null && [ ! -e "$f" ] && [ -n "$(ls "$h/abc-31/archive"/apply-*.md)" ]'
