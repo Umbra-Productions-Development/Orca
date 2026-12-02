@@ -18,7 +18,7 @@ USAGE='usage: orca-lc <command> [args]
   inbox send <ticket> <text>|read  queue for a ticket with no live session / drain
   handoff write <t> <role> [--as <name>]|read <t> [role]|list|consume <file>
   discover <slug> "<rule>" [hook|skill|memory|reference|none]
-  discover set <slug> <enforced-by> | archive <slug>
+  discover set <slug> <enforced-by> | archive <slug> | list
   triage                           discoveries nothing enforces yet
   tidy                             archive consumed handoffs and old inbox
   review-queue                     open PRs by others awaiting my review
@@ -508,7 +508,13 @@ cmd_handoff() {
 
 disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
 cmd_discover() {
-  local d; d=$(disc_dir); mkdir -p "$d"
+  local d; d=$(disc_dir)
+  if [ "${1:-}" = list ]; then [ $# -eq 1 ] || usage "discover list"
+    for f in "$d"/*.md; do [ -f "$f" ] || continue
+      if ! head -1 "$f" | grep -q '^---$'; then echo "untagged  $(basename "$f")"
+      else printf '%-9s %s  %s\n' "$(grep -m1 '^enforced-by:' "$f" | cut -c14-)" "$(basename "$f" .md)" "$(grep -m1 '^rule:' "$f" | cut -c7-)"; fi
+    done; return 0; fi
+  mkdir -p "$d"
   case "${1:-}" in
     set) need slug "${2:-}"; need enforced-by "${3:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
          case "$3" in hook|skill|memory|reference|none) ;; *) usage "enforced-by must be hook|skill|memory|reference|none";; esac
