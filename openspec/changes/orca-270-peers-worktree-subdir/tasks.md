@@ -15,4 +15,4 @@
 ## 4. Review follow-ups
 
 - [x] 4.1 `bin/orca-lc` `agents_json`: move the root match into a named jq `def root($wts)`; same records, `dir` and `cwd`.
-- [ ] 4.2 `tests/peers.test.sh`: one helper for the three notify cases (clear log, notify from `$main`, check rc and log); every assertion kept.
+- [x] 4.2 `tests/peers.test.sh`: one helper for the three notify cases (clear log, notify from `$main`, check rc and log); every assertion kept.
