@@ -103,3 +103,23 @@ if [ -L "$d/W-2/.orca" ]; then
 elif ! { ln -s "$r/.gitignore" "$d/probe" 2>/dev/null && [ -L "$d/probe" ]; }; then
   echo "  SKIP: ln -s copies here (no native symlinks); .orca link teardown asserts skipped"
 else fail "up did not link .orca"; fi
+
+# Arguments: flags in any position, the first other word is the ticket, the second the branch; an unknown
+# flag or an extra word is refused with usage before anything is created
+r=$(stack_repo); d=$(dirname "$r")
+git -C "$r" branch feat/a; git -C "$r" branch feat/b
+out=$(cd "$r" && orca-lc worktree up A-1 --stack feat/a 2>&1); assert_status $? 0
+assert_contains "$out" "on feat/a"; assert_contains "$out" "stack up"
+assert_eq "$(git -C "$d/A-1" branch --show-current)" feat/a "branch after --stack ignored"
+out=$(cd "$r" && orca-lc worktree up A-2 feat/b --stack 2>&1); assert_status $? 0
+assert_contains "$out" "on feat/b"; assert_contains "$out" "stack up"
+assert_eq "$(git -C "$d/A-2" branch --show-current)" feat/b
+out=$(cd "$r" && orca-lc worktree up A-3 --bogus 2>&1); assert_status $? 2
+assert_contains "$out" "unknown flag '--bogus'"; [ ! -e "$d/A-3" ] || fail "worktree created despite unknown flag"
+git -C "$r" show-ref -q --verify refs/heads/a-3/work && fail "branch created despite unknown flag"
+out=$(cd "$r" && orca-lc worktree up A-4 br extra 2>&1); assert_status $? 2
+assert_contains "$out" "unexpected argument 'extra'"; [ ! -e "$d/A-4" ] || fail "worktree created despite extra argument"
+out=$(cd "$r" && orca-lc worktree down A-1 --forc 2>&1); assert_status $? 2
+assert_contains "$out" "unknown flag '--forc'"; [ -d "$d/A-1" ] || fail "down with unknown flag removed the worktree"
+out=$(cd "$r" && orca-lc worktree down --force A-1 2>&1); assert_status $? 0
+[ ! -e "$d/A-1" ] || fail "down --force before the ticket left $d/A-1: $out"

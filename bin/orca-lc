@@ -576,8 +576,18 @@ cmd_worktree() {
   local sub="${1:-}"; shift || true
   case "$sub" in
     up)
-      need ticket "${1:-}"; local t; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); local branch="${2:-}"; local stack=0; for a in "$@"; do [ "$a" = --stack ] && stack=1; done
-      [ -n "$branch" ] && [ "$branch" != --stack ] || branch="$(tkey "$t")/work"
+      # Flags in any position; the first other word is the ticket, the second the branch. Refuse anything
+      # else before fetching or creating: a word starting with - can never be a branch name.
+      local t="" branch="" stack=0 a
+      for a in "$@"; do
+        case "$a" in
+          --stack) stack=1 ;;
+          -*) usage "worktree up: unknown flag '$a'" ;;
+          *) if [ -z "$t" ]; then t="$a"; elif [ -z "$branch" ]; then branch="$a"; else usage "worktree up: unexpected argument '$a'"; fi ;;
+        esac
+      done
+      need ticket "$t"; t=$(echo "$t" | tr '[:lower:]' '[:upper:]')
+      [ -n "$branch" ] || branch="$(tkey "$t")/work"
       local main; main=$(main_root) || die "not in a repo"; local dir; dir=$(wt_dir "$t")
       # Refuse --stack before creating anything when its command cannot run.
       [ $stack = 1 ] && { if [ -d "$dir" ]; then stack_check stackUp "$dir"; else stack_check stackUp "$main"; fi; }
@@ -629,7 +639,15 @@ cmd_worktree() {
       else echo "stack not started (add --stack)"; fi
       (cd "$dir" && ensure_graphs) ;;
     down)
-      need ticket "${1:-}"; local t; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); local force=0; [ "${2:-}" = --force ] && force=1
+      local t="" force=0 a
+      for a in "$@"; do
+        case "$a" in
+          --force) force=1 ;;
+          -*) usage "worktree down: unknown flag '$a'" ;;
+          *) if [ -z "$t" ]; then t="$a"; else usage "worktree down: unexpected argument '$a'"; fi ;;
+        esac
+      done
+      need ticket "$t"; t=$(echo "$t" | tr '[:lower:]' '[:upper:]')
       local dir; dir=$(wt_dir "$t"); [ -d "$dir" ] || die "no worktree at $dir"
       local branch; branch=$(git -C "$dir" branch --show-current)
       if [ $force = 0 ]; then
