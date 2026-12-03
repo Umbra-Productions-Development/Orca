@@ -1,6 +1,6 @@
 ## 1. Fix
 
-- [ ] 1.1 `bin/orca-lc` `wt_link`: iterate `linkPaths` with `while IFS= read -r p; do [ -n "$p" ] || continue; …; done < <(cfg '.linkPaths[]')`, body unchanged.
+- [x] 1.1 `bin/orca-lc` `wt_link`: iterate `linkPaths` with `while IFS= read -r p; do [ -n "$p" ] || continue; …; done < <(cfg '.linkPaths[]')`, body unchanged.
 - [ ] 1.2 `bin/orca-lc` `cmd_worktree` `up`: the same for the `envFiles` copy loop.
 - [ ] 1.3 `bin/orca-lc` `cmd_worktree` `down`: the same for the `linkPaths` removal loop.
 - [ ] 1.4 `README.md`: the `envFiles` and `linkPaths` rows say entries are literal paths relative to the repository root, no patterns.

@@ -561,12 +561,12 @@ stack_run() { local t="$1" dir="$2" c; c=$(cfg ".$3"); [ -n "$c" ] || return 0
 # Untracked local config the main checkout owns; a worktree points at it instead of holding a copy,
 # so editing it once in the main checkout reaches every worktree.
 wt_link() { local main="$1" dir="$2" p
-  for p in $(cfg '.linkPaths[]'); do
+  while IFS= read -r p; do [ -n "$p" ] || continue
     [ -e "$main/$p" ] || continue
     if [ -L "$dir/$p" ]; then :
     elif [ -e "$dir/$p" ]; then echo "note: $dir/$p is a real file, not a link to the main checkout"
     else mkdir -p "$(dirname "$dir/$p")"; ln -s "$main/$p" "$dir/$p"; fi
-  done; }
+  done < <(cfg '.linkPaths[]'); }
 # Dies unless a stack command can run: its first word past VAR=value prefixes is on PATH or is an
 # executable path, a relative one taken from $2 (the worktree, or the main checkout before it exists).
 stack_check() { local c w; c=$(cfg ".$1"); [ -n "$c" ] || die "--stack needs $1 in .orca/config.json"
