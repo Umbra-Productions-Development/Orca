@@ -1,7 +1,7 @@
 ## 1. Tests first
 
-- [ ] 1.1 `tests/stack.test.sh`: cases 1 and 2 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`); commit before 2.1.
-- [ ] 1.2 Confirm case 1 fails on the unchanged code (exit 128) through `orca-lc test-affected`; say so in the commit body.
+- [x] 1.1 `tests/stack.test.sh`: cases 1 and 2 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`); commit before 2.1.
+- [x] 1.2 Confirm case 1 fails on the unchanged code (exit 128) through `orca-lc test-affected`; say so in the commit body.
 
 ## 2. Fix
 
