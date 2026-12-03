@@ -10,10 +10,10 @@ Arithmetic expansion drops the leading blanks BSD `wc -l` writes and keeps GNU's
 
 ## Test
 
-New case at the end of `tests/discover.test.sh`, which already leaves two live discoveries awaiting enforcement (`loose.md` untagged; `some-rule.md` is archived by then, so check the count the file state gives at that point and create discoveries as needed to make it known):
+New case at the end of `tests/discover.test.sh`. At that point one discovery awaits enforcement, `loose.md` (untagged); `some-rule.md` is archived and `hooked.md` is enforced, so N is 1:
 
 - A stub directory holds an executable `wc` that runs the real `wc` and reprints its number as `printf '%8d\n'`, the BSD shape.
-- One call, `PATH="<stubdir>:$PATH" orca-lc context`, and its output contains the exact line `discoveries awaiting enforcement: N (orca-lc triage)` with N the live count, and does not match `enforcement: +[0-9]` with more than one space.
+- One call, `PATH="<stubdir>:$PATH" orca-lc context`, and its output contains the exact line `discoveries awaiting enforcement: 1 (orca-lc triage)`.
 - The stub is scoped to that one call; the rest of the file keeps the normal PATH.
 
 This is a test edit: `orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`. The case must fail before the code change and pass after it.
