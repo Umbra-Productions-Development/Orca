@@ -136,3 +136,11 @@ git checkout -q -b abc-6/one; commit one
 orca-lc stack add two >/dev/null || fail "prefixed baseBranch: native stack add failed"
 assert_contains "$(cat "$GH_STUB/calls")" "stack init --base main abc-6/one abc-6/two"
 
+# ---- every branch of the stack merged, prefixed baseBranch: rebase returns to main, not a detached origin/main (#275)
+GH_STUB=$(mktemp -d)
+r=$(new_repo '{"project":"p","gate":"true","stackTool":"git","baseBranch":"origin/main"}'); cd "$r" || exit 1
+git checkout -q -b abc-7/one; commit one; orca-lc stack add two >/dev/null; commit two
+echo '[{"number":1,"headRefName":"abc-7/one","baseRefName":"main","state":"MERGED"},
+       {"number":2,"headRefName":"abc-7/two","baseRefName":"abc-7/one","state":"MERGED"}]' > "$GH_STUB/prs.json"
+out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "prefixed baseBranch: rebase after every branch merged: $out"
+assert_eq "$(git branch --show-current)" main "prefixed baseBranch: back on main after every branch merged"
