@@ -1,0 +1,10 @@
+## 1. Test first
+
+- [ ] 1.1 `tests/discover.test.sh`: add the padding-`wc` case from design.md "Test" (`orca-lc test-lock on`, reason in commit body, `orca-lc test-lock off`).
+- [ ] 1.2 Confirm it fails on the current code (via `orca-lc test-affected`, never a direct `bash tests/...`).
+
+## 2. Fix
+
+- [ ] 2.1 `bin/orca-lc` `cmd_context`: `u=$(( $(cmd_triage | wc -l) ))`.
+- [ ] 2.2 Confirm the case passes (`orca-lc test-affected`).
+- [ ] 2.3 Run `orca-lc gate`; it passes. PR notes: "Verified on Linux (stubbed BSD wc)"; leave "Verified on macOS" open.
