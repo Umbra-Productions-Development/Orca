@@ -128,3 +128,11 @@ echo up > "$c/upstream"; git -C "$c" add upstream; git -C "$c" commit -qm upstre
 out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "prefixed baseBranch: stack rebase failed: $out"
 git merge-base --is-ancestor origin/main abc-5/one || fail "prefixed baseBranch: one not rebased onto origin/main"
 assert_eq "$(git log --format=%s origin/main..abc-5/two | tr '\n' ' ')" "two one " "prefixed baseBranch: two holds its own commits on origin/main"
+
+# ---- gh stack with a prefixed baseBranch: init gets the bare branch (#275)
+GH_STUB=$(mktemp -d); echo "gh stack  github/gh-stack  v1.0.0" > "$GH_STUB/extensions"
+r=$(new_repo '{"project":"p","gate":"true","baseBranch":"origin/main"}'); cd "$r" || exit 1
+git checkout -q -b abc-6/one; commit one
+orca-lc stack add two >/dev/null || fail "prefixed baseBranch: native stack add failed"
+assert_contains "$(cat "$GH_STUB/calls")" "stack init --base main abc-6/one abc-6/two"
+
