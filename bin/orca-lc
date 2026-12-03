@@ -643,7 +643,13 @@ cmd_worktree() {
         local st; st=$(ghx pr list --head "$branch" --state merged --json number 2>/dev/null | jq length)
         [ "${st:-0}" -gt 0 ] || die "no merged PR for $branch; pass --force to tear down anyway"
       fi
-      stack_run "$t" "$dir" stackDown
+      # The worktree is the only place stackDown can rerun from, so a failure keeps everything in place.
+      if ! stack_run "$t" "$dir" stackDown; then
+        [ $ignore_stack = 1 ] || die "stackDown failed; worktree $dir kept.
+  retry:             orca-lc worktree down $t$flags
+  tear down anyway:  orca-lc worktree down $t$flags --ignore-stack-failure"
+        echo "WARNING: stackDown failed; its stack may still be running. Run by hand: $(cfg '.stackDown')"
+      fi
       [ -L "$dir/.orca" ] && rm -f "$dir/.orca"; for p in $(cfg '.linkPaths[]'); do [ -L "$dir/$p" ] && rm -f "$dir/$p"; done
       if inherdr; then local ws; ws=$(wt_ws "$dir"); [ -n "$ws" ] && herdr worktree remove --workspace "$ws" --force >/dev/null 2>&1; fi
       local main; main=$(main_root)

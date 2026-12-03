@@ -7,7 +7,7 @@
 
 - [x] 2.1 Argument parsing: `--force` and `--ignore-stack-failure` in any order; anything else gives the usage error (design.md step 1).
 - [x] 2.2 Refuse a detached HEAD without `--force`, before the merged-PR query (step 3).
-- [ ] 2.3 Check `stackDown`'s status: stop with the retry lines, or warn and go on under `--ignore-stack-failure` (step 5).
+- [x] 2.3 Check `stackDown`'s status: stop with the retry lines, or warn and go on under `--ignore-stack-failure` (step 5).
 - [ ] 2.4 Check removal: `git worktree remove` status and the directory still existing; on failure die with the kept/retry message (step 7).
 - [ ] 2.5 Skip `git branch -D` when the branch is empty (step 8).
 
