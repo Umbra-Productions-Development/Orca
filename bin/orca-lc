@@ -1138,8 +1138,10 @@ cmd_init() {
     else p=$(init_detect "$m" "$k" "$cur"); fi
     # A baseBranch starting with origin/ is proposed through bare_base, so a rerun repairs an existing one
     # (#275). Only such a string: bare_base also turns an empty value into main, and an existing empty one stays.
-    if [ "$k" = baseBranch ]; then
-      b=$(jq -r 'strings | select(startswith("origin/"))' <<<"$p"); [ -z "$b" ] || p=$(jq -n --arg v "$(bare_base "$b")" '$v'); fi
+    if [ "$k" = baseBranch ] && jq -e 'type == "string" and startswith("origin/")' <<<"$p" >/dev/null; then
+      b=$(jq -r . <<<"$p")
+      p=$(jq -n --arg v "$(bare_base "$b")" '$v')
+    fi
     if [ $ask = 1 ]; then
       printf '%s [%s]: ' "$k" "$(jq -r 'if type == "string" then . elif type == "array" then map(tostring) | join(" ") else tojson end' <<<"$p")" >&2
       ans=""; read -r ans || true   # EOF accepts the proposal
