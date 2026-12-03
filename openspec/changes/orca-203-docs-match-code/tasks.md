@@ -36,3 +36,12 @@
 - [x] 5.6 design.md "Docs wording" step 1 matches `skills/discover/SKILL.md` step 1.
 - [x] 5.7 Tests (test lock): `orca-lc context`'s "discoveries awaiting enforcement" count; triage's prefix match (5.2); the missing `enforced-by:` row (5.4).
 - [x] 5.8 applyChecks, then `orca-lc gate` passes.
+
+## 6. Review fixes (round 3, review of 078faf5)
+
+- [x] 6.1 Tests (test lock): a frontmatter without `enforced-by:` and a body line `enforced-by: hook` is `untagged` in `discover list` and `triage`; `enforced-by:none` (no space) is `none` in both and `discover archive` refuses it.
+- [ ] 6.2 `bin/orca-lc`: read `enforced-by:` and `rule:` from the frontmatter only, through `fm()`, whitespace trimmed; triage decides `none` from that parsed value (prefix `none`), the same check `discover archive` refuses on.
+- [ ] 6.3 `bin/orca-lc`: the `disc_each` callback takes explicit values (enforced-by, slug, a frontmatter flag, rule): no file argument, no argument-count convention.
+- [ ] 6.4 `bin/orca-lc` `cmd_discover`: the `list` path does not compute the discoveries directory.
+- [ ] 6.5 `tasks.md` 4.1, 5.2 and `proposal.md` What Changes/Impact: state that triage also lists a file with frontmatter and no `enforced-by:` value (5.4).
+- [ ] 6.6 applyChecks, then `orca-lc gate` passes.

@@ -65,3 +65,16 @@ assert_not_contains "$out" "$(printf '%-9s no-by' '')" "discover list printed a 
 
 # context counts triage's rows: loose, prefixed, no-by
 assert_contains "$(orca-lc context 2>/dev/null)" "discoveries awaiting enforcement: 3 (orca-lc triage)"
+
+# frontmatter only: a body line that looks like enforced-by does not tag a file whose frontmatter has none
+printf -- '---\nrule: body tag\n---\n\nenforced-by: hook\n' > "$dd/body-by.md"
+# enforced-by:none with no space after the colon is none
+printf -- '---\nrule: tight\nenforced-by:none\n---\n' > "$dd/tight.md"
+out=$(orca-lc discover list)
+assert_contains "$out" "untagged  body-by  body tag"
+assert_contains "$out" "none      tight  tight"
+out=$(orca-lc triage)
+assert_contains "$out" "untagged  body-by.md  body tag"
+assert_contains "$out" "none      tight.md  tight"
+orca-lc discover archive tight >/dev/null 2>&1; assert_status $? 1 "archive of an enforced-by:none file"
+assert_contains "$(orca-lc context 2>/dev/null)" "discoveries awaiting enforcement: 5 (orca-lc triage)"
