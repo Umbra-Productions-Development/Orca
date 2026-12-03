@@ -18,4 +18,4 @@
 
 ## 4. Verify
 
-- [ ] 4.1 Run `orca-lc gate`; it passes. A test broken by the stub change is fixed in the test, not in the stub.
+- [x] 4.1 Run `orca-lc gate`; it passes. A test broken by the stub change is fixed in the test, not in the stub.
