@@ -5,7 +5,7 @@
 ## 2. Test
 
 - [x] 2.1 `tests/stack.test.sh`: add the lookalike-extension case in design.md "Test" (`orca-lc test-lock on`, reason in commit body, `orca-lc test-lock off`).
-- [ ] 2.2 Confirm the new case fails before 1.1 and passes after it (via `orca-lc test-affected`, never a direct `bash tests/...`).
+- [x] 2.2 Confirm the new case fails before 1.1 and passes after it (via `orca-lc test-affected`, never a direct `bash tests/...`).
 
 ## 3. Docs
 
