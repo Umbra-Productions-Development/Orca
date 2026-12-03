@@ -64,9 +64,11 @@ notify_case() {
 
 echo "-- notify by ticket and role"
 notify_case 0 "prompt abc1-propose" ABC-1 --role propose "x"
+assert_eq "$o" "sent to sidsub abc1-propose $w1/docs" "notify by role did not report the subdirectory cwd: $o"
 
 echo "-- notify by session-id prefix"
 notify_case 0 "prompt abc1-propose" sidsub "x"
+assert_eq "$o" "sent to sidsub abc1-propose $w1/docs" "notify by session id did not report the subdirectory cwd: $o"
 
 echo "-- notify by ticket, several sessions"
 notify_case 2 "" ABC-1 "x"
