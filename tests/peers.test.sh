@@ -80,3 +80,9 @@ echo "-- role owner names the owner session in a worktree subdirectory"
 o=$(cd "$main" && "$lc" role owner ABC-1 --set propose 2>&1); rc=$?
 assert_status "$rc" 0 "role owner --set exit $rc: $o"
 assert_eq "$o" "propose abc1-propose" "role owner did not resolve the subdirectory session: $o"
+
+echo "-- context lists subdirectory sessions with their worktree dir"
+o=$(cd "$main" && "$lc" context 2>&1)
+assert_contains "$o" "peers (this repo, all worktrees; first column is the notify target):" "context printed no peers section: $o"
+assert_contains "$o" "  sidsub  abc1-propose  idle  ABC-1  " "context did not list abc1-propose with dir ABC-1: $o"
+assert_contains "$o" "  sidnest  abc2-review  idle  ABC-2  " "context did not list abc2-review with dir ABC-2: $o"
