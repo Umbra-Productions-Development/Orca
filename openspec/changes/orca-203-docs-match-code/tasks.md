@@ -18,7 +18,7 @@
 ## 4. Review fixes (review of 37cfde9)
 
 - [x] 4.1 `bin/orca-lc`: one shared per-file reader and one row format for `discover list` and `triage`; triage's output unchanged.
-- [ ] 4.2 `bin/orca-lc` `cmd_discover`: dispatch `list` from the same `case` as `set`/`archive`; `list` still creates no directory.
+- [x] 4.2 `bin/orca-lc` `cmd_discover`: dispatch `list` from the same `case` as `set`/`archive`; `list` still creates no directory.
 - [ ] 4.3 `discover list` prints the slug for untagged rows too; design.md and `tests/discover.test.sh` match (test lock).
 - [ ] 4.4 `skills/discover/SKILL.md` step 1: say where the discovery files live, so "update that file" can be done.
 - [ ] 4.5 `skills/orca/SKILL.md` "Discoveries": name `orca-lc discover list` beside `triage`.
