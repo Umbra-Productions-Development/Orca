@@ -371,13 +371,13 @@ ssh_variant() {
 bare_base() { local b="${1#origin/}"; echo "${b:-main}"; }
 # base_branch -> baseBranch (default main) through bare_base.
 base_branch() { bare_base "$(cfg '.baseBranch' main)"; }
-# pick_base -> sets the caller's base, base_label and base_branch (baseBranch): origin/<baseBranch> after
+# pick_base -> sets the caller's base, base_label and base_name (the bare baseBranch): origin/<baseBranch> after
 # fetching it, else the local branch, else HEAD~1, labelled "no base" and returning 1.
 pick_base() {
-  local fetch="fetch failed"; base_branch=$(base_branch)
-  fetch_origin_branch "$base_branch" && fetch=fetched
-  if git rev-parse -q --verify "refs/remotes/origin/$base_branch" >/dev/null; then base="origin/$base_branch" base_label=$fetch
-  elif git rev-parse -q --verify "$base_branch^{commit}" >/dev/null; then base=$base_branch base_label="local; fetch failed"
+  local fetch="fetch failed"; base_name=$(base_branch)
+  fetch_origin_branch "$base_name" && fetch=fetched
+  if git rev-parse -q --verify "refs/remotes/origin/$base_name" >/dev/null; then base="origin/$base_name" base_label=$fetch
+  elif git rev-parse -q --verify "$base_name^{commit}" >/dev/null; then base=$base_name base_label="local; fetch failed"
   else base=HEAD~1 base_label="no base"; return 1; fi
 }
 has() { command -v "$1" >/dev/null; }
@@ -391,14 +391,14 @@ cmd_test_affected() {
   local tc; tc=$(cfg '.testCommand'); [ -n "$tc" ] || die "set testCommand in .orca/config.json"
   has codegraph || die "test-affected needs codegraph"
   local r; r=$(root) || die "not in a repo"; cd "$r" || exit 1; load_env; ensure_graphs
-  local base base_label base_branch mb; pick_base; mb=$(git merge-base HEAD "$base" 2>/dev/null) || mb=$(git rev-parse HEAD~1)
+  local base base_label base_name mb; pick_base; mb=$(git merge-base HEAD "$base" 2>/dev/null) || mb=$(git rev-parse HEAD~1)
   local files; files=$( { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | sort -u | codegraph affected --stdin --quiet 2>/dev/null)
   [ -n "$files" ] || { echo "orca-lc: no affected test files"; return 0; }
   echo "$files"; bash -c "$tc $(echo "$files" | tr '\n' ' ')"
 }
 cmd_evidence() {
   local r; r=$(root) || die "not in a repo"; cd "$r" || exit 1; ensure_graphs
-  local base base_label base_branch mb out; out="$(gitdir)/orca-evidence.md"
+  local base base_label base_name mb out; out="$(gitdir)/orca-evidence.md"
   if [ $# -gt 0 ]; then base=$1 base_label=given; else pick_base; fi
   # Before the redirect opens: a failure here must not truncate the last good evidence file.
   mb=$(git merge-base HEAD "$base" 2>/dev/null) || die "no merge base between HEAD and $base"
@@ -600,8 +600,8 @@ cmd_worktree() {
             echo "WARNING: upstream not set; git push -u origin $branch"
         else
           # Cut from the fetched remote base: the main checkout's own branch may be stale or somebody else's.
-          local base base_label base_branch
-          pick_base || die "no base: neither origin/$base_branch nor $base_branch exists; nothing created"
+          local base base_label base_name
+          pick_base || die "no base: neither origin/$base_name nor $base_name exists; nothing created"
           if inherdr; then herdr worktree create --cwd "$main" --branch "$branch" --base "$base" --path "$dir" --label "$t" --no-focus >/dev/null || die "herdr worktree create failed"
           else git -C "$main" worktree add -b "$branch" "$dir" "$base" || die "git worktree add failed"; fi
           echo "base $base ($base_label)"
