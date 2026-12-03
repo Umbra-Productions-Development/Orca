@@ -15,3 +15,4 @@
 - [x] 3.2 `tests/hook-post-read.test.sh`: the hook cases in design.md "Tests".
 - [x] 3.3 Run the affected tests (`orca-lc test-affected`) and the gate (`orca-lc gate`); all pass on Linux.
 - [x] 3.4 `tests/handoff.test.sh`: tidy past a refused file still archives the other consumed handoffs.
+- [x] 3.5 `tests/hook-post-read.test.sh`: a handoff under a sharedDir outside any repo is consumed through the fallback to the session `cwd`, and left in place when that `cwd` is not its repo.
