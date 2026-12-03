@@ -9,4 +9,4 @@
 
 - [x] 2.1 `tests/worktree.test.sh`: add the fixture and cases 1 to 3 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [x] 2.2 Confirm cases 1 to 3 fail before 1.1–1.3 and pass after them.
-- [ ] 2.3 Run `orca-lc gate`; it passes. Tick "Verified on Linux" in the PR notes.
+- [x] 2.3 Run `orca-lc gate`; it passes. Tick "Verified on Linux" in the PR notes.
