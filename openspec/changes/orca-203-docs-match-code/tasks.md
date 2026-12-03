@@ -44,4 +44,4 @@
 - [x] 6.3 `bin/orca-lc`: the `disc_each` callback takes explicit values (enforced-by, slug, a frontmatter flag, rule): no file argument, no argument-count convention.
 - [x] 6.4 `bin/orca-lc` `cmd_discover`: the `list` path does not compute the discoveries directory.
 - [x] 6.5 `tasks.md` 4.1, 5.2 and `proposal.md` What Changes/Impact: state that triage also lists a file with frontmatter and no `enforced-by:` value (5.4).
-- [ ] 6.6 applyChecks, then `orca-lc gate` passes.
+- [x] 6.6 applyChecks, then `orca-lc gate` passes.
