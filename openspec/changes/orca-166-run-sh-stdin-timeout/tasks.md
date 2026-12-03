@@ -6,7 +6,7 @@
 ## 2. run.sh
 
 - [x] 2.1 Read and check `ORCA_TEST_TIMEOUT` (default 600, `0` none, else exit 2); look up `timeout`/`gtimeout` once and print the no-limit notice when a limit is set and neither exists (design.md "Running one file").
-- [ ] 2.2 Run each file with `</dev/null`, under `timeout --kill-after=10s <limit>s` when available, in the background with an INT/TERM trap forwarding TERM to it, then wait.
+- [x] 2.2 Run each file with `</dev/null`, under `timeout --kill-after=10s <limit>s` when available, in the background with an INT/TERM trap forwarding TERM to it, then wait.
 - [ ] 2.3 Name a timed-out file: `FAIL: <basename> timed out after <N>s` on 124/137 at or past the limit; other failures keep the generic line.
 - [ ] 2.4 Print `  took <N>s` after each file that ran and ` in <N>s` on the summary line (design.md "Output").
 - [ ] 2.5 Update run.sh's header comment for stdin, the limit and `ORCA_TEST_TIMEOUT`.
