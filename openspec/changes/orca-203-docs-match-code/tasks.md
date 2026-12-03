@@ -17,7 +17,7 @@
 
 ## 4. Review fixes (review of 37cfde9)
 
-- [x] 4.1 `bin/orca-lc`: one shared per-file reader and one row format for `discover list` and `triage`; triage's output unchanged.
+- [x] 4.1 `bin/orca-lc`: one shared per-file reader and one row format for `discover list` and `triage`; triage's output unchanged for the files orca-lc writes (5.4 adds a file with frontmatter and no `enforced-by:` value).
 - [x] 4.2 `bin/orca-lc` `cmd_discover`: dispatch `list` from the same `case` as `set`/`archive`; `list` still creates no directory.
 - [x] 4.3 `discover list` prints the slug for untagged rows too; design.md and `tests/discover.test.sh` match (test lock).
 - [x] 4.4 `skills/discover/SKILL.md` step 1: say where the discovery files live, so "update that file" can be done.
@@ -29,7 +29,7 @@
 ## 5. Review fixes (round 2, review of 635e4c7)
 
 - [x] 5.1 `bin/orca-lc` `disc_each`: split over readable lines; no behaviour change.
-- [x] 5.2 `bin/orca-lc` `triage_row`: select the files the old `grep -q '^enforced-by: none'` did (prefix match), the same test `discover archive` refuses on; triage's output unchanged.
+- [x] 5.2 `bin/orca-lc` `triage_row`: select the files the old `grep -q '^enforced-by: none'` did (prefix match), the same test `discover archive` refuses on; triage's output unchanged for the files orca-lc writes (5.4 adds a file with frontmatter and no `enforced-by:` value).
 - [x] 5.3 `bin/orca-lc` `disc_row`: a file with frontmatter always gets the `  <rule>` separator, an empty rule included.
 - [x] 5.4 `bin/orca-lc`: a file with frontmatter but no `enforced-by:` value shows as `untagged`, in `discover list` and `triage` alike; recorded in design.md Decisions.
 - [x] 5.5 `skills/discover/SKILL.md` step 1: each of `sharedDir` and `discoveriesDir` defaults on its own.
@@ -43,5 +43,5 @@
 - [x] 6.2 `bin/orca-lc`: read `enforced-by:` and `rule:` from the frontmatter only, through `fm()`, whitespace trimmed; triage decides `none` from that parsed value (prefix `none`), the same check `discover archive` refuses on.
 - [x] 6.3 `bin/orca-lc`: the `disc_each` callback takes explicit values (enforced-by, slug, a frontmatter flag, rule): no file argument, no argument-count convention.
 - [x] 6.4 `bin/orca-lc` `cmd_discover`: the `list` path does not compute the discoveries directory.
-- [ ] 6.5 `tasks.md` 4.1, 5.2 and `proposal.md` What Changes/Impact: state that triage also lists a file with frontmatter and no `enforced-by:` value (5.4).
+- [x] 6.5 `tasks.md` 4.1, 5.2 and `proposal.md` What Changes/Impact: state that triage also lists a file with frontmatter and no `enforced-by:` value (5.4).
 - [ ] 6.6 applyChecks, then `orca-lc gate` passes.
