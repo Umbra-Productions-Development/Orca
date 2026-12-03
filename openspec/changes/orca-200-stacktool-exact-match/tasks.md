@@ -9,7 +9,7 @@
 
 ## 3. Docs
 
-- [ ] 3.1 `README.md` `stackTool` row: `auto` (gh-stack when `github/gh-stack` is installed).
+- [x] 3.1 `README.md` `stackTool` row: `auto` (gh-stack when `github/gh-stack` is installed).
 
 ## 4. Gate
 
