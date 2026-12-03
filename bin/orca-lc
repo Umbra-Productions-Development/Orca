@@ -500,9 +500,10 @@ cmd_handoff() {
            # Only a direct child of <sharedDir>/handoffs/<ticket>/ with a role: in its front matter is a handoff (#209);
            # anything deeper, archive/ included, is refused. Physical paths, so a worktree's .orca symlink and a
            # symlinked sharedDir both match.
-           local r fp hp; r=$(fm role "$f")
+           local r fp hp
            fp=$(cd -P "$(dirname "$f")" 2>/dev/null && pwd -P) && hp=$(cd -P "$d" 2>/dev/null && pwd -P) \
-             && [ "$(dirname "$fp")" = "$hp" ] && [ -n "$r" ] || die "not a handoff under <sharedDir>/handoffs: $f"
+             && [ "$(dirname "$fp")" = "$hp" ] || die "not a handoff: $f is not directly in <sharedDir>/handoffs/<ticket>/"
+           r=$(fm role "$f"); [ -n "$r" ] || die "not a handoff: $f has no role: in its front matter"
            # Archived by role and the second it was written, with -2, -3 on a tie, so same-day handoffs never collide.
            local s
            s=$(fm written "$f" | sed -n 's/^\([0-9]\{4\}-[0-9][0-9]-[0-9][0-9]\)T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\).*/\1-\2\3\4/p')
