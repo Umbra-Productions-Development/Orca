@@ -23,4 +23,4 @@
 - [x] 5.2 `bin/orca-lc` help: the `peers` line says a session in a worktree or a directory under one.
 - [x] 5.3 `tests/peers.test.sh`: `orca-lc role owner` names the owner session that sits in a worktree subdirectory.
 - [x] 5.4 `tests/peers.test.sh`: `orca-lc context`'s peers section lists a subdirectory session with its worktree dir.
-- [ ] 5.5 `tests/peers.test.sh`: a ticket with several sessions and a recorded owner prompts the owner; a blocked peer in a worktree subdirectory is refused and named with its worktree dir.
+- [x] 5.5 `tests/peers.test.sh`: a ticket with several sessions and a recorded owner prompts the owner; a blocked peer in a worktree subdirectory is refused and named with its worktree dir.
