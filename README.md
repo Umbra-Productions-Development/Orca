@@ -170,7 +170,7 @@ Check entries (`reviewPasses`, `applyChecks`, `reviewChecks`): a skill name, an 
 
 See [PROJECT_PLAN.md](PROJECT_PLAN.md) for goals, rules and how changes land.
 
-Run the tests with `bash tests/run.sh`, or name files to run only those. The suite needs only bash, git and jq; each file runs in throwaway repos under a temp dir with its own `HOME`.
+Run the tests with `bash tests/run.sh`, or name files to run only those. The suite needs only bash, git and jq; each file runs in throwaway repos under a temp dir with its own `HOME`, with stdin from `/dev/null` and a 600-second limit, after which it is stopped and named. Set `ORCA_TEST_TIMEOUT` to change the limit in seconds, `0` for none; it is enforced when `timeout` or `gtimeout` is on PATH.
 
 Turn on the leak check once per clone: `git config core.hooksPath .githooks`. The pre-push hook runs this checkout's own `bin/orca-lc leak-check --pre-push`, so it needs no install, and refuses commits carrying any term from `~/.config/orca/denylist` or `.orca/denylist`, both untracked. Syntax follows `.gitignore`: one pattern per line, `#` comments, `*` wildcard, `!` re-allows, last match wins; matching ignores case and hits whole words only.
 
