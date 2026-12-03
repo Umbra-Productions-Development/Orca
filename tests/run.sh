@@ -11,7 +11,7 @@ fi
 # The runner owns every temp dir: file N gets $root/N as its TMPDIR, removed once the file ends,
 # so a test that sets its own EXIT trap cannot leak it. $root/N.ok marks a file that passed.
 root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
-total=0 bad=0 pid="" sig=""
+total=0 bad=0 pid="" sig="" began=$SECONDS
 # A signal to run.sh stops the running file's group too, then the run: 130 for INT, 143 for TERM.
 trap 'sig=130; [ -z "$pid" ] || kill -TERM -- "-$pid" 2>/dev/null' INT
 trap 'sig=143; [ -z "$pid" ] || kill -TERM -- "-$pid" 2>/dev/null' TERM
@@ -41,6 +41,8 @@ for f in "${files[@]}"; do
   if [ -n "$t" ] && { [ "$rc" = 124 ] || [ "$rc" = 137 ]; } && [ $((SECONDS - start + 1)) -ge "$limit" ]; then
     echo "  FAIL: $(basename "$f") timed out after ${limit}s"; bad=$((bad+1))
   elif [ ! -e "$root/$total.ok" ]; then echo "  FAIL: failed asserts, or exited before its end"; bad=$((bad+1)); fi
+  # Whole seconds from $SECONDS: bash 3.2 on macOS has no EPOCHREALTIME.
+  echo "  took $((SECONDS - start))s"
 done
-echo "$((total-bad))/$total test files passed"
+echo "$((total-bad))/$total test files passed in $((SECONDS - began))s"
 [ $total -gt 0 ] && [ $bad = 0 ]
