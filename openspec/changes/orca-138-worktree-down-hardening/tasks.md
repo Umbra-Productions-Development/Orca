@@ -13,7 +13,7 @@
 
 ## 3. Docs
 
-- [ ] 3.1 `orca-lc help` `worktree` line: `down <ticket> [--force] [--ignore-stack-failure]`.
+- [x] 3.1 `orca-lc help` `worktree` line: `down <ticket> [--force] [--ignore-stack-failure]`.
 - [ ] 3.2 `docs/daily-use.md` (the `worktree down` bullet): the detached-HEAD refusal, the stop on a failed `stackDown` with its override, and the non-zero exit when removal fails.
 
 ## 4. Verify

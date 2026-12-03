@@ -23,7 +23,7 @@ USAGE='usage: orca-lc <command> [args]
   tidy                             archive consumed handoffs and old inbox
   review-queue                     open PRs by others awaiting my review
   test-lock on|off|status          allow edits to test files in this worktree
-  worktree up <ticket> [branch] [--stack] | down <ticket> [--force]
+  worktree up <ticket> [branch] [--stack] | down <ticket> [--force] [--ignore-stack-failure]
   role start <ticket> <role> [--as <name>] [--replace <name>] [--new] < body
                                    open the role session; handoff on stdin + first prompt, sent once (a rerun skips what is done)
                                    --new: clear a live idle session that already had a job (/clear) and give it this one
