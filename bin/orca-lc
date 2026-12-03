@@ -1161,7 +1161,7 @@ cmd_context() {
   local p; p=$(cmd_peers); [ -n "$p" ] && { echo "peers (this repo, all worktrees; first column is the notify target):"; echo "$p"; }
   local t; t=$(me ticket); [ -n "$t" ] && { set -- "$(tdir "$(shared)/handoffs" "$t")"/*.md; [ -e "$1" ] && { echo "unconsumed handoffs for $t (orca-lc handoff read $t <role>):"; shift $(( $# > 3 ? $# - 3 : 0 )); printf '%s\n' "$@"; }; }
   cmd_inbox read
-  local u; u=$(cmd_triage | wc -l); [ "$u" -gt 0 ] && echo "discoveries awaiting enforcement: $u (orca-lc triage)"
+  local u; u=$(( $(cmd_triage | wc -l) )); [ "$u" -gt 0 ] && echo "discoveries awaiting enforcement: $u (orca-lc triage)"
   local ec; ec=$(cfg '.envCommand'); if [ -n "$ec" ]; then local kv; kv=$(bash -c "$ec" 2>/dev/null); [ -n "$kv" ] && echo "gate env: $kv" || echo "WARNING: no stack for this worktree; gate tests will fail (orca-lc worktree up <ticket> --stack)"; fi
   [ -d .codegraph ] && has codegraph && codegraph status 2>/dev/null | grep -A3 'Pending sync' | head -4
 }
