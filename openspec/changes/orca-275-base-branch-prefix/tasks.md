@@ -28,4 +28,4 @@
 - [x] 5.1 `cmd_init`'s baseBranch repair: the type and prefix check, the read and the re-encode on separate lines; behaviour unchanged.
 - [x] 5.2 Test: `stack add` through gh-stack with `"baseBranch":"origin/main"` runs `gh stack init --base main` (design.md Tests case 8).
 - [x] 5.3 Test: `stack rebase` after the top merged with `"baseBranch":"origin/main"`, no unmerged branch left, lands on `main` (design.md Tests case 9).
-- [ ] 5.4 Run `orca-lc gate`; it passes.
+- [x] 5.4 Run `orca-lc gate`; it passes.
