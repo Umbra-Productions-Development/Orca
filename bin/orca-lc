@@ -653,7 +653,13 @@ cmd_worktree() {
       [ -L "$dir/.orca" ] && rm -f "$dir/.orca"; for p in $(cfg '.linkPaths[]'); do [ -L "$dir/$p" ] && rm -f "$dir/$p"; done
       if inherdr; then local ws; ws=$(wt_ws "$dir"); [ -n "$ws" ] && herdr worktree remove --workspace "$ws" --force >/dev/null 2>&1; fi
       local main; main=$(main_root)
-      [ -d "$dir" ] && git -C "$main" worktree remove --force "$dir"
+      # Removal failed when git says so or the directory outlived it (herdr's remove above is silent).
+      local rm_st=0; [ -d "$dir" ] && { git -C "$main" worktree remove --force "$dir" || rm_st=$?; }
+      if [ $rm_st != 0 ] || [ -d "$dir" ]; then
+        local hint=""; inherdr && hint="
+  (orca-lc worktree up $t reopens its workspace)"
+        die "could not remove worktree $dir; it is kept. Fix the cause above and rerun: orca-lc worktree down $t$flags$hint"
+      fi
       git -C "$main" branch -D "$branch" >/dev/null 2>&1 && echo "local branch $branch deleted"
       echo "torn down $t; remote branch untouched" ;;
     *) usage "worktree up|down";;
