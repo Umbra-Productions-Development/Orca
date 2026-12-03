@@ -24,7 +24,8 @@ native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1
 
 # no_timeout_path <dir> [cmd...] -> fills <dir> with links to commands on PATH except timeout and gtimeout,
 # for PATH=<dir> runs that must find neither. With cmds, links only those; with none, every command on PATH.
-# The first of each name wins, as on PATH. Git Bash's ln -s copies, so outside setsid-guarded tests name the cmds.
+# The first of each name wins, as on PATH. Not for Git Bash: its commands end in .exe and its ln -s copies them
+# away from msys-2.0.dll, so callers skip there. Naming cmds keeps a full-PATH copy small elsewhere.
 no_timeout_path() {
   local nt=$1 d f b; shift; mkdir -p "$nt"; local -a dirs; IFS=: read -ra dirs <<<"$PATH"
   for d in "${dirs[@]}"; do for f in "$d"/*; do b=${f##*/}

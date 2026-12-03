@@ -34,6 +34,8 @@ New `tests/run.test.sh`, written under `orca-lc test-lock on`. It writes fixture
 6. bad value: `ORCA_TEST_TIMEOUT=abc` exits 2 and runs no file.
 7. `ORCA_TEST_TIMEOUT=0`: a passing fixture passes and no `no timeout` line is printed.
 
+Cases 5 and 7 are skipped with a note on Git Bash (`uname -s` MINGW, MSYS or Cygwin): `no_timeout_path` matches plain names and links them, while Git Bash's commands end in `.exe` and its `ln -s` copies `bash.exe` away from `msys-2.0.dll`.
+
 The Ctrl-C forwarding is checked by hand in tasks.md, not in the suite: it needs a job with default INT handling, which `tests/gate.test.sh` gets from `setsid` and `env --default-signal`, both absent on macOS and Git Bash.
 
 ## Decisions
@@ -47,6 +49,7 @@ The Ctrl-C forwarding is checked by hand in tasks.md, not in the suite: it needs
 - Durations print as `  took <N>s` per file plus a total on the summary line, integer seconds for bash 3.2 — decided by: user (delegated: recommended option).
 - New `tests/run.test.sh` covers the runner through nested runs; Ctrl-C forwarding is a manual check — decided by: user (delegated: recommended option).
 - Every file runs in its own process group (`set -m`), with or without `timeout`, and run.sh forwards INT and TERM as TERM to that group, not to the pid alone: one path for both cases, as `run_gate` does — decided by: apply, accepted in review of ORCA-166 code review round 1, finding orca-spec/orca-verifier design.md:9.
+- Cases 5 and 7 of `tests/run.test.sh` skip with a note on Git Bash instead of building a no-timeout PATH there: Git Bash ships its own `timeout`, so the no-limit path matters on macOS and Linux, and a PATH of copied `.exe` files cannot be checked from Linux — decided by: apply, review round 2 finding portability/orca-complexity run.test.sh:37.
 - No spec delta: test tooling only, no `orca-lc` behaviour changes — decided by: user (delegated: recommended option).
 
 ## Risks

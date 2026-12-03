@@ -32,16 +32,25 @@ out=$(runner "$fx/pass.test.sh"); assert_status $? 0
 assert_contains "$out" "  took "
 last=$(tail -1 <<<"$out"); [[ "$last" == "1/1 test files passed in "*s ]] || fail "summary line without a total: $last"
 
+# Cases 5 and 7 need a PATH without timeout. On Git Bash (MSYS, MINGW, Cygwin) no_timeout_path cannot build one:
+# its commands are bash.exe, mkdir.exe, … and ln -s copies them away from msys-2.0.dll; Git Bash ships its own timeout.
+case $(uname -s) in MINGW*|MSYS*|CYGWIN*) win=1;; *) win=;; esac
+[ -z "$win" ] || echo "  note: Git Bash, cases 5 and 7 skipped: no_timeout_path cannot copy bash.exe and its dll"
+
 # 5. With no timeout or gtimeout on PATH, files run without a limit after one notice.
 # A PATH with only what run.sh and lib.sh call, timeout and gtimeout left out.
-nt="$TMPDIR/notimeout"; no_timeout_path "$nt" bash dirname basename mkdir mktemp realpath rm chmod
-out=$(PATH="$nt" runner "$fx/pass.test.sh"); assert_status $? 0 "no-timeout run failed: $out"
-assert_contains "$out" "no timeout or gtimeout on PATH"
+if [ -z "$win" ]; then
+  nt="$TMPDIR/notimeout"; no_timeout_path "$nt" bash dirname basename mkdir mktemp realpath rm chmod
+  out=$(PATH="$nt" runner "$fx/pass.test.sh"); assert_status $? 0 "no-timeout run failed: $out"
+  assert_contains "$out" "no timeout or gtimeout on PATH"
+fi
 
 # 6. A limit that is not whole seconds is an error before any file runs.
 out=$(ORCA_TEST_TIMEOUT=abc runner "$fx/pass.test.sh"); assert_status $? 2
 assert_contains "$out" "ORCA_TEST_TIMEOUT must be whole seconds, got 'abc'"; assert_not_contains "$out" "== pass.test.sh"
 
 # 7. ORCA_TEST_TIMEOUT=0 sets no limit, and so no notice even without timeout on PATH.
-out=$(ORCA_TEST_TIMEOUT=0 PATH="$nt" runner "$fx/pass.test.sh"); assert_status $? 0 "no-limit run failed: $out"
-assert_not_contains "$out" "no timeout or gtimeout"
+if [ -z "$win" ]; then
+  out=$(ORCA_TEST_TIMEOUT=0 PATH="$nt" runner "$fx/pass.test.sh"); assert_status $? 0 "no-limit run failed: $out"
+  assert_not_contains "$out" "no timeout or gtimeout"
+fi
