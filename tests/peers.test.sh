@@ -11,12 +11,13 @@ git -C "$main" worktree add -q -b abc-10 "$tmp/ABC-10"
 git -C "$main" worktree add -q -b abc-2 "$main/nested/ABC-2"
 # Paths as git prints them, so they compare equal to repo_wts on Git Bash too.
 w1=$(native "$tmp/ABC-1"); w10=$(native "$tmp/ABC-10"); w2=$(native "$main/nested/ABC-2")
-mkdir -p "$tmp/ABC-1/docs" "$main/nested/ABC-2/src" "$tmp/ABC-1x"
+mkdir -p "$tmp/ABC-1/docs" "$tmp/ABC-10/docs" "$main/nested/ABC-2/src" "$tmp/ABC-1x"
 
 jq -n --arg w1 "$w1" --arg w10 "$w10" --arg w2 "$w2" '[
   {name:"abc1-orchestrator", agent_status:"idle", cwd:$w1,                pane_id:"p1", tab_id:"t1", agent_session:{value:"sidroot"}},
   {name:"abc1-propose",      agent_status:"idle", cwd:($w1+"/docs"),      pane_id:"p2", tab_id:"t2", agent_session:{value:"sidsub"}},
   {name:"abc10-apply",       agent_status:"idle", cwd:$w10,               pane_id:"p3", tab_id:"t3", agent_session:{value:"sidten"}},
+  {name:"abc10-propose",     agent_status:"blocked", cwd:($w10+"/docs"), pane_id:"p6", tab_id:"t6", agent_session:{value:"sidblock"}},
   {name:"abc2-review",       agent_status:"idle", cwd:($w2+"/src"),       pane_id:"p4", tab_id:"t4", agent_session:{value:"sidnest"}},
   {name:"other",             agent_status:"idle", cwd:($w1+"x"),          pane_id:"p5", tab_id:"t5", agent_session:{value:"sidother"}}
 ]' >"$H/agents"
@@ -86,3 +87,11 @@ o=$(cd "$main" && "$lc" context 2>&1)
 assert_contains "$o" "peers (this repo, all worktrees; first column is the notify target):" "context printed no peers section: $o"
 assert_contains "$o" "  sidsub  abc1-propose  idle  ABC-1  " "context did not list abc1-propose with dir ABC-1: $o"
 assert_contains "$o" "  sidnest  abc2-review  idle  ABC-2  " "context did not list abc2-review with dir ABC-2: $o"
+
+echo "-- notify by ticket, several sessions, owner recorded"
+notify_case 0 "prompt abc1-propose" ABC-1 "x"
+assert_eq "$o" "sent to sidsub abc1-propose $w1/docs" "notify did not reach the recorded owner: $o"
+
+echo "-- notify a blocked peer in a worktree subdirectory"
+notify_case 1 "" ABC-10 --role propose "x"
+assert_eq "$o" "orca-lc: peer is blocked at a prompt, not sending: abc10-propose ABC-10" "blocked peer not named with its worktree dir: $o"
