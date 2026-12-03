@@ -13,4 +13,4 @@
 
 ## 4. Gate
 
-- [ ] 4.1 Run `orca-lc gate`; it passes. Tick "Verified on Linux" in the PR notes.
+- [x] 4.1 Run `orca-lc gate`; it passes. Tick "Verified on Linux" in the PR notes.
