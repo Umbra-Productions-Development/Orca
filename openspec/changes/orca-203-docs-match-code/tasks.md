@@ -25,3 +25,14 @@
 - [x] 4.6 `proposal.md`: the `discover list` format line matches the code (`%-9s %s  %s`).
 - [x] 4.7 `tests/discover.test.sh` header names `discover list` (test lock).
 - [x] 4.8 applyChecks, then `orca-lc gate` passes.
+
+## 5. Review fixes (round 2, review of 635e4c7)
+
+- [x] 5.1 `bin/orca-lc` `disc_each`: split over readable lines; no behaviour change.
+- [ ] 5.2 `bin/orca-lc` `triage_row`: select the files the old `grep -q '^enforced-by: none'` did (prefix match), the same test `discover archive` refuses on; triage's output unchanged.
+- [ ] 5.3 `bin/orca-lc` `disc_row`: a file with frontmatter always gets the `  <rule>` separator, an empty rule included.
+- [ ] 5.4 `bin/orca-lc`: a file with frontmatter but no `enforced-by:` value shows as `untagged`, in `discover list` and `triage` alike; recorded in design.md Decisions.
+- [ ] 5.5 design.md "Docs wording" step 1 matches `skills/discover/SKILL.md` step 1.
+- [ ] 5.6 `skills/discover/SKILL.md` step 1: each of `sharedDir` and `discoveriesDir` defaults on its own.
+- [ ] 5.7 Tests (test lock): `orca-lc context`'s "discoveries awaiting enforcement" count; triage's prefix match (5.2); the missing `enforced-by:` row (5.4).
+- [ ] 5.8 applyChecks, then `orca-lc gate` passes.
