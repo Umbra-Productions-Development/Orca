@@ -28,6 +28,7 @@ for f in "${files[@]}"; do
   # timeout, when there, keeps that group. A Ctrl-C or TERM to run.sh is forwarded there by the trap above.
   cmd=(bash -c '. "$1"; cd "$TMPDIR" || exit 1; . "$2"; [ "$fails" = 0 ] && : > "$3"' _ "$here/lib.sh" "$(realpath "$f")" "$root/$total.ok")
   [ -z "$t" ] || cmd=("$t" --kill-after=10s "${limit}s" "${cmd[@]}")
+  start=$SECONDS
   set -m; ORCA_TEST_TMP="$root/$total" "${cmd[@]}" </dev/null & pid=$!; set +m
   # wait returns early on a trapped signal, so wait again until the file is gone; stderr dropped, as in run_gate,
   # so a killed file leaves no job-status line in the output.
@@ -35,7 +36,11 @@ for f in "${files[@]}"; do
   pid=""
   rm -rf "$root/$total"
   [ -z "$sig" ] || exit "$sig"
-  [ -e "$root/$total.ok" ] || { echo "  FAIL: failed asserts, or exited before its end"; bad=$((bad+1)); }
+  # Timed out: timeout ended it by TERM (124) or KILL after it (137) once the limit elapsed, as in run_gate;
+  # a 124 or 137 before the limit is the file's own exit, judged by the .ok marker like any other.
+  if [ -n "$t" ] && { [ "$rc" = 124 ] || [ "$rc" = 137 ]; } && [ $((SECONDS - start + 1)) -ge "$limit" ]; then
+    echo "  FAIL: $(basename "$f") timed out after ${limit}s"; bad=$((bad+1))
+  elif [ ! -e "$root/$total.ok" ]; then echo "  FAIL: failed asserts, or exited before its end"; bad=$((bad+1)); fi
 done
 echo "$((total-bad))/$total test files passed"
 [ $total -gt 0 ] && [ $bad = 0 ]
