@@ -33,11 +33,8 @@ assert_contains "$out" "  took "
 last=$(tail -1 <<<"$out"); [[ "$last" == "1/1 test files passed in "*s ]] || fail "summary line without a total: $last"
 
 # 5. With no timeout or gtimeout on PATH, files run without a limit after one notice.
-# A PATH of links to every command on ours except timeout and gtimeout; the first of each name wins, as on PATH.
-nt="$TMPDIR/notimeout"; mkdir "$nt"; IFS=: read -ra dirs <<<"$PATH"
-for d in "${dirs[@]}"; do for f in "$d"/*; do b=${f##*/}
-  case $b in timeout|gtimeout) continue;; esac; [ -x "$f" ] && [ ! -e "$nt/$b" ] && ln -s "$f" "$nt/$b"
-done; done
+# A PATH with only what run.sh and lib.sh call, timeout and gtimeout left out.
+nt="$TMPDIR/notimeout"; no_timeout_path "$nt" bash dirname basename mkdir mktemp realpath rm chmod
 out=$(PATH="$nt" runner "$fx/pass.test.sh"); assert_status $? 0 "no-timeout run failed: $out"
 assert_contains "$out" "no timeout or gtimeout on PATH"
 

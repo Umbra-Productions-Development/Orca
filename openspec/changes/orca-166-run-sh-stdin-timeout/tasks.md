@@ -20,4 +20,4 @@
 ## 4. Review round 1
 
 - [x] 4.1 design.md's signals bullet describes what run.sh does (`set -m` for every file, TERM to the group), with the decision under `## Decisions`.
-- [ ] 4.2 One helper in `tests/lib.sh` builds the PATH without `timeout`/`gtimeout`, used by `tests/run.test.sh` and `tests/gate.test.sh`; run.test.sh names the few commands run.sh needs, so Git Bash never copies every executable on PATH; gate.test.sh links all of them only where `setsid` exists, as before.
+- [x] 4.2 One helper in `tests/lib.sh` builds the PATH without `timeout`/`gtimeout`, used by `tests/run.test.sh` and `tests/gate.test.sh`; run.test.sh names the few commands run.sh needs, so Git Bash never copies every executable on PATH; gate.test.sh links all of them only where `setsid` exists, as before.
