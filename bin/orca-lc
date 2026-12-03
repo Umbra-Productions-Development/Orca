@@ -511,13 +511,14 @@ disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
 disc_unenforced() { grep -q '^enforced-by: none' "$1"; }
 # The one reader of the discoveries directory: calls "$1" <file> <enforced-by> <slug> [<rule>] per live file.
 # A file without frontmatter is `untagged` and passes no rule argument; one with frontmatter always passes it, empty or not.
+# A file with frontmatter but no `enforced-by:` value is `untagged` too: nothing records what enforces it.
 disc_each() {
   local f slug by rule
   for f in "$(disc_dir)"/*.md; do
     [ -f "$f" ] || continue
     slug=$(basename "$f" .md)
     if head -1 "$f" | grep -q '^---$'; then
-      by=$(grep -m1 '^enforced-by:' "$f" | cut -c14-)
+      by=$(grep -m1 '^enforced-by:' "$f" | cut -c14-); [ -n "$by" ] || by=untagged
       rule=$(grep -m1 '^rule:' "$f" | cut -c7-)
       "$1" "$f" "$by" "$slug" "$rule"
     else
