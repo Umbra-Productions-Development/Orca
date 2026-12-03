@@ -35,4 +35,4 @@
 - [x] 5.5 `skills/discover/SKILL.md` step 1: each of `sharedDir` and `discoveriesDir` defaults on its own.
 - [x] 5.6 design.md "Docs wording" step 1 matches `skills/discover/SKILL.md` step 1.
 - [x] 5.7 Tests (test lock): `orca-lc context`'s "discoveries awaiting enforcement" count; triage's prefix match (5.2); the missing `enforced-by:` row (5.4).
-- [ ] 5.8 applyChecks, then `orca-lc gate` passes.
+- [x] 5.8 applyChecks, then `orca-lc gate` passes.
