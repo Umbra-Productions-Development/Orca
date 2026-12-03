@@ -1,7 +1,7 @@
 ## 1. Test first
 
-- [ ] 1.1 `tests/discover.test.sh`: add the padding-`wc` case from design.md "Test" (`orca-lc test-lock on`, reason in commit body, `orca-lc test-lock off`).
-- [ ] 1.2 Confirm it fails on the current code (via `orca-lc test-affected`, never a direct `bash tests/...`).
+- [x] 1.1 `tests/discover.test.sh`: add the padding-`wc` case from design.md "Test" (`orca-lc test-lock on`, reason in commit body, `orca-lc test-lock off`).
+- [x] 1.2 Confirm it fails on the current code (via `orca-lc test-affected`, never a direct `bash tests/...`).
 
 ## 2. Fix
 

@@ -33,3 +33,9 @@ assert_not_contains "$(orca-lc triage)" "some-rule.md"
 
 orca-lc discover set missing hook >/dev/null 2>&1; assert_status $? 1 "set of a missing slug"
 orca-lc discover set loose bogus >/dev/null 2>&1; assert_status $? 2 "set outside the list"
+
+# BSD wc -l left-pads its count; context must print the count trimmed
+wcstub=$(mktemp -d); realwc=$(command -v wc)
+printf '#!/bin/sh\nprintf "%%8d\\n" "$("%s" "$@")"\n' "$realwc" > "$wcstub/wc"; chmod +x "$wcstub/wc"
+out=$(PATH="$wcstub:$PATH" orca-lc context 2>&1)
+assert_contains "$out" "discoveries awaiting enforcement: 1 (orca-lc triage)"
