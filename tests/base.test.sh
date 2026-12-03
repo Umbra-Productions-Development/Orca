@@ -55,7 +55,7 @@ r=$(stale_repo); f="$(git -C "$r" rev-parse --absolute-git-dir)/orca-evidence.md
 evidence "$r" >/dev/null; before=$(cat "$f")
 git -C "$r" branch orphan "$(git -C "$r" commit-tree "$(git -C "$r" mktree </dev/null)" -m orphan)"
 out=$(cd "$r" && orca-lc evidence orphan 2>&1); assert_status $? 1 "no merge base: evidence succeeded"
-assert_contains "$out" "orphan" "no merge base: message names the base"
+assert_contains "$out" "no merge base between HEAD and orphan" "no merge base: message names the base"
 assert_eq "$(cat "$f")" "$before" "no merge base: evidence file changed"
 
 # worktree up <repo> <ticket> -> its output; worktrees land next to the repo
