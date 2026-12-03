@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Runs every tests/*.test.sh (or the files named) in its own shell. Exit 1 if any fails.
 # A file passes only when it parses, runs to its end, and records no failed assert.
+# Each file gets stdin from /dev/null and at most ORCA_TEST_TIMEOUT seconds (default 600, 0 for none), enforced
+# with timeout or gtimeout when on PATH; a file past it is stopped and named. Ctrl-C stops the running file too.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 limit=${ORCA_TEST_TIMEOUT:-600} t=""

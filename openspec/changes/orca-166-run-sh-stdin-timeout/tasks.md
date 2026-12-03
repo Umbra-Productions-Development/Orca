@@ -9,7 +9,7 @@
 - [x] 2.2 Run each file with `</dev/null`, under `timeout --kill-after=10s <limit>s` when available, in the background with an INT/TERM trap forwarding TERM to it, then wait.
 - [x] 2.3 Name a timed-out file: `FAIL: <basename> timed out after <N>s` on 124/137 at or past the limit; other failures keep the generic line.
 - [x] 2.4 Print `  took <N>s` after each file that ran and ` in <N>s` on the summary line (design.md "Output").
-- [ ] 2.5 Update run.sh's header comment for stdin, the limit and `ORCA_TEST_TIMEOUT`.
+- [x] 2.5 Update run.sh's header comment for stdin, the limit and `ORCA_TEST_TIMEOUT`.
 
 ## 3. Docs and checks
 
