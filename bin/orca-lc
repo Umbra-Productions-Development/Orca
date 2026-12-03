@@ -45,8 +45,9 @@ shared() { cfg '.sharedDir' "$(root)/.orca"; }
 ticket() { local p="${1:-$PWD}" pat; pat=$(cfg '.ticketPattern' '[A-Z]+-[0-9]+'); tkey "$( { echo "$p"; git branch --show-current 2>/dev/null; } | grep -oiE "$pat" | head -1)"; }
 # The one case a ticket takes wherever it keys shared state (handoffs, inbox, owners, identity).
 tkey() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
-# A handoff's front-matter field (between the opening --- and the next), never a body line that looks like one.
-fm() { sed -n "2,/^---\$/{s/^$1: //p;}" "$2" | head -1; }
+# A front-matter field (between the opening --- and the next), never a body line that looks like one.
+# Whitespace around the value is trimmed, so `key:value` and `key: value ` read the same.
+fm() { sed -n "2,/^---\$/{/^$1:/{s/^$1:[[:space:]]*//;s/[[:space:]]*\$//;p;};}" "$2" | head -1; }
 # A free path for name in dir: name, then name-2, name-3, ... before the extension.
 free_path() { local b e t i=2; b="${2%.md}"; e="${2#"$b"}"; t="$1/$2"; while [ -e "$t" ]; do t="$1/$b-$i$e"; i=$((i+1)); done; echo "$t"; }
 # Moves a file into dir under a free name (its own, or the third argument); prints where it went.
@@ -507,23 +508,22 @@ cmd_handoff() {
 }
 
 disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
-# Enforced by nothing: any `enforced-by: none…` line. triage lists these and `discover archive` refuses them.
-disc_unenforced() { grep -q '^enforced-by: none' "$1"; }
+disc_hasfm() { head -1 "$1" | grep -q '^---$'; }
+# A discovery's enforced-by value, read from its frontmatter only. A file without frontmatter, or with no
+# `enforced-by:` value in it, is `untagged`: nothing records what enforces it.
+disc_by() { local by=""; disc_hasfm "$1" && by=$(fm enforced-by "$1"); echo "${by:-untagged}"; }
+# Enforced by nothing: an enforced-by value starting `none` (`none # for now` too). triage lists these and
+# `discover archive` refuses them.
+disc_unenforced() { case "$1" in none*) return 0;; esac; return 1; }
 # The one reader of the discoveries directory: calls "$1" <file> <enforced-by> <slug> [<rule>] per live file.
-# A file without frontmatter is `untagged` and passes no rule argument; one with frontmatter always passes it, empty or not.
-# A file with frontmatter but no `enforced-by:` value is `untagged` too: nothing records what enforces it.
+# A file without frontmatter passes no rule argument; one with frontmatter always passes it, empty or not.
 disc_each() {
-  local f slug by rule
+  local f slug
   for f in "$(disc_dir)"/*.md; do
     [ -f "$f" ] || continue
     slug=$(basename "$f" .md)
-    if head -1 "$f" | grep -q '^---$'; then
-      by=$(grep -m1 '^enforced-by:' "$f" | cut -c14-); [ -n "$by" ] || by=untagged
-      rule=$(grep -m1 '^rule:' "$f" | cut -c7-)
-      "$1" "$f" "$by" "$slug" "$rule"
-    else
-      "$1" "$f" untagged "$slug"
-    fi
+    if disc_hasfm "$f"; then "$1" "$f" "$(disc_by "$f")" "$slug" "$(fm rule "$f")"
+    else "$1" "$f" untagged "$slug"; fi
   done
 }
 # The one row format: enforced-by padded to `reference`, the name, then `  <rule>` when a rule argument is given.
@@ -537,7 +537,7 @@ cmd_discover() {
          case "$3" in hook|skill|memory|reference|none) ;; *) usage "enforced-by must be hook|skill|memory|reference|none";; esac
          sed -i "s/^enforced-by:.*/enforced-by: $3/" "$f"; grep -m1 '^enforced-by' "$f"; return;;
     archive) need slug "${2:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
-         disc_unenforced "$f" && die "still enforced by nothing; set hook|skill|memory|reference first"
+         disc_unenforced "$(disc_by "$f")" && die "still enforced by nothing; set hook|skill|memory|reference first"
          mkdir -p "$d/archive"; sed -i "0,/^---$/!{0,/^---$/s//archived: $(date +%F)\n---/}" "$f"; mv "$f" "$d/archive/"; echo "$d/archive/$2.md"; return;;
   esac
   need slug "${1:-}"; need rule "${2:-}"; local slug="$1" rule="$2" by="${3:-none}"
@@ -548,7 +548,7 @@ cmd_discover() {
 }
 triage_row() {
   if [ "$2" = untagged ]; then disc_row "$1" untagged "$3.md" "${@:4}"
-  elif disc_unenforced "$1"; then disc_row "$1" none "$3.md" "${@:4}"; fi
+  elif disc_unenforced "$2"; then disc_row "$1" none "$3.md" "${@:4}"; fi
 }
 cmd_triage() { disc_each triage_row; }
 
