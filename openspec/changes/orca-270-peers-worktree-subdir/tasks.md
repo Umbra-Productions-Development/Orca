@@ -11,3 +11,8 @@
 ## 3. Docs
 
 - [x] 3.1 `docs/daily-use.md` (the `orca-lc peers` line) and `skills/orca/SKILL.md` ("Identity, peers, messages"): a peer is a session whose cwd is any worktree of the repo or a directory under one.
+
+## 4. Review follow-ups
+
+- [x] 4.1 `bin/orca-lc` `agents_json`: move the root match into a named jq `def root($wts)`; same records, `dir` and `cwd`.
+- [ ] 4.2 `tests/peers.test.sh`: one helper for the three notify cases (clear log, notify from `$main`, check rc and log); every assertion kept.
