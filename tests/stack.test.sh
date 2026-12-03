@@ -93,6 +93,14 @@ out=$(orca-lc stack add x 2>&1); assert_status $? 1 "stack add over a ref clash:
 assert_eq "$(git config --get-regexp '^branch\..*\.orcaparent')" "" "no stack config left behind"
 assert_eq "$(git branch --show-current)" abc-12
 
+# ---- auto with only gh-stack lookalikes installed: not github/gh-stack, so the git tool runs (#200)
+GH_STUB=$(mktemp -d); printf 'gh stack  someone/gh-stack  v1.0.0\ngh stack-helper  github/gh-stack-helper  v0.1.0\n' > "$GH_STUB/extensions"
+r=$(new_repo '{"project":"p","gate":"true"}'); cd "$r" || exit 1
+git checkout -q -b abc-13/one; commit one
+out=$(orca-lc stack add two 2>&1) || fail "stack add with a lookalike extension failed: $out"
+assert_eq "$(git config branch.abc-13/two.orcaParent)" abc-13/one "lookalike extension: git tool recorded the parent"
+assert_eq "$(grep -c '^stack ' "$GH_STUB/calls")" 0 "lookalike extension: gh stack never driven"
+
 # ---- gh stack installed: orca-lc delegates
 GH_STUB=$(mktemp -d); echo "gh stack  github/gh-stack  v1.0.0" > "$GH_STUB/extensions"
 r=$(new_repo '{"project":"p","gate":"true"}'); cd "$r" || exit 1
