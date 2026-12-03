@@ -1,6 +1,6 @@
 ## 1. Detection
 
-- [ ] 1.1 `bin/orca-lc` `stack_tool`: under `auto`, select gh-stack only when a whitespace-delimited field of `gh extension list` equals `github/gh-stack` (design.md "Change"); update the comment above it.
+- [x] 1.1 `bin/orca-lc` `stack_tool`: under `auto`, select gh-stack only when a whitespace-delimited field of `gh extension list` equals `github/gh-stack` (design.md "Change"); update the comment above it.
 
 ## 2. Test
 
