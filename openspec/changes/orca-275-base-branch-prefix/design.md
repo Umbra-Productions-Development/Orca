@@ -1,14 +1,14 @@
 ## Normalising baseBranch
 
-New helper next to `pick_base`:
+New helpers next to `pick_base`. The rule lives once, in `bare_base`, which takes the value; `base_branch` reads the config through it, and `init` calls it too (below):
 
 ```bash
-# base_branch -> baseBranch (default main) without one leading origin/: orca-lc names the remote itself.
-base_branch() { local b; b=$(cfg '.baseBranch' main); echo "${b#origin/}"; }
+bare_base() { local b="${1#origin/}"; echo "${b:-main}"; }
+base_branch() { bare_base "$(cfg '.baseBranch' main)"; }
 ```
 
 - Only `origin/` is removed, and only once. Orca fetches from and compares against `origin` everywhere, so `origin/` is the only prefix that means "the remote" here; removing any `<word>/` would break real branch names such as `release/1.0`.
-- A value that is exactly `origin/` becomes empty; `base_branch` then returns `main`, as for an unset key (`${b:-main}` after the strip).
+- A value that is exactly `origin/` becomes empty; `bare_base` then returns `main`, as for an unset key (`${b:-main}` after the strip).
 - No warning is printed: the value is read on every `evidence`, `test-affected` and `stack` call, and a warning each time is noise; `init` repairs the file instead (below).
 
 Callers:
@@ -20,7 +20,7 @@ No other reader exists: `grep -n baseBranch bin/orca-lc hooks/` finds only these
 
 ## init
 
-`cmd_init` proposes an existing key's value as is. For `baseBranch` only, a string value starting with `origin/` is proposed with that prefix removed (same rule as `base_branch`), so `init --yes` or Enter at the prompt writes the bare name. Any other value is proposed unchanged.
+`cmd_init` proposes an existing key's value as is. For `baseBranch` only, a string value starting with `origin/` is proposed through `bare_base`, the same function `base_branch` uses (one rule, not a second copy in jq), so `init --yes` or Enter at the prompt writes the bare name. Any other value is proposed unchanged.
 
 ## Docs
 
