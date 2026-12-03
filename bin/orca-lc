@@ -389,7 +389,10 @@ cmd_test_affected() {
   local base base_label base_branch mb; pick_base; mb=$(git merge-base HEAD "$base" 2>/dev/null) || mb=$(git rev-parse HEAD~1)
   local files; files=$( { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | sort -u | codegraph affected --stdin --quiet 2>/dev/null)
   [ -n "$files" ] || { echo "orca-lc: no affected test files"; return 0; }
-  echo "$files"; bash -c "$tc $(echo "$files" | tr '\n' ' ')"
+  echo "$files"
+  # One name per line into an array (no mapfile: bash 3.2), handed over as "$@" so no name is parsed as shell.
+  local f list=(); while IFS= read -r f; do [ -n "$f" ] && list+=("$f"); done <<<"$files"
+  bash -c "$tc \"\$@\"" _ "${list[@]}"
 }
 cmd_evidence() {
   local r; r=$(root) || die "not in a repo"; cd "$r" || exit 1; ensure_graphs

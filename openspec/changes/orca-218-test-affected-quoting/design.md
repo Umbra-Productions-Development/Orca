@@ -1,0 +1,32 @@
+## test-affected
+
+After `files` is computed and printed as now:
+
+1. Read it into an array with a bash 3.2-safe loop (no `mapfile`, which macOS's bash lacks): `local list=(); while IFS= read -r f; do [ -n "$f" ] && list+=("$f"); done <<<"$files"`.
+2. Run `bash -c "$tc \"\$@\"" _ "${list[@]}"`. `_` fills `$0`; the files are `$1…$n`, and `"$@"` inside the string expands each as one word. `testCommand` itself is still parsed by the shell, as today, so `npx vitest run`, `bash tests/run.sh` or a command with its own flags keep working.
+
+The empty-list early return (`no affected test files`) stays before this, so the array is never empty and `"${list[@]}"` never expands an unset array under `set -u` on bash 3.2.
+
+The exit status is still the test command's.
+
+## Tests
+
+New file `tests/test-affected.test.sh` (a test edit: `orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`). Fixture: `new_repo '{"project":"proj","gate":"true","testCommand":"printf ARG:%s\\\\n"}'`, `$TMPDIR/bin/codegraph` overwritten with a stub that prints its stdin when called as `codegraph affected` (as `tests/base.test.sh` does), a branch `t-1/work`, and two untracked files: `my file.test.sh` and `x;touch pwned.test.sh`.
+
+1. **name with a space**: `orca-lc test-affected` output contains the line `ARG:my file.test.sh` and no line `ARG:my`.
+2. **name with `;`**: output contains `ARG:x;touch pwned.test.sh`, and no file `pwned.test.sh` exists in the repo afterwards.
+
+Both cases fail before the fix and pass after; the apply commit body says so.
+
+## Decisions
+
+- File names reach `testCommand` as positional arguments (`bash -c "$tc \"\$@\"" _ …`), not quoted with `printf %q` into the string: no second quoting layer to get right, and it is the issue's proposal and how `tests/run.sh` already hands paths to `bash -c` — decided by: user (delegated: recommended option).
+- The array is built with a `while IFS= read -r` loop, one name per line, for bash 3.2; names containing a newline are out of scope, since `codegraph affected` emits one name per line — decided by: user (delegated: recommended option).
+- The printed list of affected files stays as it is — decided by: user (delegated: recommended option).
+- The test is a new file, `tests/test-affected.test.sh`, rather than a case in `tests/base.test.sh`, which is about base selection — decided by: user (delegated: recommended option).
+- No doc change: README's "Test runner `test-affected` calls with the affected files" and `docs/daily-use.md` stay accurate — decided by: user (delegated: recommended option).
+- One change, no spec delta, one PR — decided by: user (delegated: recommended option).
+
+## Risks
+
+- A `testCommand` that itself refers to `$@`, `$1` or `$*` now sees the file names, where before those expanded empty. No shipped default or example does this.
