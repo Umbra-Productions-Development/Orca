@@ -1,6 +1,6 @@
 ## 1. Tests
 
-- [ ] 1.1 New `tests/test-affected.test.sh` with the two cases in design.md "Tests" (`orca-lc test-lock on`, reason in commit body, `test-lock off`); confirm both fail on current main and say so in the commit body.
+- [x] 1.1 New `tests/test-affected.test.sh` with the two cases in design.md "Tests" (`orca-lc test-lock on`, reason in commit body, `test-lock off`); confirm both fail on current main and say so in the commit body.
 
 ## 2. test-affected
 
