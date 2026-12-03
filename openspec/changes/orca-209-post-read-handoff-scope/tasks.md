@@ -3,6 +3,7 @@
 - [x] 1.1 `cmd_handoff consume`: after the existence check, refuse (`die`, exit 1, nothing moved) unless the file's physical directory's parent is the physical `$(shared)/handoffs` and `fm role "$f"` is non-empty (design.md "Change").
 - [x] 1.2 `cmd_handoff`: only `write` and `list` create `<sharedDir>/handoffs`, so `consume` creates no `.orca` in a repo that is not an Orca repo (design.md "Change").
 - [x] 1.3 `cmd_tidy`: run each consume in a subshell and keep going when one is refused, so a refused file leaves the rest archived (design.md "Change").
+- [x] 1.4 `cmd_handoff consume`: the refusal names the condition that failed (not directly in `<sharedDir>/handoffs/<ticket>/`, or no `role:` front matter) (design.md "Change").
 
 ## 2. hooks/post-read.sh
 
