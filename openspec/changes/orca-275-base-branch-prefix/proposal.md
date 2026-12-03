@@ -4,7 +4,7 @@
 
 Reproduced on main (2026-12-02) in a scratch clone with `"baseBranch":"origin/main"` and upstream one commit ahead: `orca-lc evidence` wrote `Base: origin/main (local; fetch failed)`, and its merge base was the old `origin/main`, not upstream's tip.
 
-`orca-lc stack` reads the same key and builds `origin/$base` in `stack add` (`orcaParentTip`) and `stack sync` (`--onto`), so it doubles the prefix too, and it stores `origin/main` as a branch's parent.
+`orca-lc stack` reads the same key and builds `origin/$base` in `stack add` (`orcaParentTip`) and `stack rebase` (`--onto`), so it doubles the prefix too, and it stores `origin/main` as a branch's parent.
 
 ## What Changes
 
@@ -17,4 +17,4 @@ Reproduced on main (2026-12-02) in a scratch clone with `"baseBranch":"origin/ma
 
 - Code: `bin/orca-lc` (new `base_branch`; `pick_base`, `cmd_stack`, `cmd_init`'s proposal for `baseBranch`). Tests: `tests/base.test.sh`, `tests/stack.test.sh`, `tests/init.test.sh`. Docs: README config table.
 - Behaviour: with `baseBranch` unprefixed, nothing changes. With `origin/<b>`, every command behaves as with `<b>`. No command, flag or config key changes.
-- Out of scope: other remotes' prefixes (`upstream/main`) and validating `baseBranch` against the remote; `orcaParent` values already stored as `origin/main` by an earlier `stack add` are left as they are.
+- Out of scope: other remotes' prefixes (`upstream/main`) and validating `baseBranch` against the remote; `orcaParent` values already stored as `origin/main` by an earlier `stack add` are left as they are, and `stack prs` still opens such a branch's PR with `--base origin/main` (a bug that predates this change; no code change here).
