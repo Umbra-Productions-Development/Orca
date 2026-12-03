@@ -375,6 +375,9 @@ pick_base() {
   elif git rev-parse -q --verify "$base_branch^{commit}" >/dev/null; then base=$base_branch base_label="local; fetch failed"
   else base=HEAD~1 base_label="no base"; return 1; fi
 }
+# merge_base_or_die <base> -> the merge base of HEAD and <base>; dies naming <base> when there is none.
+# Called as mb=$(merge_base_or_die ...): die only ends that subshell, so every caller adds || exit 1.
+merge_base_or_die() { git merge-base HEAD "$1" 2>/dev/null || die "no merge base between HEAD and $1"; }
 has() { command -v "$1" >/dev/null; }
 ensure_graphs() { # codegraph and codebase-memory indexes for this checkout, when those tools are installed
   has codegraph && { [ -d .codegraph ] || codegraph init >/dev/null 2>&1; }
@@ -386,7 +389,7 @@ cmd_test_affected() {
   local tc; tc=$(cfg '.testCommand'); [ -n "$tc" ] || die "set testCommand in .orca/config.json"
   has codegraph || die "test-affected needs codegraph"
   local r; r=$(root) || die "not in a repo"; cd "$r" || exit 1; load_env; ensure_graphs
-  local base base_label base_branch mb; pick_base; mb=$(git merge-base HEAD "$base" 2>/dev/null) || mb=$(git rev-parse HEAD~1)
+  local base base_label base_branch mb; pick_base; mb=$(merge_base_or_die "$base") || exit 1
   local files; files=$( { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | sort -u | codegraph affected --stdin --quiet 2>/dev/null)
   [ -n "$files" ] || { echo "orca-lc: no affected test files"; return 0; }
   echo "$files"; bash -c "$tc $(echo "$files" | tr '\n' ' ')"
@@ -396,7 +399,7 @@ cmd_evidence() {
   local base base_label base_branch mb out; out="$(gitdir)/orca-evidence.md"
   if [ $# -gt 0 ]; then base=$1 base_label=given; else pick_base; fi
   # Before the redirect opens: a failure here must not truncate the last good evidence file.
-  mb=$(git merge-base HEAD "$base" 2>/dev/null) || die "no merge base between HEAD and $base"
+  mb=$(merge_base_or_die "$base") || exit 1
   { echo "# Change evidence — $(git branch --show-current) @ $(date -Is)"
     echo "Base: $base ($base_label)"; echo "Merge base: $(git log -1 --format='%H %s' "$mb")"; echo
     echo "## Blast radius (codebase-memory detect_changes, inbound)"; echo '```'
