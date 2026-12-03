@@ -16,3 +16,8 @@
 - [x] 3.1 `README.md` Contributing: each file gets stdin from `/dev/null` and a 600 s limit, `ORCA_TEST_TIMEOUT` to change it (`0` for none).
 - [x] 3.2 By hand, from a terminal: `ORCA_TEST_TIMEOUT=60 bash tests/run.sh` on a fixture that sleeps, press Ctrl-C; run.sh and the sleep both end and no temp dir is left. Say so in the commit body.
 - [x] 3.3 Run `orca-lc gate`; it passes.
+
+## 4. Review round 1
+
+- [x] 4.1 design.md's signals bullet describes what run.sh does (`set -m` for every file, TERM to the group), with the decision under `## Decisions`.
+- [ ] 4.2 One helper in `tests/lib.sh` builds the PATH without `timeout`/`gtimeout`, used by `tests/run.test.sh` and `tests/gate.test.sh`; run.test.sh names the few commands run.sh needs, so Git Bash never copies every executable on PATH; gate.test.sh links all of them only where `setsid` exists, as before.
