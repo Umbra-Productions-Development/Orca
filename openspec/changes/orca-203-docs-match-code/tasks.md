@@ -42,6 +42,6 @@
 - [x] 6.1 Tests (test lock): a frontmatter without `enforced-by:` and a body line `enforced-by: hook` is `untagged` in `discover list` and `triage`; `enforced-by:none` (no space) is `none` in both and `discover archive` refuses it.
 - [x] 6.2 `bin/orca-lc`: read `enforced-by:` and `rule:` from the frontmatter only, through `fm()`, whitespace trimmed; triage decides `none` from that parsed value (prefix `none`), the same check `discover archive` refuses on.
 - [x] 6.3 `bin/orca-lc`: the `disc_each` callback takes explicit values (enforced-by, slug, a frontmatter flag, rule): no file argument, no argument-count convention.
-- [ ] 6.4 `bin/orca-lc` `cmd_discover`: the `list` path does not compute the discoveries directory.
+- [x] 6.4 `bin/orca-lc` `cmd_discover`: the `list` path does not compute the discoveries directory.
 - [ ] 6.5 `tasks.md` 4.1, 5.2 and `proposal.md` What Changes/Impact: state that triage also lists a file with frontmatter and no `enforced-by:` value (5.4).
 - [ ] 6.6 applyChecks, then `orca-lc gate` passes.

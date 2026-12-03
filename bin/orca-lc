@@ -529,8 +529,9 @@ disc_each() {
 # a file with frontmatter gets `  <rule>`, an empty rule included.
 disc_row() { printf '%-9s %s' "$1" "$2"; if [ "$3" = 1 ]; then printf '  %s' "$4"; fi; echo; }
 cmd_discover() {
-  local d; d=$(disc_dir)
-  # list only reads, so it creates no directory; set and archive need an existing file anyway.
+  # list only reads, through disc_each, so it creates no directory and needs no path here; set and archive
+  # need an existing file anyway.
+  local d; [ "${1:-}" = list ] || d=$(disc_dir)
   case "${1:-}" in
     list) [ $# -eq 1 ] || usage "discover list"; disc_each disc_row; return 0;;
     set) need slug "${2:-}"; need enforced-by "${3:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
