@@ -1,7 +1,7 @@
 ## 1. Tests first
 
 - [x] 1.1 `orca-lc test-lock on`. `tests/stub/gh`: `pr list` treats an empty `--head` as no filter (design.md "Stub").
-- [ ] 1.2 `tests/worktree.test.sh`: add cases 1–6 from design.md "Tests". Confirm each fails on the current code (`orca-lc test-affected`), then `orca-lc test-lock off`. The commit body gives the reason for both test edits.
+- [x] 1.2 `tests/worktree.test.sh`: add cases 1–6 from design.md "Tests". Confirm each fails on the current code (`orca-lc test-affected`), then `orca-lc test-lock off`. The commit body gives the reason for both test edits.
 
 ## 2. Fix (`bin/orca-lc` `cmd_worktree` `down`)
 
