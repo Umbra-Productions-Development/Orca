@@ -1,4 +1,4 @@
-# orca-lc discover create/set/archive and orca-lc triage
+# orca-lc discover create/set/archive/list and orca-lc triage
 r=$(new_repo); cd "$r" || exit 1
 dd="$r/.orca/discoveries"
 
