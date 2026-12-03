@@ -75,3 +75,8 @@ notify_case 2 "" ABC-1 "x"
 assert_contains "$o" "abc1-orchestrator"
 assert_contains "$o" "abc1-propose"
 assert_not_contains "$o" "abc10-apply"
+
+echo "-- role owner names the owner session in a worktree subdirectory"
+o=$(cd "$main" && "$lc" role owner ABC-1 --set propose 2>&1); rc=$?
+assert_status "$rc" 0 "role owner --set exit $rc: $o"
+assert_eq "$o" "propose abc1-propose" "role owner did not resolve the subdirectory session: $o"
