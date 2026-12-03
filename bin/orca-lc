@@ -648,12 +648,15 @@ cmd_worktree() {
 }
 
 # ---- stacked PRs: one branch per change, each cut from the one below, all in the current worktree.
-# gh stack (github/gh-stack) does the work when installed. Without it, git config records each
+# gh stack (github/gh-stack) does the work when installed: under stackTool auto, only when a field of
+# `gh extension list` equals github/gh-stack exactly, so a lookalike (someone/gh-stack,
+# github/gh-stack-helper) is never driven with its CLI contract. Without it, git config records each
 # branch's parent (branch.<b>.orcaParent) and the parent's tip when the branch was cut or last
 # rebased (branch.<b>.orcaParentTip): rebase --onto from that tip replays only the branch's own
 # commits, so a squash-merged parent drops out of the stack.
 stack_tool() { local t; t=$(cfg '.stackTool' auto); [ "$t" = auto ] || { echo "$t"; return; }
-  if ghx extension list 2>/dev/null | grep -q 'gh-stack'; then echo gh-stack; else echo git; fi; }
+  if ghx extension list 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) if ($i == "github/gh-stack") f = 1 } END { exit !f }'
+  then echo gh-stack; else echo git; fi; }
 stack_parent() { git config "branch.$1.orcaParent"; }
 stack_child() { git config --get-regexp '^branch\..*\.orcaparent$' | awk -v p="$1" '$2==p { sub(/^branch\./, "", $1); sub(/\.orcaparent$/, "", $1); print $1 }'; }
 # The stack the current branch is in, bottom first: down to the branch on the base, then up.
