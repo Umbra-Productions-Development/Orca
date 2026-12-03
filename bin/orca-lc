@@ -465,8 +465,9 @@ cmd_inbox() {
 }
 
 cmd_handoff() {
-  # consume creates nothing: it may run from a repo that is not an Orca repo (the post-read hook, #209).
-  local d; d="$(shared)/handoffs"; [ "${1:-}" = consume ] || mkdir -p "$d"
+  # Only write and list create <sharedDir>/handoffs: consume may run from a repo that is not an Orca repo
+  # (the post-read hook, #209), and read finds nothing in a folder that does not exist.
+  local d; d="$(shared)/handoffs"
   case "${1:-}" in
     write) need ticket "${2:-}"; need role "${3:-}"; local t r as="" td id o ob old=(); t=$(tkey "$2"); r="$3"
            if [ "${4:-}" = --as ]; then need name "${5:-}"; as="$5"; elif [ -n "${4:-}" ]; then usage "handoff write <ticket> <role> [--as <name>]"; fi
@@ -507,7 +508,7 @@ cmd_handoff() {
            s=$(fm written "$f" | sed -n 's/^\([0-9]\{4\}-[0-9][0-9]-[0-9][0-9]\)T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\).*/\1-\2\3\4/p')
            [ -n "$s" ] || s=$(date +%F-%H%M%S)
            sed -i "2,/^---\$/s/^consumed-by:.*/consumed-by: $(me id) $(date -Is)/" "$f"; mv_free "$f" "$(dirname "$f")/archive" "$r-$s.md";;
-    list)  local o; for o in "$d"/*/; do [ -d "$o" ] && tdir "$d" "$(basename "$o")" >/dev/null; done
+    list)  mkdir -p "$d"; local o; for o in "$d"/*/; do [ -d "$o" ] && tdir "$d" "$(basename "$o")" >/dev/null; done
            find "$d" -name '*.md' -not -path '*/archive/*' | sort;;
     *) usage "handoff write|read|consume|list";;
   esac
