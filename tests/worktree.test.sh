@@ -103,3 +103,54 @@ if [ -L "$d/W-2/.orca" ]; then
 elif ! { ln -s "$r/.gitignore" "$d/probe" 2>/dev/null && [ -L "$d/probe" ]; }; then
   echo "  SKIP: ln -s copies here (no native symlinks); .orca link teardown asserts skipped"
 else fail "up did not link .orca"; fi
+
+# down stops when git cannot remove the worktree (#138): a lock keeps it, so down says so and exits 1
+r=$(new_repo "$cfg"); d=$(dirname "$r")
+(cd "$r" && orca-lc worktree up K-1 >/dev/null 2>&1); git -C "$r" worktree lock "$d/K-1"
+out=$(cd "$r" && orca-lc worktree down K-1 --force 2>&1); assert_status $? 1 "down of a locked worktree: $out"
+assert_contains "$out" "cannot remove a locked working tree"; assert_contains "$out" "kept"
+assert_not_contains "$out" "torn down"
+[ -d "$d/K-1" ] || fail "locked worktree gone after down"
+git -C "$r" show-ref -q --verify refs/heads/k-1/work || fail "branch deleted though the worktree was kept"
+
+# down stops when stackDown fails (#197), before removing anything; --ignore-stack-failure tears down anyway
+failcfg='{"project":"p","gate":"true","stackDown":"echo down-ran; exit 3"}'
+r=$(new_repo "$failcfg"); d=$(dirname "$r")
+(cd "$r" && orca-lc worktree up F-1 >/dev/null 2>&1)
+out=$(cd "$r" && orca-lc worktree down F-1 --force 2>&1); assert_status $? 1 "down with a failing stackDown: $out"
+assert_contains "$out" "down-ran"; assert_contains "$out" "stackDown failed"; assert_contains "$out" "--ignore-stack-failure"
+assert_not_contains "$out" "torn down"
+[ -d "$d/F-1" ] || fail "worktree removed though stackDown failed"
+[ -e "$d/F-1/.orca" ] || fail ".orca removed though stackDown failed"
+git -C "$r" show-ref -q --verify refs/heads/f-1/work || fail "branch deleted though stackDown failed"
+for flags in "--force --ignore-stack-failure" "--ignore-stack-failure --force"; do
+  r=$(new_repo "$failcfg"); d=$(dirname "$r")
+  (cd "$r" && orca-lc worktree up F-2 >/dev/null 2>&1)
+  # shellcheck disable=SC2086
+  out=$(cd "$r" && orca-lc worktree down F-2 $flags 2>&1); assert_status $? 0 "down $flags: $out"
+  assert_contains "$out" "WARNING: stackDown failed"; assert_contains "$out" "echo down-ran; exit 3"
+  assert_contains "$out" "torn down F-2"
+  [ ! -e "$d/F-2" ] || fail "down $flags left $d/F-2"
+done
+
+# down refuses a detached HEAD without --force (#210), before asking gh; with --force it tears down, keeping branches
+export GH_STUB; GH_STUB=$(mktemp -d); PATH="$ORCA_SRC/tests/stub:$PATH"
+echo '[{"number":1,"headRefName":"other","baseRefName":"main","state":"MERGED"}]' > "$GH_STUB/prs.json"
+detached() { (cd "$r" && orca-lc worktree up "$1" >/dev/null 2>&1)
+  git -C "$d/$1" commit -q --allow-empty -m only-here; echo x > "$d/$1/untracked"; git -C "$d/$1" checkout -q --detach; }
+r=$(new_repo "$cfg"); d=$(dirname "$r"); detached H-1
+out=$(cd "$r" && orca-lc worktree down H-1 2>&1); assert_status $? 1 "down on a detached HEAD: $out"
+assert_contains "$out" "detached HEAD"
+[ -f "$d/H-1/untracked" ] || fail "detached worktree removed without --force"
+grep -qE 'pr list.*--head( |$)( |--)' "$GH_STUB/calls" 2>/dev/null && fail "gh pr list called with an empty --head: $(cat "$GH_STUB/calls")"
+r=$(new_repo "$cfg"); d=$(dirname "$r"); detached H-2
+out=$(cd "$r" && orca-lc worktree down H-2 --force 2>&1); assert_status $? 0 "down --force on a detached HEAD: $out"
+assert_contains "$out" "torn down H-2"; assert_not_contains "$out" "local branch"
+[ ! -e "$d/H-2" ] || fail "down --force left $d/H-2"
+
+# down rejects an unknown flag, touching nothing
+r=$(new_repo "$cfg"); d=$(dirname "$r")
+(cd "$r" && orca-lc worktree up X-1 >/dev/null 2>&1)
+out=$(cd "$r" && orca-lc worktree down X-1 --bogus 2>&1); assert_status $? 2 "down --bogus: $out"
+assert_contains "$out" "worktree down <ticket> [--force] [--ignore-stack-failure]"
+[ -d "$d/X-1" ] && [ -e "$d/X-1/.orca" ] || fail "down --bogus touched the worktree"

@@ -23,7 +23,7 @@ USAGE='usage: orca-lc <command> [args]
   tidy                             archive consumed handoffs and old inbox
   review-queue                     open PRs by others awaiting my review
   test-lock on|off|status          allow edits to test files in this worktree
-  worktree up <ticket> [branch] [--stack] | down <ticket> [--force]
+  worktree up <ticket> [branch] [--stack] | down <ticket> [--force] [--ignore-stack-failure]
   role start <ticket> <role> [--as <name>] [--replace <name>] [--new] < body
                                    open the role session; handoff on stdin + first prompt, sent once (a rerun skips what is done)
                                    --new: clear a live idle session that already had a job (/clear) and give it this one
@@ -629,19 +629,38 @@ cmd_worktree() {
       else echo "stack not started (add --stack)"; fi
       (cd "$dir" && ensure_graphs) ;;
     down)
-      need ticket "${1:-}"; local t; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); local force=0; [ "${2:-}" = --force ] && force=1
+      need ticket "${1:-}"; local t; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); shift
+      local force=0 ignore_stack=0 flags="" a
+      for a in "$@"; do case "$a" in
+        --force) force=1;; --ignore-stack-failure) ignore_stack=1;;
+        *) usage "worktree down <ticket> [--force] [--ignore-stack-failure]";;
+      esac; flags+=" $a"; done
       local dir; dir=$(wt_dir "$t"); [ -d "$dir" ] || die "no worktree at $dir"
       local branch; branch=$(git -C "$dir" branch --show-current)
+      # gh pr list --head "" applies no filter, so a detached HEAD would pass the merged-PR check below.
+      [ -n "$branch" ] || [ $force = 1 ] || die "worktree $dir is on a detached HEAD (rebase or bisect in progress?); finish it or pass --force to tear down anyway"
       if [ $force = 0 ]; then
         local st; st=$(ghx pr list --head "$branch" --state merged --json number 2>/dev/null | jq length)
         [ "${st:-0}" -gt 0 ] || die "no merged PR for $branch; pass --force to tear down anyway"
       fi
-      stack_run "$t" "$dir" stackDown
+      # The worktree is the only place stackDown can rerun from, so a failure keeps everything in place.
+      if ! stack_run "$t" "$dir" stackDown; then
+        [ $ignore_stack = 1 ] || die "stackDown failed; worktree $dir kept.
+  retry:             orca-lc worktree down $t$flags
+  tear down anyway:  orca-lc worktree down $t$flags --ignore-stack-failure"
+        echo "WARNING: stackDown failed; its stack may still be running. Run by hand: $(cfg '.stackDown')"
+      fi
       [ -L "$dir/.orca" ] && rm -f "$dir/.orca"; for p in $(cfg '.linkPaths[]'); do [ -L "$dir/$p" ] && rm -f "$dir/$p"; done
       if inherdr; then local ws; ws=$(wt_ws "$dir"); [ -n "$ws" ] && herdr worktree remove --workspace "$ws" --force >/dev/null 2>&1; fi
       local main; main=$(main_root)
-      [ -d "$dir" ] && git -C "$main" worktree remove --force "$dir"
-      git -C "$main" branch -D "$branch" >/dev/null 2>&1 && echo "local branch $branch deleted"
+      # Removal failed when git says so or the directory outlived it (herdr's remove above is silent).
+      local rm_st=0; [ -d "$dir" ] && { git -C "$main" worktree remove --force "$dir" || rm_st=$?; }
+      if [ $rm_st != 0 ] || [ -d "$dir" ]; then
+        local hint=""; inherdr && hint="
+  (orca-lc worktree up $t reopens its workspace)"
+        die "could not remove worktree $dir; it is kept. Fix the cause above and rerun: orca-lc worktree down $t$flags$hint"
+      fi
+      [ -n "$branch" ] && git -C "$main" branch -D "$branch" >/dev/null 2>&1 && echo "local branch $branch deleted"
       echo "torn down $t; remote branch untouched" ;;
     *) usage "worktree up|down";;
   esac
