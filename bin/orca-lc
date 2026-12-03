@@ -537,6 +537,7 @@ cmd_triage() { local d; d=$(disc_dir); for f in "$d"/*.md; do [ -f "$f" ] || con
 
 cmd_tidy() { local days; days=$(cfg '.handoffArchiveDays' 7); local d; d="$(shared)"
   find "$d/handoffs" "$d/inbox" -path '*/archive/*' -name '*.md' -mtime +"$days" -print -delete 2>/dev/null
+  # Each consume runs in a subshell: a file consume refuses (#209) makes it die, which exits, and would stop the rest.
   find "$d/handoffs" -name '*.md' -not -path '*/archive/*' 2>/dev/null | while read -r f; do if [ -n "$(fm consumed-by "$f")" ]; then ( cmd_handoff consume "$f" ) || true; fi; done; }
 
 # gh as the repository's own account: a token exported by the repo's direnv .envrc only reaches

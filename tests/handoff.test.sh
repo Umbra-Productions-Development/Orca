@@ -144,3 +144,11 @@ check "consume refuses an already archived handoff" '! "$lc" handoff consume "$h
 rm -rf "$h/abc-30"
 f=$(as s1 handoff write ABC-31 apply)
 check "a written handoff is still consumed" 'as s2 handoff consume "$f" >/dev/null && [ ! -e "$f" ] && [ -n "$(ls "$h/abc-31/archive"/apply-*.md)" ]'
+
+# tidy keeps going past a consumed-by file that consume refuses: the rest are still archived (#209)
+mkdir -p "$h/abc-32"
+printf -- '---\nticket: abc-32\nwritten: 2026-01-01T10:00:00\nconsumed-by: s1 x\n---\n' >"$h/abc-32/a-norole.md"
+for n in b c; do printf -- '---\nticket: abc-32\nrole: apply\nwritten: 2026-01-01T10:00:0%s\nby: x\nconsumed-by: s1 x\n---\n' "${#n}" >"$h/abc-32/$n-apply.md"; done
+check "tidy exits 0 past a refused file" 'as s1 tidy >/dev/null 2>&1'
+check "tidy archived the consumed handoffs past the refused one" '[ ! -e "$h/abc-32/b-apply.md" ] && [ ! -e "$h/abc-32/c-apply.md" ] && [ "$(ls "$h/abc-32/archive" | wc -l)" = 2 ]'
+check "tidy left the refused file in place" '[ -f "$h/abc-32/a-norole.md" ]'
