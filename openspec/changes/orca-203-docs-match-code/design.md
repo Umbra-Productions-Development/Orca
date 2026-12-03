@@ -13,7 +13,7 @@ One change for three docs bugs triaged together (#203, #160, #111). All three re
 
 Behaviour:
 
-- Lists `"$(disc_dir)"/*.md`, not `archive/`. Each tagged file: `printf '%-9s %s  %s\n' <enforced-by> <slug> <rule>` — same column style as `triage` (`<enforced-by>` padded to the width `triage` uses for `none`/`untagged`), slug without `.md`. A file without frontmatter: `untagged  <file name>`, as `triage` prints it.
+- Lists `"$(disc_dir)"/*.md`, not `archive/`. Each tagged file: `printf '%-9s %s  %s\n' <enforced-by> <slug> <rule>` — same column style as `triage` (`<enforced-by>` padded to the width `triage` uses for `none`/`untagged`), slug without `.md`. A file without frontmatter: `untagged  <slug>`, the same name form as tagged rows (`triage` keeps its own `<file name>` form).
 - An empty or missing directory prints nothing and exits 0; `list` does not create the directory (unlike the create path, which `mkdir -p`s first — move that `mkdir -p` below the `list` branch or skip it for `list`).
 - `list` takes no arguments; extra arguments are a usage error (exit 2) like other subcommands.
 - `list` becomes a reserved word like `set` and `archive`: `orca-lc discover list "<rule>"` no longer creates a slug named `list`. Acceptable; no existing discovery uses it.
@@ -23,7 +23,7 @@ Behaviour:
 `tests/discover.test.sh`, in the existing `new_repo` repo, whose default config (`tests/lib.sh`) sets neither `sharedDir` nor `discoveriesDir`:
 
 - `discover list` with no discoveries yet: empty output, status 0, and no discoveries directory created.
-- After creating `some-rule` (none), `hooked` (hook), one `reference`, and the loose untagged file: each appears once with its enforced-by and rule; the untagged file shows as `untagged  loose.md`.
+- After creating `some-rule` (none), `hooked` (hook), one `reference`, and the loose untagged file: each appears once with its enforced-by and rule; the untagged file shows as `untagged  loose`, without `.md`.
 - After `discover archive` of one: it is no longer listed.
 - `discover list extra`: status 2.
 
@@ -43,6 +43,7 @@ Test edits need the test lock: `orca-lc test-lock on`, reason in the commit body
 - #203 step 1 uses a new `orca-lc discover list` rather than `triage`, a shell default expression, or defaults in `orca-lc config`; reasons in "`discover list`" above — decided by: user (delegated: recommended option).
 - `discover list` shows live discoveries only, not `archive/`; step 1 is about rules still in force — decided by: user (delegated: recommended option).
 - `discover list` output follows `triage`'s column style and adds the enforced-by value — decided by: user (delegated: recommended option).
+- `discover list` prints the slug for every row, untagged included; `triage` keeps file names — decided by: orchestrator (review of orca-203, user asked for all fixes).
 - #160: reword "writes it" to "writes the config" rather than move the `.gitignore` sentence; smallest diff, both fixes were offered in the #159 review suggestion — decided by: user (delegated: recommended option).
 - #111: docs only, in the orca skill; no change to how an id-less session is matched (daily-use already documents `--as`, from #110's review) — decided by: user (delegated: recommended option).
 - `docs/daily-use.md` "Discoveries" also gains `reference`, found during exploration as the same omission as #203 — decided by: user (delegated: recommended option).
