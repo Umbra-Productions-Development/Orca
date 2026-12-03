@@ -13,7 +13,7 @@ base_branch() { bare_base "$(cfg '.baseBranch' main)"; }
 
 Callers:
 
-- `pick_base`: `base_branch=$(base_branch)` replaces `base_branch=$(cfg '.baseBranch' main)`. Fetch, ref lookup, local fallback and labels are unchanged, so `worktree up`'s die message names the normalised branch.
+- `pick_base`: `base_name=$(base_branch)` replaces `base_branch=$(cfg '.baseBranch' main)`; the variable it sets for its callers is `base_name`, so it no longer shares the function's name. Fetch, ref lookup, local fallback and labels are unchanged, so `worktree up`'s die message names the normalised branch.
 - `cmd_stack`: `base=$(base_branch)` replaces `base=$(cfg '.baseBranch' main)`. `stack add`'s "a stack starts on a ticket branch" check, the stored `orcaParent`, `orcaParentTip`'s `origin/$base`, and `stack sync`'s `origin/$base` all then use the bare name.
 
 No other reader exists: `grep -n baseBranch bin/orca-lc hooks/` finds only these two, `init`'s default and `init`'s detection (which already strips `origin/` from `origin/HEAD`).
