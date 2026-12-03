@@ -32,6 +32,7 @@ Established facts:
 - Non-Orca repo, `docs/handoffs/guide.md`, hook run with that repo as `cwd`: nothing printed, file untouched.
 - Orca repo, `docs/handoffs/guide.md`, hook run with the repo as `cwd`: nothing printed, file untouched.
 - A real handoff read with `cwd` set to a different, non-Orca directory: still consumed (resolved from the file's own directory).
+- A handoff under a `sharedDir` outside any repo: left in place when `cwd` is a non-Orca directory, consumed when `cwd` is the repo whose config names that `sharedDir` (the fallback).
 - Existing cases (live handoff consumed, archive skip, writer's own read, subagent read, non-handoff file) keep passing.
 
 ## Decisions
