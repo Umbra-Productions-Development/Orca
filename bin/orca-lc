@@ -639,7 +639,15 @@ cmd_worktree() {
       else echo "stack not started (add --stack)"; fi
       (cd "$dir" && ensure_graphs) ;;
     down)
-      need ticket "${1:-}"; local t; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); local force=0; [ "${2:-}" = --force ] && force=1
+      local t="" force=0 a
+      for a in "$@"; do
+        case "$a" in
+          --force) force=1 ;;
+          -*) usage "worktree down: unknown flag '$a'" ;;
+          *) if [ -z "$t" ]; then t="$a"; else usage "worktree down: unexpected argument '$a'"; fi ;;
+        esac
+      done
+      need ticket "$t"; t=$(echo "$t" | tr '[:lower:]' '[:upper:]')
       local dir; dir=$(wt_dir "$t"); [ -d "$dir" ] || die "no worktree at $dir"
       local branch; branch=$(git -C "$dir" branch --show-current)
       if [ $force = 0 ]; then
