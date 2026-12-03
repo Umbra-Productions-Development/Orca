@@ -21,7 +21,7 @@
 - [x] 4.2 `bin/orca-lc` `cmd_discover`: dispatch `list` from the same `case` as `set`/`archive`; `list` still creates no directory.
 - [x] 4.3 `discover list` prints the slug for untagged rows too; design.md and `tests/discover.test.sh` match (test lock).
 - [x] 4.4 `skills/discover/SKILL.md` step 1: say where the discovery files live, so "update that file" can be done.
-- [ ] 4.5 `skills/orca/SKILL.md` "Discoveries": name `orca-lc discover list` beside `triage`.
+- [x] 4.5 `skills/orca/SKILL.md` "Discoveries": name `orca-lc discover list` beside `triage`.
 - [ ] 4.6 `proposal.md`: the `discover list` format line matches the code (`%-9s %s  %s`).
 - [ ] 4.7 `tests/discover.test.sh` header names `discover list` (test lock).
 - [ ] 4.8 applyChecks, then `orca-lc gate` passes.

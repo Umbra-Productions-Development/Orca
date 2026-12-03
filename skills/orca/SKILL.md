@@ -195,7 +195,7 @@ Run `gh` from inside the repository. A repository whose account comes from a dir
 
 ## Discoveries
 
-A discovery is a rule worth keeping across tickets. Use `/discover` when the user asks, or when a hook blocked you for a reason no discovery covers. `orca-lc triage` lists discoveries nothing enforces yet. Once its hook, skill, or memory exists, `orca-lc discover set <slug> <enforced-by>` then `orca-lc discover archive <slug>` moves it out of the live directory. A domain fact that needs no enforcement is `reference` and stays live.
+A discovery is a rule worth keeping across tickets. Use `/discover` when the user asks, or when a hook blocked you for a reason no discovery covers. `orca-lc discover list` lists every live discovery; `orca-lc triage` lists the ones nothing enforces yet. Once its hook, skill, or memory exists, `orca-lc discover set <slug> <enforced-by>` then `orca-lc discover archive <slug>` moves it out of the live directory. A domain fact that needs no enforcement is `reference` and stays live.
 
 ## Archive
 
