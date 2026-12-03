@@ -5,6 +5,6 @@
 
 ## 2. Fix
 
-- [ ] 2.1 `bin/orca-lc` `cmd_context`: `u=$(( $(cmd_triage | wc -l) ))`.
-- [ ] 2.2 Confirm the case passes (`orca-lc test-affected`).
+- [x] 2.1 `bin/orca-lc` `cmd_context`: `u=$(( $(cmd_triage | wc -l) ))`.
+- [x] 2.2 Confirm the case passes (`orca-lc test-affected`).
 - [ ] 2.3 Run `orca-lc gate`; it passes. PR notes: "Verified on Linux (stubbed BSD wc)"; leave "Verified on macOS" open.
