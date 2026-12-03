@@ -1,4 +1,4 @@
-# orca-lc discover create/set/archive and orca-lc triage
+# orca-lc discover create/set/archive/list and orca-lc triage
 [ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 r=$(new_repo); cd "$r" || exit 1
 dd="$r/.orca/discoveries"
