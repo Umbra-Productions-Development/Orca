@@ -74,11 +74,8 @@ fi
 # With no timeout or gtimeout on PATH, a Ctrl-C to orca-lc's group still stops the gate's children.
 # env --default-signal: a job started by this script ignores INT, which a terminal's orca-lc does not.
 if command -v setsid >/dev/null && env --default-signal=INT true 2>/dev/null; then
-  # A PATH of links to every command on ours except timeout and gtimeout; the first of each name wins, as on PATH.
-  nt="$TMPDIR/notimeout"; mkdir "$nt"; IFS=: read -ra dirs <<<"$PATH"
-  for d in "${dirs[@]}"; do for f in "$d"/*; do b=${f##*/}
-    case $b in timeout|gtimeout) continue;; esac; [ -x "$f" ] && [ ! -e "$nt/$b" ] && ln -s "$f" "$nt/$b"
-  done; done
+  # orca-lc gate calls too many commands to name; setsid above already keeps this off Git Bash.
+  nt="$TMPDIR/notimeout"; no_timeout_path "$nt"
   r=$(cfgr "sleep 47 & echo \$! > $TMPDIR/cpid; wait")
   signal_gate INT "$TMPDIR/cpid" "$r" env --default-signal=INT PATH="$nt" || fail "no-timeout gate child survived a Ctrl-C"
 fi

@@ -22,6 +22,19 @@ assert_status() { [ "$1" = "$2" ] || fail "${3:-exit $1, expected $2}"; }
 # Identity where cygpath is absent.
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 
+# no_timeout_path <dir> [cmd...] -> fills <dir> with links to commands on PATH except timeout and gtimeout,
+# for PATH=<dir> runs that must find neither. With cmds, links only those; with none, every command on PATH.
+# The first of each name wins, as on PATH. Not for Git Bash: its commands end in .exe and its ln -s copies them
+# away from msys-2.0.dll, so callers skip there. Naming cmds keeps a full-PATH copy small elsewhere.
+no_timeout_path() {
+  local nt=$1 d f b; shift; mkdir -p "$nt"; local -a dirs; IFS=: read -ra dirs <<<"$PATH"
+  for d in "${dirs[@]}"; do for f in "$d"/*; do b=${f##*/}
+    case $b in timeout|gtimeout) continue;; esac
+    if [ $# -gt 0 ]; then case " $* " in *" $b "*) ;; *) continue;; esac; fi
+    [ -x "$f" ] && [ ! -e "$nt/$b" ] && ln -s "$f" "$nt/$b"
+  done; done; return 0
+}
+
 # new_repo [config-json] -> path of a fresh repo on main with one commit, a bare origin and
 # .orca/config.json. The repo sits alone in a temp dir, so worktrees orca-lc makes next to it
 # (in its parent) stay inside that dir.
