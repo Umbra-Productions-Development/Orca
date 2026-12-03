@@ -515,19 +515,19 @@ disc_by() { local by=""; disc_hasfm "$1" && by=$(fm enforced-by "$1"); echo "${b
 # Enforced by nothing: an enforced-by value starting `none` (`none # for now` too). triage lists these and
 # `discover archive` refuses them.
 disc_unenforced() { case "$1" in none*) return 0;; esac; return 1; }
-# The one reader of the discoveries directory: calls "$1" <file> <enforced-by> <slug> [<rule>] per live file.
-# A file without frontmatter passes no rule argument; one with frontmatter always passes it, empty or not.
+# The one reader of the discoveries directory: calls "$1" <enforced-by> <slug> <has-frontmatter 1|0> <rule>
+# per live file. A file without frontmatter has an empty rule.
 disc_each() {
-  local f slug
+  local f
   for f in "$(disc_dir)"/*.md; do
     [ -f "$f" ] || continue
-    slug=$(basename "$f" .md)
-    if disc_hasfm "$f"; then "$1" "$f" "$(disc_by "$f")" "$slug" "$(fm rule "$f")"
-    else "$1" "$f" untagged "$slug"; fi
+    if disc_hasfm "$f"; then "$1" "$(disc_by "$f")" "$(basename "$f" .md)" 1 "$(fm rule "$f")"
+    else "$1" untagged "$(basename "$f" .md)" 0 ""; fi
   done
 }
-# The one row format: enforced-by padded to `reference`, the name, then `  <rule>` when a rule argument is given.
-disc_row() { printf '%-9s %s' "$2" "$3"; if [ $# -ge 4 ]; then printf '  %s' "$4"; fi; echo; }
+# The one row format: <enforced-by> <name> <has-frontmatter 1|0> <rule>. enforced-by is padded to `reference`;
+# a file with frontmatter gets `  <rule>`, an empty rule included.
+disc_row() { printf '%-9s %s' "$1" "$2"; if [ "$3" = 1 ]; then printf '  %s' "$4"; fi; echo; }
 cmd_discover() {
   local d; d=$(disc_dir)
   # list only reads, so it creates no directory; set and archive need an existing file anyway.
@@ -547,8 +547,8 @@ cmd_discover() {
   printf -- '---\nrule: %s\nenforced-by: %s\nsince: %s\n---\n\n# %s\n\n' "$rule" "$by" "$(date +%F)" "$slug" > "$f"; echo "$f"
 }
 triage_row() {
-  if [ "$2" = untagged ]; then disc_row "$1" untagged "$3.md" "${@:4}"
-  elif disc_unenforced "$2"; then disc_row "$1" none "$3.md" "${@:4}"; fi
+  if [ "$1" = untagged ]; then disc_row untagged "$2.md" "$3" "$4"
+  elif disc_unenforced "$1"; then disc_row none "$2.md" "$3" "$4"; fi
 }
 cmd_triage() { disc_each triage_row; }
 
