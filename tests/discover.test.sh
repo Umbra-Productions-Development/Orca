@@ -30,7 +30,8 @@ out=$(orca-lc discover list); assert_status $? 0 "discover list"
 assert_contains "$out" "none      some-rule  a rule"
 assert_contains "$out" "hook      hooked  kept"
 assert_contains "$out" "reference a-fact  a domain fact"
-assert_contains "$out" "untagged  loose.md"
+assert_contains "$out" "untagged  loose"
+assert_not_contains "$out" "loose.md" "discover list should print the slug, without .md, for untagged rows too"
 assert_eq "$(grep -c . <<<"$out")" "4" "discover list should print one line per live discovery: $out"
 
 out=$(orca-lc discover archive some-rule 2>&1); assert_status $? 1
