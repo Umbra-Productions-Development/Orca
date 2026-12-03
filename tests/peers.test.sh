@@ -52,23 +52,24 @@ assert_not_contains "$out" "other" "a session outside every worktree is listed: 
 echo "-- nested worktree"
 assert_eq "$(line abc2-review)" "  sidnest  abc2-review  idle  ABC-2  " "abc2-review not listed with dir ABC-2: $out"
 
+# notify_case <want-rc> <want-log> <notify args...>: clear the log, notify from the main checkout, check rc and log.
+# Leaves the output in $o for further asserts.
+notify_case() {
+  local want_rc=$1 want_log=$2 rc; shift 2
+  : >"$H/log"
+  o=$(cd "$main" && "$lc" notify "$@" 2>&1); rc=$?
+  assert_status "$rc" "$want_rc" "notify $* exit $rc: $o"
+  assert_eq "$(cat "$H/log")" "$want_log" "notify $* prompted: $(cat "$H/log")"
+}
+
 echo "-- notify by ticket and role"
-: >"$H/log"
-o=$(cd "$main" && "$lc" notify ABC-1 --role propose "x" 2>&1); rc=$?
-assert_status "$rc" 0 "notify ABC-1 --role propose exit $rc: $o"
-assert_eq "$(cat "$H/log")" "prompt abc1-propose" "notify ABC-1 --role propose prompted: $(cat "$H/log")"
+notify_case 0 "prompt abc1-propose" ABC-1 --role propose "x"
 
 echo "-- notify by session-id prefix"
-: >"$H/log"
-o=$(cd "$main" && "$lc" notify sidsub "x" 2>&1); rc=$?
-assert_status "$rc" 0 "notify sidsub exit $rc: $o"
-assert_eq "$(cat "$H/log")" "prompt abc1-propose" "notify sidsub prompted: $(cat "$H/log")"
+notify_case 0 "prompt abc1-propose" sidsub "x"
 
 echo "-- notify by ticket, several sessions"
-: >"$H/log"
-o=$(cd "$main" && "$lc" notify ABC-1 "x" 2>&1); rc=$?
-assert_status "$rc" 2 "notify ABC-1 with two sessions exit $rc: $o"
+notify_case 2 "" ABC-1 "x"
 assert_contains "$o" "abc1-orchestrator"
 assert_contains "$o" "abc1-propose"
 assert_not_contains "$o" "abc10-apply"
-assert_eq "$(cat "$H/log")" "" "notify ABC-1 with two sessions prompted someone"
