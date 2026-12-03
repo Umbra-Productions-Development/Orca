@@ -733,7 +733,16 @@ cmd_stack() {
       local top=""; for b in $bs; do
         if [ "$(pr_state "$b")" = MERGED ]; then [ -z "$(stack_parent "$b")" ] || stack_forget "$b"; else top="$b"; fi
       done
-      [ "$(pr_state "$cur")" = MERGED ] && cur="${top:-$base}"
+      # Nothing left unmerged: stay on this (merged) branch, where worktree down finds its merged PR.
+      # A checkout of the base would fail in a linked worktree, the main checkout holding it.
+      if [ -z "$top" ]; then
+        echo "stack fully merged: nothing to rebase"
+        if [ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
+          local t; t=$(ticket); echo "next: orca-lc worktree down $( [ -n "$t" ] && echo "$t" | tr '[:lower:]' '[:upper:]' || echo '<ticket>')"
+        else echo "next: git checkout $base"; fi
+        return 0
+      fi
+      [ "$(pr_state "$cur")" = MERGED ] && cur="$top"
       git checkout -q "$cur";;
     prs)
       # The top branch carries every change below it: its gate marker stands for the stack.

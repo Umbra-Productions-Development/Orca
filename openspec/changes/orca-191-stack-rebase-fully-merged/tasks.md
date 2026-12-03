@@ -5,7 +5,7 @@
 
 ## 2. Fix
 
-- [ ] 2.1 `bin/orca-lc` `cmd_stack rebase`: when no branch is unmerged, skip the checkout, print `stack fully merged: nothing to rebase` and the `next:` line (linked worktree: `orca-lc worktree down <TICKET>`; main checkout: `git checkout <base>`), exit 0 (design.md "Fix").
+- [x] 2.1 `bin/orca-lc` `cmd_stack rebase`: when no branch is unmerged, skip the checkout, print `stack fully merged: nothing to rebase` and the `next:` line (linked worktree: `orca-lc worktree down <TICKET>`; main checkout: `git checkout <base>`), exit 0 (design.md "Fix").
 
 ## 3. Docs and gate
 
