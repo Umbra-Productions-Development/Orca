@@ -14,7 +14,7 @@ base_branch() { bare_base "$(cfg '.baseBranch' main)"; }
 Callers:
 
 - `pick_base`: `base_name=$(base_branch)` replaces `base_branch=$(cfg '.baseBranch' main)`; the variable it sets for its callers is `base_name`, so it no longer shares the function's name. Fetch, ref lookup, local fallback and labels are unchanged, so `worktree up`'s die message names the normalised branch.
-- `cmd_stack`: `base=$(base_branch)` replaces `base=$(cfg '.baseBranch' main)`. `stack add`'s "a stack starts on a ticket branch" check, the stored `orcaParent`, `orcaParentTip`'s `origin/$base`, and `stack sync`'s `origin/$base` all then use the bare name.
+- `cmd_stack`: `base=$(base_branch)` replaces `base=$(cfg '.baseBranch' main)`. `stack add`'s "a stack starts on a ticket branch" check, the stored `orcaParent`, `orcaParentTip`'s `origin/$base`, and `stack rebase`'s `origin/$base` all then use the bare name.
 
 No other reader exists: `grep -n baseBranch bin/orca-lc hooks/` finds only these two, `init`'s default and `init`'s detection (which already strips `origin/` from `origin/HEAD`).
 
@@ -34,6 +34,9 @@ Test edits: `orca-lc test-lock on`, reason in the commit body, `test-lock off`.
 2. `tests/base.test.sh`, **worktree up, prefixed baseBranch**: as the existing refspec case 7 with the prefixed config: `orca-lc worktree up T-2` prints `base origin/main (fetched)` and the new worktree holds `upstream.txt`.
 3. `tests/stack.test.sh`, **stack add, prefixed baseBranch**: a repo with `"baseBranch":"origin/main"`, `stackTool` `git`; on a ticket branch `stack add two` records `branch.<ticket branch>.orcaParent` as `main`, and `stack add` on `main` is still refused with "ticket branch".
 4. `tests/init.test.sh`, **existing prefixed baseBranch**: a config with `"baseBranch":"origin/develop"`; `init --yes` writes `develop`.
+5. `tests/base.test.sh` and `tests/init.test.sh`, **baseBranch exactly `origin/`** (review round 2): `evidence` writes `Base: origin/main (fetched)`; `init --yes` writes `main`, and an existing empty `baseBranch` stays empty.
+6. `tests/base.test.sh`, **test-affected, prefixed baseBranch** (review round 2): `origin/main` set back to the stale local main and a refspec without main, as in case 2; `test-affected` lists `mine.txt` and not `upstream.txt`.
+7. `tests/stack.test.sh`, **stack rebase, prefixed baseBranch** (review round 2): after main grows on the remote, `stack rebase` puts the stack on `origin/main` (before the fix it died on `origin/origin/main`).
 
 ## Decisions
 

@@ -261,3 +261,9 @@ assert_eq "$(tp release-1 release-2 release-3 abc-1 abc-2)" "ABC-[0-9]+" "a vers
 # 23. an existing baseBranch with the remote prefix is proposed without it (#275)
 r=$(fresh); mkdir "$r/.orca"; echo '{"baseBranch":"origin/develop"}' > "$r/.orca/config.json"
 yes_init "$r" >/dev/null 2>&1; assert_eq "$(cfgv "$r" baseBranch)" "develop" "prefixed baseBranch kept its origin/"
+
+# 24. baseBranch exactly origin/ is proposed as main; an existing empty one stays empty (#275)
+r=$(fresh); mkdir "$r/.orca"; echo '{"baseBranch":"origin/"}' > "$r/.orca/config.json"
+yes_init "$r" >/dev/null 2>&1; assert_eq "$(cfgv "$r" baseBranch)" "main" "baseBranch origin/ not proposed as main"
+r=$(fresh); mkdir "$r/.orca"; echo '{"baseBranch":""}' > "$r/.orca/config.json"
+yes_init "$r" >/dev/null 2>&1; assert_eq "$(cfgv "$r" baseBranch)" "" "an existing empty baseBranch was changed"

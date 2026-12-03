@@ -121,3 +121,10 @@ git checkout -q -b abc-5/one; commit one
 orca-lc stack add two >/dev/null || fail "prefixed baseBranch: stack add failed"
 assert_eq "$(git config branch.abc-5/one.orcaParent)" main "prefixed baseBranch: orcaParent"
 assert_eq "$(git config branch.abc-5/one.orcaParentTip)" "$(git rev-parse origin/main)" "prefixed baseBranch: orcaParentTip"
+# stack rebase onto a grown main: onto origin/main, not origin/origin/main
+commit two
+c=$(mktemp -d); git clone -q "$(git remote get-url origin)" "$c"
+echo up > "$c/upstream"; git -C "$c" add upstream; git -C "$c" commit -qm upstream; git -C "$c" push -q origin main
+out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "prefixed baseBranch: stack rebase failed: $out"
+git merge-base --is-ancestor origin/main abc-5/one || fail "prefixed baseBranch: one not rebased onto origin/main"
+assert_eq "$(git log --format=%s origin/main..abc-5/two | tr '\n' ' ')" "two one " "prefixed baseBranch: two holds its own commits on origin/main"

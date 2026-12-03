@@ -174,3 +174,18 @@ git -C "$r" config remote.origin.fetch '+refs/heads/t-*:refs/remotes/origin/t-*'
 out=$(wt_up "$r" T-2); assert_status $? 0 "prefixed baseBranch: worktree up failed: $out"
 assert_contains "$out" "base origin/main (fetched)" "prefixed baseBranch: worktree base line"
 [ -f "$d/T-2/upstream.txt" ] || fail "prefixed baseBranch: worktree not cut from the fetched origin/main"
+
+# 17. evidence, baseBranch exactly origin/: nothing is left after the strip, so it reads as main (#275)
+r=$(stale_repo '{"project":"proj","gate":"true","baseBranch":"origin/"}'); om=$(git -C "$r" rev-parse origin/main)
+out=$(evidence "$r")
+assert_contains "$out" "Base: origin/main (fetched)" "baseBranch origin/: Base line"
+assert_contains "$out" "Merge base: $om" "baseBranch origin/: merge base is origin/main"
+
+# 18. test-affected, prefixed baseBranch: diffs against the fetched origin/main (#275). origin/main is set back to
+# the stale local main and the refspec leaves main out, so only the explicit fetch of the bare name brings it current.
+r=$(stale_repo '{"project":"proj","gate":"true","testCommand":"echo","baseBranch":"origin/main"}')
+git -C "$r" update-ref refs/remotes/origin/main main
+git -C "$r" config remote.origin.fetch '+refs/heads/t-*:refs/remotes/origin/t-*'
+out=$(cd "$r" && orca-lc test-affected 2>&1)
+assert_contains "$out" "mine.txt" "prefixed baseBranch: test-affected own change"
+assert_not_contains "$out" "upstream.txt" "prefixed baseBranch: test-affected base-branch commit leaked"
