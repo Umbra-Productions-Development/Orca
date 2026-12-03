@@ -31,7 +31,7 @@ Test edits need the test lock: `orca-lc test-lock on`, reason in the commit body
 
 ## Docs wording
 
-- discover skill step 1: ``Check existing discoveries first: `orca-lc discover list`. If one covers it, update that file instead.``
+- discover skill step 1: ``Check existing discoveries first: `orca-lc discover list` prints each one's slug. If one covers it, update that file instead: `<slug>.md` in `<sharedDir>/<discoveriesDir>`, the two keys of `.orca/config.json`, each defaulting on its own: `sharedDir` to `.orca` at the repository root, `discoveriesDir` to `discoveries`.``
 - discover skill step 3 gains: `` `reference` (a domain fact that needs no enforcement; it stays live and `triage` skips it) ``, placed before `none`.
 - README Configuration: "`orca-lc init` writes the config, proposing each value from the repository, and a rerun edits it."
 - orca skill Handoffs, after "`write` refuses while another session's is unconsumed;": "a session with no session id is refused even over its own and passes `--as <name>`;" then the existing `--as` clause.
