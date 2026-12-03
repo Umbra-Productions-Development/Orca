@@ -11,7 +11,7 @@ USAGE='usage: orca-lc <command> [args]
   evidence [base]                  write blast radius + affected tests for the diff
   leak-check [range]|--pre-push    scan commits for denylisted terms (location + denylist line, never the term)
   leak-check --file <path>...|--stdin <label>   scan files (as file:<n>, the path as file path:1) or stdin (as <label>:<n>)
-  peers                            live sessions on any worktree of this repo
+  peers                            live sessions in any worktree of this repo or a directory under one
   name [--set]                     this session identity (--set writes it once)
   ticket                           ticket of this directory or its branch, empty when none
   notify <target> <text>           message a peer: session id/prefix, name, pane id, or ticket [--role r]
