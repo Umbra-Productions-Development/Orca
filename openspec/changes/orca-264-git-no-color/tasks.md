@@ -15,3 +15,7 @@
 ## 3. Gate
 
 - [x] 3.1 Run `orca-lc gate`; it passes.
+
+## 4. Review fixes
+
+- [x] 4.1 `tests/base.test.sh` case 4: scope the "still lists mine.txt" assert to the evidence file's "## Changed files" section, so the codegraph stub's "Affected test files" listing cannot satisfy it (review suggestion on PR #286, chosen by the user).
