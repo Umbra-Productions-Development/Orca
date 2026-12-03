@@ -7,4 +7,4 @@
 
 - [x] 2.1 `tests/worktree.test.sh`: add the five cases in design.md "Tests".
 - [x] 2.2 Confirm case 1 fails before 1.1 and passes after it.
-- [ ] 2.3 Run `orca-lc gate`; it passes on Linux.
+- [x] 2.3 Run `orca-lc gate`; it passes on Linux.
