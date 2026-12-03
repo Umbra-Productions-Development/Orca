@@ -164,4 +164,5 @@ assert_not_contains "$out" "upstream.txt" "no base: test-affected reached past H
 r=$(stale_repo)
 out=$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always evidence "$r")
 assert_not_contains "$out" $'\e' "forced color: escape codes in the evidence file"
-assert_contains "$out" "mine.txt" "forced color: own change not listed"
+# only the Changed files section: the codegraph stub also lists mine.txt under Affected test files
+assert_contains "$(sed -n '/^## Changed files/,$p' <<<"$out")" "mine.txt" "forced color: own change not listed in Changed files"
