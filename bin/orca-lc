@@ -637,6 +637,8 @@ cmd_worktree() {
       esac; flags+=" $a"; done
       local dir; dir=$(wt_dir "$t"); [ -d "$dir" ] || die "no worktree at $dir"
       local branch; branch=$(git -C "$dir" branch --show-current)
+      # gh pr list --head "" applies no filter, so a detached HEAD would pass the merged-PR check below.
+      [ -n "$branch" ] || [ $force = 1 ] || die "worktree $dir is on a detached HEAD (rebase or bisect in progress?); finish it or pass --force to tear down anyway"
       if [ $force = 0 ]; then
         local st; st=$(ghx pr list --head "$branch" --state merged --json number 2>/dev/null | jq length)
         [ "${st:-0}" -gt 0 ] || die "no merged PR for $branch; pass --force to tear down anyway"
