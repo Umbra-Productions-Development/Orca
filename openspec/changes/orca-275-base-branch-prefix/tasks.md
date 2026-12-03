@@ -22,3 +22,10 @@
 - [x] 4.4 Test: `test-affected` with `"baseBranch":"origin/main"` diffs against origin/main.
 - [x] 4.5 Test: `stack rebase` with `"baseBranch":"origin/main"` rebases onto origin/main.
 - [x] 4.6 Run `orca-lc gate`; it passes.
+
+## 5. Review round 3
+
+- [x] 5.1 `cmd_init`'s baseBranch repair: the type and prefix check, the read and the re-encode on separate lines; behaviour unchanged.
+- [ ] 5.2 Test: `stack add` through gh-stack with `"baseBranch":"origin/main"` runs `gh stack init --base main` (design.md Tests case 8).
+- [ ] 5.3 Test: `stack rebase` after the top merged with `"baseBranch":"origin/main"`, no unmerged branch left, lands on `main` (design.md Tests case 9).
+- [ ] 5.4 Run `orca-lc gate`; it passes.
