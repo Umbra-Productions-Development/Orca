@@ -15,7 +15,7 @@ Established facts:
 
 - In `cmd_handoff consume`, after the existence check (the old `*/archive/*` skip is gone; archive/ paths fall to this check and are refused, per Decisions): resolve the file's directory physically (`cd -P "$(dirname "$f")" && pwd -P`; the file exists, so no missing-component walk is needed) and `$(shared)/handoffs` the same way. Refuse with `die "not a handoff under <sharedDir>/handoffs: $f"` unless the file's directory's parent equals the resolved handoffs dir (a direct child of `handoffs/<ticket>/`) and `fm role "$f"` is non-empty.
 - In `hooks/post-read.sh`, replace the single `cd "${cwd:-.}"` + consume with: try `(cd "$(dirname "$f")" && orca-lc handoff consume "$f")`; if that fails and `cwd` is set, try `(cd "$cwd" && orca-lc handoff consume "$f")`. Output and the writer-skip are unchanged. The case pattern stays as a cheap pre-filter.
-- `cmd_handoff` skips its `mkdir -p <sharedDir>/handoffs` for `consume`: the post-read hook runs consume in non-Orca repos, and it must not create `.orca` there (review round 1, answered "Keeping it"; asserted in `tests/hook-post-read.test.sh`).
+- `cmd_handoff` creates `<sharedDir>/handoffs` only in `write` and `list`, never for `consume`: the post-read hook runs consume in non-Orca repos, and it must not create `.orca` there (review round 1, answered "Keeping it"; asserted in `tests/hook-post-read.test.sh`).
 - `cmd_tidy` runs each consume in a subshell and keeps going when one refuses (`die` exits), so a file that is not a handoff no longer stops tidy archiving the rest (review round 1 suggestion).
 
 ## Tests
