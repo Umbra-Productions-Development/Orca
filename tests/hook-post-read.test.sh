@@ -33,3 +33,37 @@ read_as "$f" writer sub-1 >/dev/null
 out=$(read_as "$r/README" reader)
 assert_eq "$out" "" "non-handoff file: nothing printed"
 [ -f "$r/README" ] || fail "non-handoff file: untouched"
+
+# Only handoffs under the file's own repo's sharedDir are consumed (#209)
+# read_in <file> <cwd>: a Read by another session with that cwd
+read_in() { F=$1 payload PostToolUse "$2" '{tool_input: {file_path: $ENV.F}}' '{session_id: "reader"}' | HERDR_PANE_ID=pane-r bash "$hook"; }
+n=$(mktemp -d); git init -q "$n"; mkdir -p "$n/docs/handoffs"; echo guide >"$n/docs/handoffs/guide.md"
+out=$(read_in "$n/docs/handoffs/guide.md" "$n")
+assert_eq "$out" "" "non-Orca repo docs/handoffs file: nothing printed"
+[ -f "$n/docs/handoffs/guide.md" ] && [ ! -e "$n/docs/handoffs/archive" ] || fail "non-Orca repo docs/handoffs file: untouched"
+[ ! -e "$n/.orca" ] || fail "non-Orca repo: no .orca created"
+mkdir -p "$r/docs/handoffs"; printf -- '---\nticket: abc-9\nrole: apply\nconsumed-by:\n---\n' >"$r/docs/handoffs/guide.md"
+out=$(read_in "$r/docs/handoffs/guide.md" "$r")
+assert_eq "$out" "" "Orca repo docs/handoffs file: nothing printed"
+[ -f "$r/docs/handoffs/guide.md" ] && [ ! -e "$r/docs/handoffs/archive" ] || fail "Orca repo docs/handoffs file: untouched"
+mkdir -p "$n/docs/archive/handoffs"; printf -- '---\nticket: abc-9\nrole: apply\nconsumed-by:\n---\n' >"$n/docs/archive/handoffs/guide.md"
+out=$(read_in "$n/docs/archive/handoffs/guide.md" "$n")
+assert_eq "$out" "" "docs/archive/handoffs file: nothing printed"
+[ -f "$n/docs/archive/handoffs/guide.md" ] || fail "docs/archive/handoffs file: untouched"
+f=$(write ABC-5)
+out=$(read_in "$f" "$n")
+[ ! -e "$f" ] || fail "handoff read from another cwd: consumed from its own repo"
+assert_contains "$(jq -r .hookSpecificOutput.additionalContext <<<"$out" 2>/dev/null)" "orca-lc: handoff consumed and archived at" \
+  "handoff read from another cwd: additionalContext printed"
+# A sharedDir outside any repo: consume from the file's own directory finds no repo and is refused,
+# so the hook falls back to the session cwd's repo, whose sharedDir it is (#209)
+sd=$(mktemp -d); so=$(new_repo "{\"project\":\"proj\",\"gate\":\"true\",\"sharedDir\":\"$sd\"}")
+f=$(cd "$so" && HERDR_PANE_ID=pane-w orca-lc handoff write ABC-6 apply)
+[ "$(dirname "$(dirname "$f")")" = "$sd/handoffs" ] || fail "outside sharedDir: handoff written under it: $f"
+out=$(read_in "$f" "$n")
+assert_eq "$out" "" "outside sharedDir, cwd not its repo: nothing printed"
+[ -f "$f" ] || fail "outside sharedDir, cwd not its repo: left in place"
+out=$(read_in "$f" "$so")
+[ ! -e "$f" ] || fail "outside sharedDir: consumed through the session cwd"
+assert_contains "$(jq -r .hookSpecificOutput.additionalContext <<<"$out" 2>/dev/null)" "orca-lc: handoff consumed and archived at $sd/handoffs/abc-6/archive/" \
+  "outside sharedDir: additionalContext names the archive path"

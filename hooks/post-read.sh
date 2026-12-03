@@ -5,14 +5,19 @@ set -uo pipefail
 in=$(cat)
 f=$(jq -r '.tool_input.file_path // ""' <<<"$in")
 case "$f" in
-  */handoffs/*/archive/*) exit 0;;
   */handoffs/*.md)
     # The writer reading back its own fresh handoff is not working it. A subagent shares its parent's
     # session_id and carries agent_id; it reads the handoff to work it.
     sid=$(jq -r '.session_id // empty' <<<"$in"); aid=$(jq -r '.agent_id // empty' <<<"$in")
     [ -n "$sid" ] && [ -z "$aid" ] && [ "$(sed -n 's/^by: //p' "$f" 2>/dev/null | head -1)" = "$sid" ] && exit 0
-    cwd=$(jq -r '.cwd // empty' <<<"$in"); cd "${cwd:-.}" 2>/dev/null || exit 0
-    a=$(orca-lc handoff consume "$f" 2>/dev/null) && jq -n --arg m "orca-lc: handoff consumed and archived at $a" \
-      '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}';;
+    # The file's own repo decides its sharedDir; the session cwd covers a sharedDir outside any repo (#209).
+    # consume refuses anything that is not a handoff under that sharedDir, archive/ included, so those files stay put.
+    cwd=$(jq -r '.cwd // empty' <<<"$in")
+    for d in "$(dirname "$f")" "$cwd"; do
+      [ -n "$d" ] && a=$(cd "$d" 2>/dev/null && orca-lc handoff consume "$f" 2>/dev/null) || continue
+      jq -n --arg m "orca-lc: handoff consumed and archived at $a" \
+        '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}'
+      break
+    done;;
 esac
 exit 0

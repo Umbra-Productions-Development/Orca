@@ -127,3 +127,28 @@ out=$(cd "$cr" && HERDR_PANE_ID=pane-ctx "$lc" context 2>/dev/null)
 check "context: unconsumed handoffs line" '[[ $out == *"unconsumed handoffs for ctx-1"* ]]'
 got=$(grep '\.md$' <<<"$out" | xargs -n1 basename | cut -d- -f1 | tr '\n' ' ')
 check "context: last three in name order" '[ "$got" = "orchestrator propose review " ]'
+
+# consume takes only a direct child of <sharedDir>/handoffs/<ticket>/ with role: front matter (#209)
+fmh='---\nticket: abc-30\nrole: apply\nwritten: 2026-01-01T10:00:00\nby: x\nconsumed-by:\n---\n\nbody\n'
+mkdir -p "$repo/docs/handoffs"; printf -- "$fmh" >"$repo/docs/handoffs/x.md"
+check "consume refuses a file outside <sharedDir>/handoffs" '! e=$("$lc" handoff consume "$repo/docs/handoffs/x.md" 2>&1) && [[ $e == *"is not directly in <sharedDir>/handoffs/<ticket>/"* ]]'
+check "refused outside file stays in place, no archive" '[ -f "$repo/docs/handoffs/x.md" ] && [ ! -e "$repo/docs/handoffs/archive" ]'
+mkdir -p "$h/abc-30/sub"; printf -- '---\nticket: abc-30\nwritten: 2026-01-01T10:00:00\nconsumed-by:\n---\n' >"$h/abc-30/norole.md"
+check "consume refuses a handoff without role:" '! e=$("$lc" handoff consume "$h/abc-30/norole.md" 2>&1) && [[ $e == *"has no role: in its front matter"* ]] && [ -f "$h/abc-30/norole.md" ]'
+printf -- "$fmh" >"$h/abc-30/sub/x.md"
+check "consume refuses a file deeper than handoffs/<ticket>/" '! e=$("$lc" handoff consume "$h/abc-30/sub/x.md" 2>&1) && [[ $e == *"is not directly in"* ]] && [ -f "$h/abc-30/sub/x.md" ]'
+mkdir -p "$repo/docs/archive/handoffs"; printf -- "$fmh" >"$repo/docs/archive/handoffs/guide.md"
+check "consume refuses a non-handoff under an archive/ path" '! "$lc" handoff consume "$repo/docs/archive/handoffs/guide.md" 2>/dev/null && [ -f "$repo/docs/archive/handoffs/guide.md" ]'
+mkdir -p "$h/abc-30/archive"; printf -- "$fmh" >"$h/abc-30/archive/x.md"
+check "consume refuses an already archived handoff" '! "$lc" handoff consume "$h/abc-30/archive/x.md" 2>/dev/null && [ -f "$h/abc-30/archive/x.md" ]'
+rm -rf "$h/abc-30"
+f=$(as s1 handoff write ABC-31 apply)
+check "a written handoff is still consumed" 'as s2 handoff consume "$f" >/dev/null && [ ! -e "$f" ] && [ -n "$(ls "$h/abc-31/archive"/apply-*.md)" ]'
+
+# tidy keeps going past a consumed-by file that consume refuses: the rest are still archived (#209)
+mkdir -p "$h/abc-32"
+printf -- '---\nticket: abc-32\nwritten: 2026-01-01T10:00:00\nconsumed-by: s1 x\n---\n' >"$h/abc-32/a-norole.md"
+for n in b c; do printf -- '---\nticket: abc-32\nrole: apply\nwritten: 2026-01-01T10:00:0%s\nby: x\nconsumed-by: s1 x\n---\n' "${#n}" >"$h/abc-32/$n-apply.md"; done
+check "tidy exits 0 past a refused file" 'as s1 tidy >/dev/null 2>&1'
+check "tidy archived the consumed handoffs past the refused one" '[ ! -e "$h/abc-32/b-apply.md" ] && [ ! -e "$h/abc-32/c-apply.md" ] && [ "$(ls "$h/abc-32/archive" | wc -l)" = 2 ]'
+check "tidy left the refused file in place" '[ -f "$h/abc-32/a-norole.md" ]'
