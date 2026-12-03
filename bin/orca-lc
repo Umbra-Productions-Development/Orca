@@ -366,8 +366,11 @@ ssh_variant() {
   case $p in \"*) p=${p#\"}; p=${p%%\"*} ;; \'*) p=${p#\'}; p=${p%%\'*} ;; *) p=${p%% *} ;; esac
   p=${p##*/}; p=${p##*\\}; p=$(echo "$p" | tr '[:upper:]' '[:lower:]'); echo "${p%.exe}"
 }
-# base_branch -> baseBranch (default main) without one leading origin/: orca-lc names the remote itself (#275).
-base_branch() { local b; b=$(cfg '.baseBranch' main); b="${b#origin/}"; echo "${b:-main}"; }
+# bare_base <baseBranch value> -> the value without one leading origin/, main when that leaves it empty:
+# orca-lc names the remote itself (#275). The one rule base_branch and init both apply.
+bare_base() { local b="${1#origin/}"; echo "${b:-main}"; }
+# base_branch -> baseBranch (default main) through bare_base.
+base_branch() { bare_base "$(cfg '.baseBranch' main)"; }
 # pick_base -> sets the caller's base, base_label and base_branch (baseBranch): origin/<baseBranch> after
 # fetching it, else the local branch, else HEAD~1, labelled "no base" and returning 1.
 pick_base() {
@@ -1131,9 +1134,11 @@ cmd_init() {
     cur=$(jq -c --arg s "$m/.orca" '.sharedDir = $s' <<<"$cur"); fi
   for k in project baseBranch ticketPattern tracker testCommand gate stackUp stackDown ports; do
     # A key already in the config proposes its value, even empty; detection runs only for missing keys.
-    # A baseBranch carrying origin/ is proposed as base_branch reads it, so a rerun repairs the file (#275).
-    if jq -e --arg k "$k" 'has($k)' <<<"$was" >/dev/null; then p=$(jq -c --arg k "$k" '.[$k]
-      | if $k == "baseBranch" and type == "string" and startswith("origin/") then ltrimstr("origin/") | if . == "" then "main" else . end else . end' <<<"$was"); else p=$(init_detect "$m" "$k" "$cur"); fi
+    if jq -e --arg k "$k" 'has($k)' <<<"$was" >/dev/null; then p=$(jq -c --arg k "$k" '.[$k]' <<<"$was")
+      # A string baseBranch carrying origin/ is proposed through bare_base, so a rerun repairs the file (#275).
+      if [ "$k" = baseBranch ] && jq -e 'type == "string" and startswith("origin/")' <<<"$p" >/dev/null; then
+        p=$(jq -n --arg v "$(bare_base "$(jq -r . <<<"$p")")" '$v'); fi
+    else p=$(init_detect "$m" "$k" "$cur"); fi
     if [ $ask = 1 ]; then
       printf '%s [%s]: ' "$k" "$(jq -r 'if type == "string" then . elif type == "array" then map(tostring) | join(" ") else tojson end' <<<"$p")" >&2
       ans=""; read -r ans || true   # EOF accepts the proposal
