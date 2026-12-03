@@ -24,4 +24,4 @@
 - [x] 4.5 `skills/orca/SKILL.md` "Discoveries": name `orca-lc discover list` beside `triage`.
 - [x] 4.6 `proposal.md`: the `discover list` format line matches the code (`%-9s %s  %s`).
 - [x] 4.7 `tests/discover.test.sh` header names `discover list` (test lock).
-- [ ] 4.8 applyChecks, then `orca-lc gate` passes.
+- [x] 4.8 applyChecks, then `orca-lc gate` passes.
