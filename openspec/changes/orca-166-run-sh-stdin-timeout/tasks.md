@@ -15,4 +15,4 @@
 
 - [x] 3.1 `README.md` Contributing: each file gets stdin from `/dev/null` and a 600 s limit, `ORCA_TEST_TIMEOUT` to change it (`0` for none).
 - [x] 3.2 By hand, from a terminal: `ORCA_TEST_TIMEOUT=60 bash tests/run.sh` on a fixture that sleeps, press Ctrl-C; run.sh and the sleep both end and no temp dir is left. Say so in the commit body.
-- [ ] 3.3 Run `orca-lc gate`; it passes.
+- [x] 3.3 Run `orca-lc gate`; it passes.
