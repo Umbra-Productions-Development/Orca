@@ -366,13 +366,18 @@ ssh_variant() {
   case $p in \"*) p=${p#\"}; p=${p%%\"*} ;; \'*) p=${p#\'}; p=${p%%\'*} ;; *) p=${p%% *} ;; esac
   p=${p##*/}; p=${p##*\\}; p=$(echo "$p" | tr '[:upper:]' '[:lower:]'); echo "${p%.exe}"
 }
-# pick_base -> sets the caller's base, base_label and base_branch (baseBranch): origin/<baseBranch> after
+# bare_base <baseBranch value> -> the value without one leading origin/, main when that leaves it empty:
+# orca-lc names the remote itself (#275). The one rule base_branch and init both apply.
+bare_base() { local b="${1#origin/}"; echo "${b:-main}"; }
+# base_branch -> baseBranch (default main) through bare_base.
+base_branch() { bare_base "$(cfg '.baseBranch' main)"; }
+# pick_base -> sets the caller's base, base_label and base_name (the bare baseBranch): origin/<baseBranch> after
 # fetching it, else the local branch, else HEAD~1, labelled "no base" and returning 1.
 pick_base() {
-  local fetch="fetch failed"; base_branch=$(cfg '.baseBranch' main)
-  fetch_origin_branch "$base_branch" && fetch=fetched
-  if git rev-parse -q --verify "refs/remotes/origin/$base_branch" >/dev/null; then base="origin/$base_branch" base_label=$fetch
-  elif git rev-parse -q --verify "$base_branch^{commit}" >/dev/null; then base=$base_branch base_label="local; fetch failed"
+  local fetch="fetch failed"; base_name=$(base_branch)
+  fetch_origin_branch "$base_name" && fetch=fetched
+  if git rev-parse -q --verify "refs/remotes/origin/$base_name" >/dev/null; then base="origin/$base_name" base_label=$fetch
+  elif git rev-parse -q --verify "$base_name^{commit}" >/dev/null; then base=$base_name base_label="local; fetch failed"
   else base=HEAD~1 base_label="no base"; return 1; fi
 }
 has() { command -v "$1" >/dev/null; }
@@ -386,14 +391,14 @@ cmd_test_affected() {
   local tc; tc=$(cfg '.testCommand'); [ -n "$tc" ] || die "set testCommand in .orca/config.json"
   has codegraph || die "test-affected needs codegraph"
   local r; r=$(root) || die "not in a repo"; cd "$r" || exit 1; load_env; ensure_graphs
-  local base base_label base_branch mb; pick_base; mb=$(git merge-base HEAD "$base" 2>/dev/null) || mb=$(git rev-parse HEAD~1)
+  local base base_label base_name mb; pick_base; mb=$(git merge-base HEAD "$base" 2>/dev/null) || mb=$(git rev-parse HEAD~1)
   local files; files=$( { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | sort -u | codegraph affected --stdin --quiet 2>/dev/null)
   [ -n "$files" ] || { echo "orca-lc: no affected test files"; return 0; }
   echo "$files"; bash -c "$tc $(echo "$files" | tr '\n' ' ')"
 }
 cmd_evidence() {
   local r; r=$(root) || die "not in a repo"; cd "$r" || exit 1; ensure_graphs
-  local base base_label base_branch mb out; out="$(gitdir)/orca-evidence.md"
+  local base base_label base_name mb out; out="$(gitdir)/orca-evidence.md"
   if [ $# -gt 0 ]; then base=$1 base_label=given; else pick_base; fi
   # Before the redirect opens: a failure here must not truncate the last good evidence file.
   mb=$(git merge-base HEAD "$base" 2>/dev/null) || die "no merge base between HEAD and $base"
@@ -595,8 +600,8 @@ cmd_worktree() {
             echo "WARNING: upstream not set; git push -u origin $branch"
         else
           # Cut from the fetched remote base: the main checkout's own branch may be stale or somebody else's.
-          local base base_label base_branch
-          pick_base || die "no base: neither origin/$base_branch nor $base_branch exists; nothing created"
+          local base base_label base_name
+          pick_base || die "no base: neither origin/$base_name nor $base_name exists; nothing created"
           if inherdr; then herdr worktree create --cwd "$main" --branch "$branch" --base "$base" --path "$dir" --label "$t" --no-focus >/dev/null || die "herdr worktree create failed"
           else git -C "$main" worktree add -b "$branch" "$dir" "$base" || die "git worktree add failed"; fi
           echo "base $base ($base_label)"
@@ -664,7 +669,7 @@ pr_state() { ghx pr list --head "$1" --state all --json state -q '.[0].state // 
 stack_forget() { git config --unset "branch.$1.orcaParent"; git config --unset "branch.$1.orcaParentTip"; }
 cmd_stack() {
   local sub="${1:-}"; shift || true
-  local base cur tool; base=$(cfg '.baseBranch' main); cur=$(git branch --show-current); tool=$(stack_tool)
+  local base cur tool; base=$(base_branch); cur=$(git branch --show-current); tool=$(stack_tool)
   case "$sub" in
     add)
       need change "${1:-}"; [ -n "$cur" ] || die "not on a branch"
@@ -1122,14 +1127,21 @@ cmd_init() {
   # feeds answers through a pipe with it. It is not documented anywhere else.
   local ask=0; [ $yes = 0 ] && { [ -t 0 ] || [ "${ORCA_INIT_PROMPT_STDIN:-}" = 1 ]; } && ask=1
   # The existing config plus the defaults it lacks, appended in the example's order; answers keep each key's slot.
-  local cur k p ans; cur=$(jq -c --argjson d "$(init_defaults "$m" "$(init_langs "$m")")" '. as $o | $o + ($d | with_entries(select(.key as $k | $o | has($k) | not)))' <<<"$was")
+  local cur k p ans b; cur=$(jq -c --argjson d "$(init_defaults "$m" "$(init_langs "$m")")" '. as $o | $o + ($d | with_entries(select(.key as $k | $o | has($k) | not)))' <<<"$was")
   # sharedDir is never prompted; a stored one that is no longer a directory (the checkout moved) goes back to the default.
   local sd; sd=$(jq -r '.sharedDir // "" | strings' <<<"$was")
   if [ -n "$sd" ] && [ ! -d "$sd" ]; then echo "sharedDir $sd is not a directory; proposing $m/.orca" >&2
     cur=$(jq -c --arg s "$m/.orca" '.sharedDir = $s' <<<"$cur"); fi
   for k in project baseBranch ticketPattern tracker testCommand gate stackUp stackDown ports; do
     # A key already in the config proposes its value, even empty; detection runs only for missing keys.
-    if jq -e --arg k "$k" 'has($k)' <<<"$was" >/dev/null; then p=$(jq -c --arg k "$k" '.[$k]' <<<"$was"); else p=$(init_detect "$m" "$k" "$cur"); fi
+    if jq -e --arg k "$k" 'has($k)' <<<"$was" >/dev/null; then p=$(jq -c --arg k "$k" '.[$k]' <<<"$was")
+    else p=$(init_detect "$m" "$k" "$cur"); fi
+    # A baseBranch starting with origin/ is proposed through bare_base, so a rerun repairs an existing one
+    # (#275). Only such a string: bare_base also turns an empty value into main, and an existing empty one stays.
+    if [ "$k" = baseBranch ] && jq -e 'type == "string" and startswith("origin/")' <<<"$p" >/dev/null; then
+      b=$(jq -r . <<<"$p")
+      p=$(jq -n --arg v "$(bare_base "$b")" '$v')
+    fi
     if [ $ask = 1 ]; then
       printf '%s [%s]: ' "$k" "$(jq -r 'if type == "string" then . elif type == "array" then map(tostring) | join(" ") else tojson end' <<<"$p")" >&2
       ans=""; read -r ans || true   # EOF accepts the proposal

@@ -257,3 +257,13 @@ yes_init "$r" >/dev/null 2>&1; assert_eq "$(cfgv "$r" ticketPattern)" "[A-Z]+-[0
 # 22. version-style prefixes are not tickets
 assert_eq "$(tp release-1 release-2 hotfix-1 hotfix-2 v-1 v-2)" "[A-Z]+-[0-9]+" "a version-style prefix gave a pattern"
 assert_eq "$(tp release-1 release-2 release-3 abc-1 abc-2)" "ABC-[0-9]+" "a version-style prefix outranked a ticket prefix"
+
+# 23. an existing baseBranch with the remote prefix is proposed without it (#275)
+r=$(fresh); mkdir "$r/.orca"; echo '{"baseBranch":"origin/develop"}' > "$r/.orca/config.json"
+yes_init "$r" >/dev/null 2>&1; assert_eq "$(cfgv "$r" baseBranch)" "develop" "prefixed baseBranch kept its origin/"
+
+# 24. baseBranch exactly origin/ is proposed as main; an existing empty one stays empty (#275)
+r=$(fresh); mkdir "$r/.orca"; echo '{"baseBranch":"origin/"}' > "$r/.orca/config.json"
+yes_init "$r" >/dev/null 2>&1; assert_eq "$(cfgv "$r" baseBranch)" "main" "baseBranch origin/ not proposed as main"
+r=$(fresh); mkdir "$r/.orca"; echo '{"baseBranch":""}' > "$r/.orca/config.json"
+yes_init "$r" >/dev/null 2>&1; assert_eq "$(cfgv "$r" baseBranch)" "" "an existing empty baseBranch was changed"
