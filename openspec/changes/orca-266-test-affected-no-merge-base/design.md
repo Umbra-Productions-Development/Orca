@@ -22,7 +22,7 @@ Both commands call it as `mb=$(merge_base_or_die "$base") || exit 1`. `die` runs
 
 ## Unchanged
 
-- `pick_base` returning 1 with `HEAD~1` (`no base`): `merge-base HEAD HEAD~1` succeeds, so `test-affected` and `evidence` still go on with `HEAD~1`, as `tests/base.test.sh` case 14 asserts. Issue #219 owns that path.
+- `pick_base` returning 1 with `HEAD~1` (`no base`): when HEAD has a parent, `merge-base HEAD HEAD~1` succeeds, so `test-affected` and `evidence` still go on with `HEAD~1`, as `tests/base.test.sh` case 14 asserts. When HEAD is a root commit (a one-commit repo with no base branch), `HEAD~1` does not exist, so `merge_base_or_die` now exits 1 with `no merge base between HEAD and HEAD~1`, where before the command went on with a broken diff. Issue #219 owns that path, the root-commit case included.
 - No automatic `git fetch --deepen` or `--unshallow` for a shallow clone: the message names the base, and deepening is the caller's call.
 
 ## Tests
