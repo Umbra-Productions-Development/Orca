@@ -6,6 +6,7 @@ dd="$r/.orca/discoveries"
 out=$(orca-lc discover list 2>&1); assert_status $? 0 "discover list on an empty repo"
 assert_eq "$out" "" "discover list printed output with no discoveries"
 [ ! -e "$dd" ] || fail "discover list created the discoveries directory"
+assert_not_contains "$(orca-lc context 2>/dev/null)" "awaiting enforcement" "context counted discoveries with none recorded"
 
 out=$(orca-lc discover some-rule "a rule" 2>&1); assert_status $? 0
 assert_eq "$out" "$(native "$dd")/some-rule.md"
@@ -49,3 +50,18 @@ orca-lc discover list extra >/dev/null 2>&1; assert_status $? 2 "discover list w
 
 orca-lc discover set missing hook >/dev/null 2>&1; assert_status $? 1 "set of a missing slug"
 orca-lc discover set loose bogus >/dev/null 2>&1; assert_status $? 2 "set outside the list"
+
+# triage keeps main's selection: any `enforced-by: none…` line, the one `discover archive` refuses
+printf -- '---\nrule: later\nenforced-by: none # for now\n---\n' > "$dd/prefixed.md"
+# frontmatter with no enforced-by line: untagged in both list and triage, never a blank first column
+printf -- '---\nrule: no tag\n---\n' > "$dd/no-by.md"
+out=$(orca-lc triage)
+assert_contains "$out" "none      prefixed.md  later"
+assert_contains "$out" "untagged  no-by.md  no tag"
+orca-lc discover archive prefixed >/dev/null 2>&1; assert_status $? 1 "archive of an enforced-by none… file"
+out=$(orca-lc discover list)
+assert_contains "$out" "untagged  no-by  no tag"
+assert_not_contains "$out" "$(printf '%-9s no-by' '')" "discover list printed a blank first column"
+
+# context counts triage's rows: loose, prefixed, no-by
+assert_contains "$(orca-lc context 2>/dev/null)" "discoveries awaiting enforcement: 3 (orca-lc triage)"
