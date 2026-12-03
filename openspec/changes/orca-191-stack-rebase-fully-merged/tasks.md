@@ -10,4 +10,4 @@
 ## 3. Docs and gate
 
 - [x] 3.1 `docs/daily-use.md`, stack paragraph: once every PR in the stack has merged, `stack rebase` says so and points at `orca-lc worktree down <ticket>`.
-- [ ] 3.2 Run `orca-lc gate`; it passes.
+- [x] 3.2 Run `orca-lc gate`; it passes.
