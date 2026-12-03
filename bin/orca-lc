@@ -507,13 +507,17 @@ cmd_handoff() {
 }
 
 disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
+# The one reader of the discoveries directory: calls "$1" <enforced-by> <slug> <rule> per live file.
+# A file without frontmatter is `untagged`, with no rule.
+disc_each() { local f; for f in "$(disc_dir)"/*.md; do [ -f "$f" ] || continue
+  if head -1 "$f" | grep -q '^---$'; then "$1" "$(grep -m1 '^enforced-by:' "$f" | cut -c14-)" "$(basename "$f" .md)" "$(grep -m1 '^rule:' "$f" | cut -c7-)"
+  else "$1" untagged "$(basename "$f" .md)" ""; fi; done; }
+# The one row format: enforced-by padded to `reference`, the name, then the rule when there is one.
+disc_row() { printf '%-9s %s' "$1" "$2"; if [ -n "$3" ]; then printf '  %s' "$3"; fi; echo; }
+disc_list_row() { if [ "$1" = untagged ]; then disc_row "$1" "$2.md" ""; else disc_row "$@"; fi; }
 cmd_discover() {
   local d; d=$(disc_dir)
-  if [ "${1:-}" = list ]; then [ $# -eq 1 ] || usage "discover list"
-    for f in "$d"/*.md; do [ -f "$f" ] || continue
-      if ! head -1 "$f" | grep -q '^---$'; then echo "untagged  $(basename "$f")"
-      else printf '%-9s %s  %s\n' "$(grep -m1 '^enforced-by:' "$f" | cut -c14-)" "$(basename "$f" .md)" "$(grep -m1 '^rule:' "$f" | cut -c7-)"; fi
-    done; return 0; fi
+  if [ "${1:-}" = list ]; then [ $# -eq 1 ] || usage "discover list"; disc_each disc_list_row; return 0; fi
   mkdir -p "$d"
   case "${1:-}" in
     set) need slug "${2:-}"; need enforced-by "${3:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
@@ -529,9 +533,8 @@ cmd_discover() {
   local f="$d/$slug.md"; [ -e "$f" ] && die "$f exists"
   printf -- '---\nrule: %s\nenforced-by: %s\nsince: %s\n---\n\n# %s\n\n' "$rule" "$by" "$(date +%F)" "$slug" > "$f"; echo "$f"
 }
-cmd_triage() { local d; d=$(disc_dir); for f in "$d"/*.md; do [ -f "$f" ] || continue
-  if ! head -1 "$f" | grep -q '^---$'; then echo "untagged  $(basename "$f")"
-  elif grep -q '^enforced-by: none' "$f"; then echo "none      $(basename "$f")  $(grep -m1 '^rule:' "$f" | cut -c7-)"; fi; done; }
+triage_row() { case "$1" in none|untagged) disc_row "$1" "$2.md" "$3";; esac; }
+cmd_triage() { disc_each triage_row; }
 
 cmd_tidy() { local days; days=$(cfg '.handoffArchiveDays' 7); local d; d="$(shared)"
   find "$d/handoffs" "$d/inbox" -path '*/archive/*' -name '*.md' -mtime +"$days" -print -delete 2>/dev/null
