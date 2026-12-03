@@ -509,9 +509,20 @@ cmd_handoff() {
 disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
 # The one reader of the discoveries directory: calls "$1" <enforced-by> <slug> <rule> per live file.
 # A file without frontmatter is `untagged`, with no rule.
-disc_each() { local f; for f in "$(disc_dir)"/*.md; do [ -f "$f" ] || continue
-  if head -1 "$f" | grep -q '^---$'; then "$1" "$(grep -m1 '^enforced-by:' "$f" | cut -c14-)" "$(basename "$f" .md)" "$(grep -m1 '^rule:' "$f" | cut -c7-)"
-  else "$1" untagged "$(basename "$f" .md)" ""; fi; done; }
+disc_each() {
+  local f slug by rule
+  for f in "$(disc_dir)"/*.md; do
+    [ -f "$f" ] || continue
+    slug=$(basename "$f" .md)
+    if head -1 "$f" | grep -q '^---$'; then
+      by=$(grep -m1 '^enforced-by:' "$f" | cut -c14-)
+      rule=$(grep -m1 '^rule:' "$f" | cut -c7-)
+      "$1" "$by" "$slug" "$rule"
+    else
+      "$1" untagged "$slug" ""
+    fi
+  done
+}
 # The one row format: enforced-by padded to `reference`, the name, then the rule when there is one.
 disc_row() { printf '%-9s %s' "$1" "$2"; if [ -n "$3" ]; then printf '  %s' "$3"; fi; echo; }
 cmd_discover() {
