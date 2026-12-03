@@ -15,6 +15,6 @@ Measured on main, files take from under a second to 169 s (`install.test.sh`), a
 
 ## Impact
 
-- Code: `tests/run.sh` only. Tests: new `tests/run.test.sh`. Docs: `README.md` (Contributing).
+- Code: `tests/run.sh` only. Tests: new `tests/run.test.sh`; `tests/lib.sh` gains `no_timeout_path`, which `tests/gate.test.sh` now uses for its no-timeout PATH. Docs: `README.md` (Contributing).
 - Behaviour: run.sh output gains a duration per file and a total; a file reading stdin now sees EOF instead of the caller's input. No `orca-lc` command, flag or config key changes; `orca.example.json` and `orca-lc help` are unaffected.
 - Out of scope: making the gate faster or running only some files (#72); the gate's own timeout handling.

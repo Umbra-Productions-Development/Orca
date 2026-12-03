@@ -5,7 +5,7 @@ Today run.sh runs each file as `ORCA_TEST_TMP=… bash -c '. lib.sh; cd "$TMPDIR
 - stdin: `</dev/null` on the per-file command, so every process the test starts inherits EOF.
 - limit: `limit=${ORCA_TEST_TIMEOUT:-600}`. A value that is not a non-negative integer is an error: run.sh prints `run.sh: ORCA_TEST_TIMEOUT must be whole seconds, got '<v>'` and exits 2 before running any file. `0` means no limit.
 - `t=$(command -v timeout || command -v gtimeout)`, looked up once. With a limit and `t`, the command runs as `"$t" --kill-after=10s "${limit}s" bash -c …`. With a limit and no `t`, run.sh prints once, before the first file, `run.sh: no timeout or gtimeout on PATH, files run without a limit` and runs the command bare, as `run_gate` does in `bin/orca-lc`.
-- timed out: the wrapped command exits 124 (TERM) or 137 (KILL after `--kill-after`) and the file's elapsed seconds are at least the limit. Then the file's FAIL line is `  FAIL: <basename> timed out after <limit>s`, in place of the generic `failed asserts, or exited before its end`. A 124 or 137 before the limit is the test's own exit and the `.ok` marker decides, as today. The elapsed check mirrors `run_gate`'s.
+- timed out: the wrapped command exits 124 (TERM) or 137 (KILL after `--kill-after`) and the file's elapsed seconds, plus 1 s of slack for `$SECONDS`' whole-second ticks as in `run_gate`, are at least the limit. Then the file's FAIL line is `  FAIL: <basename> timed out after <limit>s`, in place of the generic `failed asserts, or exited before its end`. A 124 or 137 before the limit is the test's own exit and the `.ok` marker decides, as today. The elapsed check mirrors `run_gate`'s.
 - signals: `timeout` without `--foreground` moves itself and the test into a new process group, which a terminal's Ctrl-C no longer reaches. run.sh starts every file, with or without `t`, in the background under `set -m`, so the file always gets its own process group with default INT handling, as `run_gate` gives the gate; `timeout`, when there, keeps that group. run.sh records the pid and traps INT and TERM to send TERM to the whole group (`kill -TERM -- -<pid>`), then waits until the file is gone, as `run_gate` waits on the gate. After a trapped signal run.sh stops the loop, runs its EXIT trap (removing `$root`) and exits 130 for INT, 143 for TERM.
 
 ## Output
@@ -30,7 +30,7 @@ New `tests/run.test.sh`, written under `orca-lc test-lock on`. It writes fixture
 2. timeout: `ORCA_TEST_TIMEOUT=1`, a fixture runs `sleep 30`; the nested run exits non-zero within 15 s and prints `FAIL: <fixture> timed out after 1s`. Skipped with a note when neither `timeout` nor `gtimeout` is on PATH.
 3. a fixture exiting 124 on its own before the limit fails with the generic line, not `timed out`.
 4. durations: a passing fixture's output has `took ` and the summary line ends with `s`.
-5. no timeout on PATH: with a PATH that hides `timeout` and `gtimeout` (built as in `tests/gate.test.sh`), a passing fixture still passes and the output has the `no timeout or gtimeout` line.
+5. no timeout on PATH: with a PATH that hides `timeout` and `gtimeout`, built by `no_timeout_path` in `tests/lib.sh` from a named list of the commands run.sh and lib.sh call (`bash dirname basename mkdir mktemp realpath rm chmod`), a passing fixture still passes and the output has the `no timeout or gtimeout` line.
 6. bad value: `ORCA_TEST_TIMEOUT=abc` exits 2 and runs no file.
 7. `ORCA_TEST_TIMEOUT=0`: a passing fixture passes and no `no timeout` line is printed.
 
@@ -39,7 +39,7 @@ The Ctrl-C forwarding is checked by hand in tasks.md, not in the suite: it needs
 ## Decisions
 
 - Each test file runs with stdin from `/dev/null`, so a read gets EOF — decided by: user (delegated: recommended option).
-- Default per-file limit 600 s, not triage's 120 s nor the issue's 300 s: `install.test.sh` takes 169 s on main on a fast Linux box, so 120 s fails every gate and 300 s leaves under 2x for slower machines and Git Bash; 600 s still names the file long before `gateTimeoutMin`'s 30 minutes — decided by: user (delegated: recommended option).
+- Default per-file limit 600 s, not triage's 120 s nor the issue's 300 s: `install.test.sh` takes 169 s on main on a fast Linux box (345 s in a later full gate on the same box, still inside 600 s), so 120 s fails every gate and 300 s leaves under 2x for slower machines and Git Bash; 600 s still names the file long before `gateTimeoutMin`'s 30 minutes — decided by: user (delegated: recommended option).
 - The limit is set by the `ORCA_TEST_TIMEOUT` environment variable in seconds, `0` for none, not a `.orca/config.json` key: run.sh is Orca's own test runner, not a feature Orca gives other projects — decided by: user (delegated: recommended option).
 - With no `timeout` or `gtimeout` on PATH, files run without a limit after one notice line, as the gate does — decided by: user (delegated: recommended option).
 - A file counts as timed out only on exit 124 or 137 with elapsed seconds at or past the limit, mirroring `run_gate`; its FAIL line names the file — decided by: user (delegated: recommended option).

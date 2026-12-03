@@ -25,5 +25,5 @@
 ## 5. Review round 2
 
 - [x] 5.1 Task 3.2's Ctrl-C check from a real terminal: run.sh under a pseudo-terminal, `^C` written to it so the line discipline sends SIGINT to the foreground group, with and without `timeout` on PATH; run.sh exits 130, the fixture's sleep is gone, no temp dir is left. Say so in the commit body.
-- [ ] 5.2 design.md's case 5 names `no_timeout_path` in `tests/lib.sh` and its named command list as the source of the no-timeout PATH.
+- [x] 5.2 design.md's case 5 names `no_timeout_path` in `tests/lib.sh` and its named command list as the source of the no-timeout PATH.
 - [ ] 5.3 Cases 5 and 7 of `tests/run.test.sh` on Git Bash: work there, or skip with a stated reason; the choice under design.md `## Decisions`.
