@@ -9,7 +9,7 @@
 - [x] 2.2 Refuse a detached HEAD without `--force`, before the merged-PR query (step 3).
 - [x] 2.3 Check `stackDown`'s status: stop with the retry lines, or warn and go on under `--ignore-stack-failure` (step 5).
 - [x] 2.4 Check removal: `git worktree remove` status and the directory still existing; on failure die with the kept/retry message (step 7).
-- [ ] 2.5 Skip `git branch -D` when the branch is empty (step 8).
+- [x] 2.5 Skip `git branch -D` when the branch is empty (step 8).
 
 ## 3. Docs
 

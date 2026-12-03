@@ -660,7 +660,7 @@ cmd_worktree() {
   (orca-lc worktree up $t reopens its workspace)"
         die "could not remove worktree $dir; it is kept. Fix the cause above and rerun: orca-lc worktree down $t$flags$hint"
       fi
-      git -C "$main" branch -D "$branch" >/dev/null 2>&1 && echo "local branch $branch deleted"
+      [ -n "$branch" ] && git -C "$main" branch -D "$branch" >/dev/null 2>&1 && echo "local branch $branch deleted"
       echo "torn down $t; remote branch untouched" ;;
     *) usage "worktree up|down";;
   esac
