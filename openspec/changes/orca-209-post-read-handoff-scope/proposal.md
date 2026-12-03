@@ -11,5 +11,5 @@ The post-read hook is installed globally and archives any file whose path matche
 ## Impact
 
 - Code: `bin/orca-lc` (`cmd_handoff consume`), `hooks/post-read.sh`. Tests: `tests/hook-post-read.test.sh`, `tests/handoff.test.sh`.
-- Existing callers (`handoff write`, `handoff read`, `tidy`, `role start --new`) only pass files under `<sharedDir>/handoffs/<ticket>/` written with front matter, so they are unaffected.
+- Existing callers `handoff write`, `handoff read` and `role start --new` only pass files under `<sharedDir>/handoffs/<ticket>/` written with front matter, so they are unaffected. `tidy` changes: it runs each consume in a subshell and continues past a refused file, so one file that is not a handoff no longer stops it archiving the rest (design.md "Change").
 - Out of scope: Windows backslash paths not matching at all (#74, the opposite under-matching).
