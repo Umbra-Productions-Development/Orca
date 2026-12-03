@@ -17,7 +17,7 @@
 ## 4. Review round 2
 
 - [x] 4.1 `pick_base` sets `base_name` for its callers, not `base_branch`, the function's name.
-- [ ] 4.2 `cmd_init`'s baseBranch repair reads flat and says why only an `origin/` string is touched.
+- [x] 4.2 `cmd_init`'s baseBranch repair reads flat and says why only an `origin/` string is touched.
 - [ ] 4.3 Test: a baseBranch of exactly `origin/` reads as `main` (evidence) and `init --yes` writes `main`.
 - [ ] 4.4 Test: `test-affected` with `"baseBranch":"origin/main"` diffs against origin/main.
 - [ ] 4.5 Test: `stack sync` with `"baseBranch":"origin/main"` rebases onto origin/main.
