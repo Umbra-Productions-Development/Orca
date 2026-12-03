@@ -21,4 +21,4 @@
 - [x] 4.3 Test: a baseBranch of exactly `origin/` reads as `main` (evidence), `init --yes` writes `main`, and an existing empty one stays empty.
 - [x] 4.4 Test: `test-affected` with `"baseBranch":"origin/main"` diffs against origin/main.
 - [x] 4.5 Test: `stack rebase` with `"baseBranch":"origin/main"` rebases onto origin/main.
-- [ ] 4.6 Run `orca-lc gate`; it passes.
+- [x] 4.6 Run `orca-lc gate`; it passes.
