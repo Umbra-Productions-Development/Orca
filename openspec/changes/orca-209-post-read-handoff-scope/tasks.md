@@ -8,6 +8,7 @@
 ## 2. hooks/post-read.sh
 
 - [x] 2.1 Run consume from the read file's directory first, then from `cwd` when that fails; output, archive skip and writer skip unchanged.
+- [x] 2.2 Drop the `*/handoffs/*/archive/*` skip: consume refuses archive/ paths, and the hook's output for them stays empty (design.md "Change").
 
 ## 3. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
 
