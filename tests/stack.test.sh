@@ -60,6 +60,25 @@ orca-lc stack rebase >/dev/null || fail "stack rebase after the top merged faile
 assert_eq "$(git branch --show-current)" abc-1/two; assert_eq "$(git config branch.abc-1/three.orcaParent)" "" "merged top left the stack"
 orca-lc gate >/dev/null; out=$(orca-lc stack prs 2>&1) || fail "stack prs after the top merged failed: $out"
 
+# ---- every PR merged: nothing to rebase, stay on the branch, point at the next step (#191)
+merge_all() { jq 'map(.state="MERGED")' "$GH_STUB/prs.json" > "$GH_STUB/t" && mv "$GH_STUB/t" "$GH_STUB/prs.json"; }
+# Linked worktree: the main checkout holds main, so a checkout of main there would fail.
+r=$(new_repo '{"project":"p","gate":"true","stackTool":"git","ticketPattern":"ABC-[0-9]+"}'); cd "$r" || exit 1
+w="$(dirname "$r")/ABC-8"; git worktree add -q "$w" -b abc-8/work; cd "$w" || exit 1
+commit work; orca-lc stack add two >/dev/null; commit two
+orca-lc gate >/dev/null; orca-lc stack prs >/dev/null || fail "stack prs in a worktree failed"; merge_all
+out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "fully merged rebase in a worktree: $out"
+assert_contains "$out" "stack fully merged: nothing to rebase"; assert_contains "$out" "next: orca-lc worktree down ABC-8"
+assert_eq "$(git branch --show-current)" abc-8/two "worktree stays on the merged branch"
+assert_eq "$(git config --get-regexp '^branch\.abc-8/.*\.orcaparent$')" "" "no stack config left"
+# Main checkout: the same stack, and the next step is the base checkout.
+r=$(new_repo '{"project":"p","gate":"true","stackTool":"git","ticketPattern":"ABC-[0-9]+"}'); cd "$r" || exit 1
+git checkout -q -b abc-9/work; commit work; orca-lc stack add two >/dev/null; commit two
+orca-lc gate >/dev/null; orca-lc stack prs >/dev/null || fail "stack prs in the main checkout failed"; merge_all
+out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "fully merged rebase in the main checkout: $out"
+assert_contains "$out" "stack fully merged: nothing to rebase"; assert_contains "$out" "next: git checkout main"
+assert_eq "$(git branch --show-current)" abc-9/two "main checkout stays on the merged branch"
+
 # ---- a hand-rebase leaves orcaParentTip stale: the upstream falls back to the old parent branch
 r=$(new_repo '{"project":"p","gate":"true","stackTool":"git"}'); cd "$r" || exit 1
 git checkout -q -b abc-3/one; commit one; echo fixup >> one; git commit -qam "one fixup"

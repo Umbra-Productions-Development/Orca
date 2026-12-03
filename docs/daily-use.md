@@ -96,7 +96,7 @@ Apply implements `tasks.md`, commit by commit. While it works:
 - An agent calls the gate in the foreground with a tool timeout above `gateTimeoutMin`. For Claude Code, raise `BASH_MAX_TIMEOUT_MS` in the `env` of the user's settings to match (for example `2400000` for a 30-minute gate), so the call is never moved to the background.
 - Each commit is reported to the orchestrator; the PreToolUse hook reminds it.
 - When Bash reads, searches or writes files (`cat`, `grep`, `find`, `echo >`, `sed -i`), the PreToolUse hook points to the Read, Grep, Glob, Write or Edit tool once per session per kind; `toolAdvice: false` in `.orca/config.json` turns it off.
-- A ticket split into several changes gets one branch per change: `orca-lc stack add <change>` from the top branch cuts the next one on top of it, and `orca-lc stack list` shows the stack. Once the top branch has passed the gate, `orca-lc stack prs` pushes every branch and opens or retargets each PR on the branch below it. After the bottom PR is squash-merged, `orca-lc stack rebase` moves the rest onto the base and drops the merged branch.
+- A ticket split into several changes gets one branch per change: `orca-lc stack add <change>` from the top branch cuts the next one on top of it, and `orca-lc stack list` shows the stack. Once the top branch has passed the gate, `orca-lc stack prs` pushes every branch and opens or retargets each PR on the branch below it. After the bottom PR is squash-merged, `orca-lc stack rebase` moves the rest onto the base and drops the merged branch. Once every PR in the stack has merged, `stack rebase` says so, stays on the branch and points at `orca-lc worktree down <ticket>` (in the main checkout, `git checkout <base>`).
 
 ### 4. Review
 
