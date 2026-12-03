@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every tests/*.test.sh (or the files named) in its own shell. Exit 1 if any fails.
+# Runs every tests/*.test.sh (or the *.test.sh files named; any other file is skipped) in its own shell. Exit 1 if any fails.
 # A file passes only when it parses, runs to its end, and records no failed assert.
 # Each file gets stdin from /dev/null and at most ORCA_TEST_TIMEOUT seconds (default 600, 0 for none), enforced
 # with timeout or gtimeout when on PATH; a file past it is stopped and named. Ctrl-C stops the running file too.
@@ -20,6 +20,9 @@ trap 'sig=143; [ -z "$pid" ] || kill -TERM -- "-$pid" 2>/dev/null' TERM
 files=("$@"); [ ${#files[@]} -gt 0 ] || files=("$here"/*.test.sh)
 for f in "${files[@]}"; do
   [ -z "$sig" ] || exit "$sig"
+  # Only *.test.sh files run: lib.sh or run.sh itself, as orca-lc test-affected may pass them, would be sourced
+  # with this loop's arguments and recurse without end (run.sh running run.sh).
+  case $f in *.test.sh) ;; *) echo "== $(basename "$f")"; echo "  skipped: not a *.test.sh file"; continue;; esac
   total=$((total+1)); echo "== $(basename "$f")"
   if [ ! -f "$f" ]; then echo "  FAIL: no such file: $f"; bad=$((bad+1)); continue; fi
   if ! bash -n "$f"; then echo "  FAIL: syntax error"; bad=$((bad+1)); continue; fi

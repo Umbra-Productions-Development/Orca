@@ -54,3 +54,9 @@ if [ -z "$win" ]; then
   out=$(ORCA_TEST_TIMEOUT=0 PATH="$nt" runner "$fx/pass.test.sh"); assert_status $? 0 "no-limit run failed: $out"
   assert_not_contains "$out" "no timeout or gtimeout"
 fi
+
+# 8. A named file that is not *.test.sh is skipped, never sourced: lib.sh or run.sh itself, as test-affected
+# may pass them, would recurse. The fixture fails if it runs; it is never run.sh itself, so a broken skip cannot recurse.
+printf 'exit 1\n' > "$fx/helper.sh"
+out=$(runner "$fx/helper.sh" "$fx/pass.test.sh"); assert_status $? 0 "a non-test file ran: $out"
+assert_contains "$out" "skipped: not a *.test.sh file"; assert_contains "$out" "1/1 test files passed"

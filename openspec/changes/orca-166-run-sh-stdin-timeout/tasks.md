@@ -27,3 +27,4 @@
 - [x] 5.1 Task 3.2's Ctrl-C check from a real terminal: run.sh under a pseudo-terminal, `^C` written to it so the line discipline sends SIGINT to the foreground group, with and without `timeout` on PATH; run.sh exits 130, the fixture's sleep is gone, no temp dir is left. Say so in the commit body.
 - [x] 5.2 design.md's case 5 names `no_timeout_path` in `tests/lib.sh` and its named command list as the source of the no-timeout PATH.
 - [x] 5.3 Cases 5 and 7 of `tests/run.test.sh` on Git Bash: work there, or skip with a stated reason; the choice under design.md `## Decisions`.
+- [x] 5.4 run.sh runs only `*.test.sh` files and skips any other named file with a note, so `tests/lib.sh` or `tests/run.sh` passed by `orca-lc test-affected` can no longer make run.sh source itself without end; `tests/run.test.sh` case 8 covers it with a fixture, never run.sh itself.

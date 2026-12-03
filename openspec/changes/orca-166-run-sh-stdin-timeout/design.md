@@ -8,6 +8,8 @@ Today run.sh runs each file as `ORCA_TEST_TMP=… bash -c '. lib.sh; cd "$TMPDIR
 - timed out: the wrapped command exits 124 (TERM) or 137 (KILL after `--kill-after`) and the file's elapsed seconds, plus 1 s of slack for `$SECONDS`' whole-second ticks as in `run_gate`, are at least the limit. Then the file's FAIL line is `  FAIL: <basename> timed out after <limit>s`, in place of the generic `failed asserts, or exited before its end`. A 124 or 137 before the limit is the test's own exit and the `.ok` marker decides, as today. The elapsed check mirrors `run_gate`'s.
 - signals: `timeout` without `--foreground` moves itself and the test into a new process group, which a terminal's Ctrl-C no longer reaches. run.sh starts every file, with or without `t`, in the background under `set -m`, so the file always gets its own process group with default INT handling, as `run_gate` gives the gate; `timeout`, when there, keeps that group. run.sh records the pid and traps INT and TERM to send TERM to the whole group (`kill -TERM -- -<pid>`), then waits until the file is gone, as `run_gate` waits on the gate. After a trapped signal run.sh stops the loop, runs its EXIT trap (removing `$root`) and exits 130 for INT, 143 for TERM.
 
+- only `*.test.sh`: a named file with any other name prints `== <basename>` and `  skipped: not a *.test.sh file`, and is not counted. `orca-lc test-affected` passes every changed file under `tests/`, `lib.sh` and `run.sh` included; run.sh sourced as a test sees the per-file command's arguments as its own and runs `run.sh` again, without end.
+
 ## Output
 
 ```
@@ -33,6 +35,7 @@ New `tests/run.test.sh`, written under `orca-lc test-lock on`. It writes fixture
 5. no timeout on PATH: with a PATH that hides `timeout` and `gtimeout`, built by `no_timeout_path` in `tests/lib.sh` from a named list of the commands run.sh and lib.sh call (`bash dirname basename mkdir mktemp realpath rm chmod`), a passing fixture still passes and the output has the `no timeout or gtimeout` line.
 6. bad value: `ORCA_TEST_TIMEOUT=abc` exits 2 and runs no file.
 7. `ORCA_TEST_TIMEOUT=0`: a passing fixture passes and no `no timeout` line is printed.
+8. a named file not ending in `.test.sh` (a fixture that would fail, never run.sh itself) is skipped with the note, and the run passes on the other fixture.
 
 Cases 5 and 7 are skipped with a note on Git Bash (`uname -s` MINGW, MSYS or Cygwin): `no_timeout_path` matches plain names and links them, while Git Bash's commands end in `.exe` and its `ln -s` copies `bash.exe` away from `msys-2.0.dll`.
 
@@ -50,6 +53,7 @@ The Ctrl-C forwarding is checked by hand in tasks.md, not in the suite: it needs
 - New `tests/run.test.sh` covers the runner through nested runs; Ctrl-C forwarding is a manual check — decided by: user (delegated: recommended option).
 - Every file runs in its own process group (`set -m`), with or without `timeout`, and run.sh forwards INT and TERM as TERM to that group, not to the pid alone: one path for both cases, as `run_gate` does — decided by: apply, accepted in review of ORCA-166 code review round 1, finding orca-spec/orca-verifier design.md:9.
 - Cases 5 and 7 of `tests/run.test.sh` skip with a note on Git Bash instead of building a no-timeout PATH there: Git Bash ships its own `timeout`, so the no-limit path matters on macOS and Linux, and a PATH of copied `.exe` files cannot be checked from Linux — decided by: apply, review round 2 finding portability/orca-complexity run.test.sh:37.
+- run.sh skips any named file not ending in `.test.sh`: a test-affected run with `tests/run.sh` in the diff made run.sh source itself recursively until the process limit — decided by: apply, at the orchestrator's request after that run.
 - No spec delta: test tooling only, no `orca-lc` behaviour changes — decided by: user (delegated: recommended option).
 
 ## Risks
