@@ -8,7 +8,7 @@ Three docs disagree with what `orca-lc` does today (checked on origin/main, 2026
 
 ## What Changes
 
-- New `orca-lc discover list`: prints every live discovery in the discoveries directory, defaults applied, one per line as `<enforced-by>  <slug>  <rule>` (`untagged  <file>` for a file without frontmatter, as `triage` does). Archived ones are not listed.
+- New `orca-lc discover list`: prints every live discovery in the discoveries directory, defaults applied, one per line as `printf '%-9s %s  %s'` of `<enforced-by> <slug> <rule>`, the enforced-by column padded as `triage` pads it (`untagged  <slug>` for a file without frontmatter). Archived ones are not listed.
 - `skills/discover/SKILL.md`: step 1 uses `orca-lc discover list`; step 3 adds `reference` (a domain fact that needs no enforcement; it stays live and out of `triage`).
 - `docs/daily-use.md` "Discoveries": adds `reference` to where a discovery is enforced, and names `orca-lc discover list`.
 - `orca-lc help`: add `discover list` (README lists no discover subcommands).
