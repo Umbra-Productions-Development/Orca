@@ -629,7 +629,12 @@ cmd_worktree() {
       else echo "stack not started (add --stack)"; fi
       (cd "$dir" && ensure_graphs) ;;
     down)
-      need ticket "${1:-}"; local t; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); local force=0; [ "${2:-}" = --force ] && force=1
+      need ticket "${1:-}"; local t; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); shift
+      local force=0 ignore_stack=0 flags="" a
+      for a in "$@"; do case "$a" in
+        --force) force=1;; --ignore-stack-failure) ignore_stack=1;;
+        *) usage "worktree down <ticket> [--force] [--ignore-stack-failure]";;
+      esac; flags+=" $a"; done
       local dir; dir=$(wt_dir "$t"); [ -d "$dir" ] || die "no worktree at $dir"
       local branch; branch=$(git -C "$dir" branch --show-current)
       if [ $force = 0 ]; then
