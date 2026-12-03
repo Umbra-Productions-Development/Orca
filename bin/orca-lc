@@ -1127,7 +1127,7 @@ cmd_init() {
   # feeds answers through a pipe with it. It is not documented anywhere else.
   local ask=0; [ $yes = 0 ] && { [ -t 0 ] || [ "${ORCA_INIT_PROMPT_STDIN:-}" = 1 ]; } && ask=1
   # The existing config plus the defaults it lacks, appended in the example's order; answers keep each key's slot.
-  local cur k p ans; cur=$(jq -c --argjson d "$(init_defaults "$m" "$(init_langs "$m")")" '. as $o | $o + ($d | with_entries(select(.key as $k | $o | has($k) | not)))' <<<"$was")
+  local cur k p ans b; cur=$(jq -c --argjson d "$(init_defaults "$m" "$(init_langs "$m")")" '. as $o | $o + ($d | with_entries(select(.key as $k | $o | has($k) | not)))' <<<"$was")
   # sharedDir is never prompted; a stored one that is no longer a directory (the checkout moved) goes back to the default.
   local sd; sd=$(jq -r '.sharedDir // "" | strings' <<<"$was")
   if [ -n "$sd" ] && [ ! -d "$sd" ]; then echo "sharedDir $sd is not a directory; proposing $m/.orca" >&2
@@ -1135,10 +1135,11 @@ cmd_init() {
   for k in project baseBranch ticketPattern tracker testCommand gate stackUp stackDown ports; do
     # A key already in the config proposes its value, even empty; detection runs only for missing keys.
     if jq -e --arg k "$k" 'has($k)' <<<"$was" >/dev/null; then p=$(jq -c --arg k "$k" '.[$k]' <<<"$was")
-      # A string baseBranch carrying origin/ is proposed through bare_base, so a rerun repairs the file (#275).
-      if [ "$k" = baseBranch ] && jq -e 'type == "string" and startswith("origin/")' <<<"$p" >/dev/null; then
-        p=$(jq -n --arg v "$(bare_base "$(jq -r . <<<"$p")")" '$v'); fi
     else p=$(init_detect "$m" "$k" "$cur"); fi
+    # A baseBranch starting with origin/ is proposed through bare_base, so a rerun repairs an existing one
+    # (#275). Only such a string: bare_base also turns an empty value into main, and an existing empty one stays.
+    if [ "$k" = baseBranch ]; then
+      b=$(jq -r 'strings | select(startswith("origin/"))' <<<"$p"); [ -z "$b" ] || p=$(jq -n --arg v "$(bare_base "$b")" '$v'); fi
     if [ $ask = 1 ]; then
       printf '%s [%s]: ' "$k" "$(jq -r 'if type == "string" then . elif type == "array" then map(tostring) | join(" ") else tojson end' <<<"$p")" >&2
       ans=""; read -r ans || true   # EOF accepts the proposal
