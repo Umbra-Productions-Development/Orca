@@ -611,7 +611,9 @@ cmd_worktree() {
       branch=$(git -C "$dir" branch --show-current)
       [ -e "$dir/.orca" ] || ln -s "$(cfg '.sharedDir' "$main/.orca")" "$dir/.orca"
       wt_link "$main" "$dir"
-      for e in $(cfg '.envFiles[]'); do [ -e "$dir/$e" ] || { [ -f "$main/$e" ] && cp "$main/$e" "$dir/$e"; }; done
+      while IFS= read -r e; do [ -n "$e" ] || continue
+        [ -e "$dir/$e" ] || { [ -f "$main/$e" ] && cp "$main/$e" "$dir/$e"; }
+      done < <(cfg '.envFiles[]')
       local ports; ports=$(ports_for "$t")
       [ -n "$ports" ] && [ ! -e "$dir/.env.local" ] && echo "$ports" > "$dir/.env.local"
       # Keep the generated .env.local out of `git status`. info/exclude is shared by every worktree.
