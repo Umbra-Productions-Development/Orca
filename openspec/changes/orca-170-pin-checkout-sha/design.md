@@ -15,9 +15,9 @@ Line 18 becomes:
 `tests/workflows.test.sh`, in the style of the other tests (`fail` from `lib.sh`, reads the checkout through `$ORCA_SRC`):
 
 1. Collects `$ORCA_SRC/.github/workflows/*.yml` and `*.yaml` (nullglob). No file is a failure: the test must not pass vacuously when the directory moves.
-2. For each line whose first non-blank token is `uses:` or `- uses:`, takes the value. Values starting `./` or `docker://` are skipped.
-3. Fails, naming `file:line` and the value, unless the value matches `^[^@ ]+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v[0-9]` (portable `grep -E`, no `-P`).
-4. A self-check feeds the matcher a fixture string with a tag (`actions/checkout@v4`) and one with a SHA but no comment, and asserts both are rejected, so a matcher that accepts everything fails the test.
+2. For each line whose first non-blank token is `uses:` or `- uses:`, takes the value and unwraps a leading `"…"` or `'…'` around the action reference. Values starting `./` or `docker://` are skipped.
+3. Fails, naming `file:line` and the value, unless the value matches `^[^@ "']+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$)` (portable `grep -E`, no `-P`): the comment names the exact release, as the Decisions below ask.
+4. A self-check feeds the matcher fixture strings with a tag (`actions/checkout@v4`, bare and quoted), a SHA but no comment, a major-only `# v4` and a `# v4.4` comment, and an unclosed quote, and asserts all are rejected, so a matcher that accepts everything fails the test; it also asserts the pinned form passes bare, double-quoted and single-quoted.
 
 Written with `orca-lc test-lock on`, reason in the commit body, then `test-lock off`. It is committed before the pin and must fail on the tag; the commit that pins makes it pass.
 
