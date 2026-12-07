@@ -741,10 +741,11 @@ cmd_stack() {
       # A checkout of the base would fail in a linked worktree, the main checkout holding it.
       if [ -z "$top" ]; then
         echo "stack fully merged: nothing to rebase"
-        local t; t=$(tupper "$(ticket)")
+        # worktree down only finds a worktree at its ticket's wt_dir; one made by hand elsewhere is git's to remove.
+        local t here; t=$(tupper "$(ticket)"); here=$(cd "$(root)" && pwd -P)
         if ! linked_worktree; then echo "next: git checkout $base"
-        elif [ -n "$t" ]; then echo "next: orca-lc worktree down $t"
-        else echo "next: orca-lc worktree down <ticket>"; fi
+        elif [ -n "$t" ] && [ "$(cd "$(wt_dir "$t")" 2>/dev/null && pwd -P)" = "$here" ]; then echo "next: orca-lc worktree down $t"
+        else echo "next: git worktree remove $here"; fi
         return 0
       fi
       [ "$(pr_state "$cur")" = MERGED ] && cur="$top"
