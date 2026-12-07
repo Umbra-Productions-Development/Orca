@@ -568,9 +568,11 @@ cmd_discover() {
   d=$(disc_dir); mkdir -p "$d"; f="$d/$slug.md"; [ -e "$f" ] && die "$f exists"
   printf -- '---\nrule: %s\nenforced-by: %s\nsince: %s\n---\n\n# %s\n\n' "$rule" "$by" "$(date +%F)" "$slug" > "$f"; echo "$f"
 }
+# A row of triage: untagged files, and files enforced by nothing (labelled `none`); others are skipped.
 triage_row() {
-  if [ "$1" = untagged ]; then disc_row untagged "$2.md" "$3"
-  elif disc_unenforced "$1"; then disc_row none "$2.md" "$3"; fi
+  local label
+  if [ "$1" = untagged ]; then label=untagged; elif disc_unenforced "$1"; then label=none; else return 0; fi
+  disc_row "$label" "$2.md" "$3"
 }
 cmd_triage() { disc_each triage_row; }
 
