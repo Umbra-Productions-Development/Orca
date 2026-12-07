@@ -18,3 +18,8 @@
 
 - **WHEN** `worktree up` linked `my dir/conf` and `*.local`, and `orca-lc worktree down --force` runs
 - **THEN** both links are removed and the copied env files are not
+
+#### Scenario: Empty entry
+
+- **WHEN** `envFiles` and `linkPaths` each hold an empty entry between other entries, and `orca-lc worktree up` then `orca-lc worktree down --force` run
+- **THEN** the empty entries are skipped without a note, and the entries after them are copied, linked and removed as usual
