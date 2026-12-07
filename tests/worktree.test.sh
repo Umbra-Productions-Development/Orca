@@ -123,4 +123,5 @@ if ln -s "$r/x.env" "$d/probe-lit" 2>/dev/null && [ -L "$d/probe-lit" ]; then
   [ ! -e "$d/LIT-1/my dir/conf" ] && [ ! -L "$d/LIT-1/my dir/conf" ] || fail "down left the 'my dir/conf' link: $out"
   [ ! -e "$d/LIT-1/*.local" ] && [ ! -L "$d/LIT-1/*.local" ] || fail "down left the '*.local' link: $out"
   [ -f "$d/LIT-1/my app.env" ] || fail "down removed the copied env file: $out"
+  [ -f "$d/LIT-1/*.env" ] || fail "down removed the copied '*.env' file: $out"
 else echo "  SKIP: ln -s copies here (no native symlinks); literal linkPaths link and down asserts skipped"; fi

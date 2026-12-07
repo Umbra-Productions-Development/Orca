@@ -14,6 +14,6 @@
 ## 3. Review suggestions
 
 - [x] 3.1 `bin/orca-lc`: add `cfg_list` next to `cfg` as design.md "Fix" gives it; `wt_link`, the `up` envFiles loop and the `down` linkPaths loop read `< <(cfg_list linkPaths)` / `< <(cfg_list envFiles)` and drop their own `[ -n … ] || continue`, bodies otherwise unchanged.
-- [ ] 3.2 `tests/worktree.test.sh`: after `down`, also assert the copied `*.env` stays (design.md "Tests" case 4) (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [x] 3.2 `tests/worktree.test.sh`: after `down`, also assert the copied `*.env` stays (design.md "Tests" case 4) (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [ ] 3.3 `tests/worktree.test.sh`: add the empty entries to the literal-path fixture and assert `up`'s output holds no "is a real file" note (design.md "Tests" case 5); confirm that assert fails with the skip removed from `cfg_list` and passes with it.
 - [ ] 3.4 Run `orca-lc gate`; it passes.
