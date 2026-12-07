@@ -143,6 +143,7 @@ r=$(new_repo "$cfg"); d=$(dirname "$r"); detached "$r" "$d" H-1
 out=$(cd "$r" && orca-lc worktree down H-1 2>&1); assert_status $? 1 "down on a detached HEAD: $out"
 assert_contains "$out" "detached HEAD"
 [ -f "$d/H-1/untracked" ] || fail "detached worktree removed without --force"
+# tests/stub/gh logs each call as `echo "$*"`, so an empty --head logs as "--head" followed by two spaces.
 grep -qE 'pr list.*--head( |$)( |--)' "$GH_STUB/calls" 2>/dev/null && fail "gh pr list called with an empty --head: $(cat "$GH_STUB/calls")"
 r=$(new_repo "$cfg"); d=$(dirname "$r"); detached "$r" "$d" H-2
 out=$(cd "$r" && orca-lc worktree down H-2 --force 2>&1); assert_status $? 0 "down --force on a detached HEAD: $out"
