@@ -102,14 +102,13 @@ printf 'zebra\n' > "$pl"; git reset -q --hard main
 
 # Forced color in the user's config or a textconv driver never hides an added line from the scan (#208).
 # Each is set through the environment on the one leak-check call, so the rest of the fixture is untouched.
-gc() { GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="$1" GIT_CONFIG_VALUE_0="$2" bin/orca-lc leak-check "$3" 2>&1; }
 cf=$(add color.txt "a zebra")
 for k in color.ui color.diff; do
-  out=$(gc "$k" always "$cf~1..$cf"); st=$?
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="$k" GIT_CONFIG_VALUE_0=always lc "$cf~1..$cf"
   ok $(( st == 1 ? 0 : 1 )) "forced $k: hit exits 1"; has "commit $cf color.txt  (project denylist:1)"; ok $? "forced $k: commit and file named"
 done
 printf 'tc.txt diff=hide\n' >> .git/info/attributes; ct=$(add tc.txt "a zebra")
-out=$(gc diff.hide.textconv "sed s/zebra/xx/" "$ct~1..$ct"); st=$?
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.hide.textconv GIT_CONFIG_VALUE_0="sed s/zebra/xx/" lc "$ct~1..$ct"
 ok $(( st == 1 ? 0 : 1 )) "textconv: hit exits 1"; has "commit $ct tc.txt  (project denylist:1)"; ok $? "textconv: the committed line is scanned"
 rm -f .git/info/attributes; git reset -q --hard main
 
