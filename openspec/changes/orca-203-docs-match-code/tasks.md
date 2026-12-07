@@ -53,4 +53,4 @@
 - [x] 7.3 `bin/orca-lc` `disc_each`/`disc_row`: frontmatter checked once per file; no has-frontmatter flag in the callback contract, which takes the rule column (`  <rule>`, or empty for a file without frontmatter); triage's output unchanged for the files orca-lc writes.
 - [x] 7.4 `bin/orca-lc` `cmd_discover`: no special case for `list` before the subcommand `case`.
 - [x] 7.5 `bin/orca-lc` `triage_row`: one `disc_row` call, the label chosen first.
-- [ ] 7.6 applyChecks, then `orca-lc gate` passes.
+- [x] 7.6 applyChecks, then `orca-lc gate` passes.
