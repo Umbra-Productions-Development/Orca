@@ -114,3 +114,16 @@ assert_contains "$(orca-lc discover list)" "none      big  big rule"
 out=$(orca-lc discover archive big 2>&1); assert_status $? 1 "archive of a large none file"
 assert_contains "$out" "still enforced by nothing"
 [ -f "$dd/big.md" ] || fail "refused archive moved the large file"
+
+# `---` on lines 1 and 2 is an empty frontmatter: the body's enforced-by: and rule: lines are not read, and
+# set inserts its line between the two `---`, where the readers then find it
+printf -- '---\n---\n\nenforced-by: hook\nrule: body rule\n' > "$dd/emptyfm.md"
+out=$(orca-lc discover list)
+assert_contains "$out" "untagged  emptyfm"
+assert_not_contains "$out" "body rule" "an empty frontmatter read its rule from the body"
+assert_contains "$(orca-lc triage)" "untagged  emptyfm.md"
+out=$(orca-lc discover set emptyfm skill 2>&1); assert_status $? 0 "set into an empty frontmatter"
+assert_eq "$out" "enforced-by: skill"
+assert_eq "$(sed -n 2p "$dd/emptyfm.md")" "enforced-by: skill" "set did not insert into the empty frontmatter"
+grep -qx 'enforced-by: hook' "$dd/emptyfm.md" || fail "set changed the body line"
+assert_contains "$(orca-lc discover list)" "skill     emptyfm  "
