@@ -54,7 +54,6 @@ tkey() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
 tupper() { echo "$1" | tr '[:lower:]' '[:upper:]'; }
 # A front-matter field (between the opening --- and the next), never a body line that looks like one.
 # Whitespace around the value is trimmed, so `key:value` and `key: value ` read the same.
-# Handoff fields (write, consume, tidy, and role start's ledger) and discovery fields all read through it.
 fm() {
   # From line 2 to the closing ---, on each `key:` line: drop the key, the colon and the spaces after it,
   # drop trailing whitespace, print. The first such line wins.
