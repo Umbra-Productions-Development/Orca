@@ -519,7 +519,9 @@ cmd_handoff() {
 }
 
 disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
-disc_hasfm() { head -1 "$1" | grep -q '^---$'; }
+# A file has frontmatter only when line 1 is --- and a closing --- follows: the readers and `discover set`
+# share this one test, so an unclosed --- never tags a file from its body.
+disc_hasfm() { head -1 "$1" | grep -q '^---$' && sed -n '2,$p' "$1" | grep -q '^---$'; }
 # A discovery's enforced-by value, read from its frontmatter only. A file without frontmatter, or with no
 # `enforced-by:` value in it, is `untagged`: nothing records what enforces it.
 disc_by() { local by=""; disc_hasfm "$1" && by=$(fm enforced-by "$1"); echo "${by:-untagged}"; }
@@ -543,7 +545,7 @@ disc_row() { printf '%-9s %s%s\n' "$1" "$2" "$3"; }
 # Sets a discovery's enforced-by inside its frontmatter only: each `enforced-by:` line there is rewritten,
 # or one is added before the closing --- when there is none. A body line is never touched.
 disc_set_by() {
-  { disc_hasfm "$1" && sed -n '2,$p' "$1" | grep -q '^---$'; } || die "$1 has no frontmatter (a --- line, then --- after it); add one with rule: and enforced-by: lines"
+  disc_hasfm "$1" || die "$1 has no frontmatter (a --- line, then --- after it); add one with rule: and enforced-by: lines"
   local t; t=$(mktemp) || die "could not make a temporary file"
   awk -v v="$2" 'NR == 1 { print; next }
     !end && /^enforced-by:/ { print "enforced-by: " v; seen = 1; next }

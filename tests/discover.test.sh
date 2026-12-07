@@ -90,3 +90,13 @@ assert_contains "$(orca-lc discover list)" "skill     no-by  no tag"
 out=$(orca-lc discover set loose hook 2>&1); assert_status $? 1 "set of a file with no frontmatter"
 assert_contains "$out" "has no frontmatter"
 assert_eq "$(cat "$dd/loose.md")" "just text" "refused set changed the file"
+
+# an opening --- with no closing one is not frontmatter: a body `enforced-by:` line does not tag it, it lists
+# as untagged with no rule column, and discover set refuses it as it refuses any file without frontmatter
+printf -- '---\nrule: never closed\n\nenforced-by: hook\n' > "$dd/unclosed.md"
+out=$(orca-lc discover list)
+assert_contains "$out" "untagged  unclosed"
+assert_not_contains "$out" "unclosed  " "an unclosed frontmatter got a rule column"
+assert_contains "$(orca-lc triage)" "untagged  unclosed.md"
+out=$(orca-lc discover set unclosed skill 2>&1); assert_status $? 1 "set of a file with an unclosed frontmatter"
+assert_contains "$out" "has no frontmatter"
