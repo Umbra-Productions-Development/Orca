@@ -11,3 +11,9 @@
 
 - [x] 3.1 `docs/daily-use.md`, stack paragraph: once every PR in the stack has merged, `stack rebase` says so and points at `orca-lc worktree down <ticket>`.
 - [x] 3.2 Run `orca-lc gate`; it passes.
+
+## 4. Review suggestions (PR #299, both reviews; user: fix each or say why it stays)
+
+- [x] 4.1 `bin/orca-lc`: a `tupper` helper next to `tkey` and a `linked_worktree` helper next to `main_root`; the `next:` lines use them as plain if/else, and the inline `echo … | tr '[:lower:]' '[:upper:]'` copies become `tupper` (`ports_for` keeps its `printf`: `cksum` reads the bytes, and `echo` would add a newline and move the ports).
+- [ ] 4.2 `bin/orca-lc`: the `worktree down` hint only for a worktree at the ticket's `wt_dir`, where `worktree down` finds it; any other linked worktree gets `next: git worktree remove <path>`. design.md "Fix" step 3 and the spec say so.
+- [ ] 4.3 `tests/stack.test.sh`: a linked worktree outside `wt_dir` with no ticket gets the `git worktree remove` hint; the `<branch> merged; local branch kept` lines print before `stack fully merged`; the main-checkout case leaves no stack config (test edit: `orca-lc test-lock on`/`off`).

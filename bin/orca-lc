@@ -38,6 +38,8 @@ need() { [ -n "${2:-}" ] || usage "missing <$1>"; }
 root() { git rev-parse --show-toplevel 2>/dev/null; }
 # The main checkout, also from a linked worktree: the parent of the common git dir.
 main_root() { local c; c=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1; dirname "$c"; }
+# True in a linked worktree, false in the main checkout: only a linked one has a git dir of its own.
+linked_worktree() { [ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ]; }
 gitdir() { git rev-parse --git-dir 2>/dev/null; }
 cfgfile() { local r; r=$(root) || return 1; [ -f "$r/.orca/config.json" ] && echo "$r/.orca/config.json"; }
 cfg() { local f; f=$(cfgfile) || { echo "${2:-}"; return; }; local v; v=$(jq -r "$1 // empty" "$f" 2>/dev/null); echo "${v:-${2:-}}"; }
@@ -45,6 +47,8 @@ shared() { cfg '.sharedDir' "$(root)/.orca"; }
 ticket() { local p="${1:-$PWD}" pat; pat=$(cfg '.ticketPattern' '[A-Z]+-[0-9]+'); tkey "$( { echo "$p"; git branch --show-current 2>/dev/null; } | grep -oiE "$pat" | head -1)"; }
 # The one case a ticket takes wherever it keys shared state (handoffs, inbox, owners, identity).
 tkey() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
+# The case a ticket takes in worktree directories, herdr labels and command hints.
+tupper() { echo "$1" | tr '[:lower:]' '[:upper:]'; }
 # A handoff's front-matter field (between the opening --- and the next), never a body line that looks like one.
 fm() { sed -n "2,/^---\$/{s/^$1: //p;}" "$2" | head -1; }
 # A free path for name in dir: name, then name-2, name-3, ... before the extension.
@@ -542,7 +546,7 @@ cmd_test_lock() { local f; f="$(gitdir)/orca-allow-test-edits"
   case "${1:-status}" in on) touch "$f"; echo "test edits allowed in this worktree";; off) rm -f "$f"; echo "test edits locked";; status) [ -f "$f" ] && echo unlocked || echo locked;; *) usage "test-lock on|off|status";; esac; }
 
 # ---- worktree lifecycle
-wt_dir() { echo "$(dirname "$(main_root)")/$(echo "$1" | tr '[:lower:]' '[:upper:]')"; }
+wt_dir() { echo "$(dirname "$(main_root)")/$(tupper "$1")"; }
 # The workspace a worktree is open in. Read from `workspace list`: `worktree list` reports a null
 # workspace_id even for worktrees that have one.
 wt_ws() { herdr workspace list 2>/dev/null | jq -r --arg d "$1" '.result.workspaces[] | select(.worktree.checkout_path==$d) | .workspace_id' | head -1; }
@@ -576,7 +580,7 @@ cmd_worktree() {
   local sub="${1:-}"; shift || true
   case "$sub" in
     up)
-      need ticket "${1:-}"; local t; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); local branch="${2:-}"; local stack=0; for a in "$@"; do [ "$a" = --stack ] && stack=1; done
+      need ticket "${1:-}"; local t; t=$(tupper "$1"); local branch="${2:-}"; local stack=0; for a in "$@"; do [ "$a" = --stack ] && stack=1; done
       [ -n "$branch" ] && [ "$branch" != --stack ] || branch="$(tkey "$t")/work"
       local main; main=$(main_root) || die "not in a repo"; local dir; dir=$(wt_dir "$t")
       # Refuse --stack before creating anything when its command cannot run.
@@ -629,7 +633,7 @@ cmd_worktree() {
       else echo "stack not started (add --stack)"; fi
       (cd "$dir" && ensure_graphs) ;;
     down)
-      need ticket "${1:-}"; local t; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); local force=0; [ "${2:-}" = --force ] && force=1
+      need ticket "${1:-}"; local t; t=$(tupper "$1"); local force=0; [ "${2:-}" = --force ] && force=1
       local dir; dir=$(wt_dir "$t"); [ -d "$dir" ] || die "no worktree at $dir"
       local branch; branch=$(git -C "$dir" branch --show-current)
       if [ $force = 0 ]; then
@@ -737,9 +741,10 @@ cmd_stack() {
       # A checkout of the base would fail in a linked worktree, the main checkout holding it.
       if [ -z "$top" ]; then
         echo "stack fully merged: nothing to rebase"
-        if [ "$(git rev-parse --path-format=absolute --git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
-          local t; t=$(ticket); echo "next: orca-lc worktree down $( [ -n "$t" ] && echo "$t" | tr '[:lower:]' '[:upper:]' || echo '<ticket>')"
-        else echo "next: git checkout $base"; fi
+        local t; t=$(tupper "$(ticket)")
+        if ! linked_worktree; then echo "next: git checkout $base"
+        elif [ -n "$t" ]; then echo "next: orca-lc worktree down $t"
+        else echo "next: orca-lc worktree down <ticket>"; fi
         return 0
       fi
       [ "$(pr_state "$cur")" = MERGED ] && cur="$top"
@@ -912,7 +917,7 @@ cmd_role() {
       [ -t 0 ] && die "pipe the handoff body on stdin: orca-lc role start <ticket> <role> <<'EOF' ... EOF"
       local body; body=$(cat); [ -n "$body" ] || die "empty handoff body"
       leak_guard "role start handoff" "$body" || exit $?
-      local t r dir ws name to H; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); r=$(canon_role "$2"); dir=$(wt_dir "$t")
+      local t r dir ws name to H; t=$(tupper "$1"); r=$(canon_role "$2"); dir=$(wt_dir "$t")
       ! is_core_role "$r" || [ -z "$replace" ] || die "--replace is for extra sessions; $r reuses its own session"
       [ -d "$dir" ] || die "no worktree at $dir (orca-lc worktree up $t)"
       ws=$(wt_ws "$dir"); [ -n "$ws" ] || die "no herdr workspace for $dir (orca-lc worktree up $t)"
@@ -1017,7 +1022,7 @@ cmd_role() {
       need ticket "${1:-}"; need role "${2:-}"
       { [ -z "${3:-}" ] || [ "$3" = --wait ]; } && [ -z "${4:-}" ] || usage "role retire <ticket> <role> [--wait]"
       inherdr || die "role retire needs herdr"
-      local t r slug name ag; t=$(echo "$1" | tr '[:lower:]' '[:upper:]'); r=$(canon_role "$2"); slug=$(ticket_slug "$t"); name="$slug-$r"
+      local t r slug name ag; t=$(tupper "$1"); r=$(canon_role "$2"); slug=$(ticket_slug "$t"); name="$slug-$r"
       ! is_orchestrator "$r" || die "orchestrators are never retired"
       ag=$(ticket_agents "$slug" | agent_named "$name")
       [ -n "$ag" ] || die "no live session named $name"
