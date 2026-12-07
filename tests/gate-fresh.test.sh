@@ -52,3 +52,8 @@ export XDG_CONFIG_HOME="$HOME/.config"
 assert_eq "$(fresh "$r")" 1 "project denylist changed after the gate: stale"
 (cd "$r" && orca-lc gate >/dev/null 2>&1); mkdir -p "$XDG_CONFIG_HOME/orca"; echo term > "$XDG_CONFIG_HOME/orca/denylist"
 assert_eq "$(fresh "$r")" 1 "global denylist changed after the gate: stale"
+
+# Forced color in the user's config does not change the tree's signature (#264).
+r=$(new_repo); echo edit >> "$r/README"
+(cd "$r" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=always orca-lc gate >/dev/null 2>&1) || fail "gate under forced color did not pass"
+assert_eq "$(fresh "$r")" 0 "gate under forced color, checked without it: stale"

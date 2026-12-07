@@ -100,6 +100,18 @@ git reset -q --hard main; add b.txt "zebras and azebra" >/dev/null; printf 'zebr
 printf 'zeb*\n' > "$pl"; lc; ok $(( st == 1 ? 0 : 1 )) "* wildcard matches"
 printf 'zebra\n' > "$pl"; git reset -q --hard main
 
+# Forced color in the user's config or a textconv driver never hides an added line from the scan (#208).
+# Each is set through the environment on the one leak-check call, so the rest of the fixture is untouched.
+cf=$(add color.txt "a zebra")
+for k in color.ui color.diff; do
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="$k" GIT_CONFIG_VALUE_0=always lc "$cf~1..$cf"
+  ok $(( st == 1 ? 0 : 1 )) "forced $k: hit exits 1"; has "commit $cf color.txt  (project denylist:1)"; ok $? "forced $k: commit and file named"
+done
+printf 'tc.txt diff=hide\n' >> .git/info/attributes; ct=$(add tc.txt "a zebra")
+GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.hide.textconv GIT_CONFIG_VALUE_0="sed s/zebra/xx/" lc "$ct~1..$ct"
+ok $(( st == 1 ? 0 : 1 )) "textconv: hit exits 1"; has "commit $ct tc.txt  (project denylist:1)"; ok $? "textconv: the committed line is scanned"
+rm -f .git/info/attributes; git reset -q --hard main
+
 # An unreadable list fails closed with 2 and is named by kind, never by its path; pre-push refuses the same way.
 pp() { out=$(printf 'refs/heads/main %s refs/heads/main %040d\n' "$(git rev-parse HEAD)" 0 | bin/orca-lc leak-check --pre-push 2>&1); st=$?; }
 # Root reads a chmod 000 file, so these cases only run as another user.

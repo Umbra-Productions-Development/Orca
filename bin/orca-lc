@@ -81,7 +81,7 @@ inherdr() { [ "${HERDR_ENV:-}" = 1 ]; }
 # The gate's inputs: HEAD, the diff, every untracked file (a symlink by its target; a directory or nested
 # repo by its name only), the config, .env and both leak-check denylists, all often untracked and all able to
 # change the gate's result. What envCommand prints is not in it: tree_sig never runs commands.
-tree_sig() { ( cd "$(git rev-parse --show-toplevel)" && printf '%s %s\n' "$(git rev-parse HEAD)" "$( { git diff HEAD
+tree_sig() { ( cd "$(git rev-parse --show-toplevel)" && printf '%s %s\n' "$(git rev-parse HEAD)" "$( { git diff --no-color HEAD
   cat .orca/config.json .env .orca/denylist "$(leak_global)" 2>/dev/null
   git ls-files --others --exclude-standard -z | while IFS= read -r -d '' f; do
     printf '%s\n' "$f"; if [ -L "$f" ]; then readlink -- "$f"; elif [ -f "$f" ]; then git hash-object -- "$f"; fi; done
@@ -259,7 +259,7 @@ leak_commits() { # <branch> <git log args>...: the branch name, then per commit 
     # The +++ path only says which file an added line belongs to, and counts only in a file header (after
     # diff --git and its --- line), so an added line that starts with "++ " is not read as one. It comes back
     # unquoted (git C-quotes tabs, newlines, quotes and backslashes even with quotePath off), escapes as spaces.
-    git -c core.quotePath=false show --format= -p --no-renames --src-prefix=a/ --dst-prefix=b/ "$c" | awk -v c="$c" '
+    git -c core.quotePath=false show --no-color --no-ext-diff --no-textconv --format= -p --no-renames --src-prefix=a/ --dst-prefix=b/ "$c" | awk -v c="$c" '
       function unq(s,   o, i, ch) {
         if (substr(s, 1, 1) != "\"") return s
         s = substr(s, 2, length(s) - 2); o = ""
@@ -405,7 +405,7 @@ cmd_evidence() {
     echo "## Affected test files (codegraph affected)"; echo '```'
     if has codegraph; then git diff --name-only "$mb" | codegraph affected --stdin --quiet 2>/dev/null
     else echo "codegraph not installed"; fi; echo '```'; echo
-    echo "## Changed files"; echo '```'; git diff --stat "$mb" | tail -30; echo '```'
+    echo "## Changed files"; echo '```'; git diff --no-color --stat "$mb" | tail -30; echo '```'
   } > "$out"; echo "$out"
 }
 
