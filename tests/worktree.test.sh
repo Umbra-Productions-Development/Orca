@@ -147,6 +147,7 @@ r=$(new_repo "$cfg"); d=$(dirname "$r"); detached H-2
 out=$(cd "$r" && orca-lc worktree down H-2 --force 2>&1); assert_status $? 0 "down --force on a detached HEAD: $out"
 assert_contains "$out" "torn down H-2"; assert_not_contains "$out" "local branch"
 [ ! -e "$d/H-2" ] || fail "down --force left $d/H-2"
+git -C "$r" show-ref -q --verify refs/heads/h-2/work || fail "down --force on a detached HEAD deleted the branch"
 
 # down rejects an unknown flag, touching nothing
 r=$(new_repo "$cfg"); d=$(dirname "$r")
