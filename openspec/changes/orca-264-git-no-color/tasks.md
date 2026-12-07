@@ -19,3 +19,4 @@
 ## 4. Review fixes
 
 - [x] 4.1 `tests/base.test.sh` case 4: scope the "still lists mine.txt" assert to the evidence file's "## Changed files" section, so the codegraph stub's "Affected test files" listing cannot satisfy it (review suggestion on PR #286, chosen by the user).
+- [x] 4.2 `tests/leak-check.test.sh`: drop the `gc()` helper and run the forced-color and textconv cases through `lc` with the `GIT_CONFIG_COUNT/KEY_0/VALUE_0` prefix on the call; confirm they still fail without the `leak_commits` flags and pass with them (review suggestion on PR #286).
