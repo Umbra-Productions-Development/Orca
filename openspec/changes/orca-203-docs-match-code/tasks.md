@@ -75,4 +75,4 @@
 ## 10. Review fixes (round 7, review of a7b07e6)
 
 - [x] 10.1 `proposal.md` What Changes, `design.md` Decisions, `tasks.md` 4.6: the `discover list` row as the code prints it, `printf '%-9s %s%s\n'` with the rule column `  <rule>` only for a file with frontmatter; a file without frontmatter prints `untagged` padded, then `<slug>`.
-- [ ] 10.2 applyChecks, then `orca-lc gate` passes.
+- [x] 10.2 applyChecks, then `orca-lc gate` passes.
