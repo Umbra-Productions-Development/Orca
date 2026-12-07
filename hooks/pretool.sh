@@ -561,7 +561,8 @@ tool_seg() {
 # push, commit and file edits are judged in the repo they act on, not the session's cwd: a push into an
 # Orca repo is gated from wherever it is typed, and one into a repo without .orca/config.json is left alone
 # even from an Orca cwd. An Edit/Write is judged by the repo and worktree holding the file: its testGlob,
-# matched against the file's path inside that worktree, and its test lock. Everything else stays active only where the cwd's repo carries the config.
+# matched against the file's path inside that worktree, and its test lock. Everything else stays active
+# only where the cwd's repo carries the config.
 root=$(orca_root .)
 case "$tool" in
   Bash)
@@ -638,10 +639,10 @@ case "$tool" in
       esac
       [ -n "$win" ] && p=${p//\\//}
       p=$(textpath "$p")
-      # m is the physical path; testGlob matches it relative to the Orca root that holds it (below). A symlinked
-      # file is judged as its target: readlink -f gives it already physical, for that repo, that lock, that path. Otherwise each existing dir goes
-      # through cd -P, so a symlinked dir shows as its target, and the missing tail stays as written; p if a
-      # dir can't be entered.
+      # m is the physical path; testGlob matches it relative to the Orca root that holds it (below). A
+      # symlinked file is judged as its target: readlink -f gives it already physical, for that repo, that
+      # lock, that path. Otherwise each existing dir goes through cd -P, so a symlinked dir shows as its
+      # target, and the missing tail stays as written; p if a dir can't be entered.
       if [ -L "$p" ] && t=$(readlink -f "$p" 2>/dev/null) && [ -n "$t" ]; then m=$t
       elif abspath "$p" "$win"; then m=$ap; else m=$p; fi
       # Nearest existing ancestor of the file's directory, for its repo and lock: a new file in a new dir
