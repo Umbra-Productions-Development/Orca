@@ -634,7 +634,7 @@ cmd_worktree() {
       for a in "$@"; do case "$a" in
         --force) force=1;; --ignore-stack-failure) ignore_stack=1;;
         *) usage "worktree down <ticket> [--force] [--ignore-stack-failure]";;
-      esac; flags+=" $a"; done
+      esac; case "$flags " in *" $a "*) ;; *) flags+=" $a";; esac; done
       local dir; dir=$(wt_dir "$t"); [ -d "$dir" ] || die "no worktree at $dir"
       local branch; branch=$(git -C "$dir" branch --show-current)
       # gh pr list --head "" applies no filter, so a detached HEAD would pass the merged-PR check below.
