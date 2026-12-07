@@ -52,5 +52,5 @@
 - [x] 7.2 `bin/orca-lc` `fm()`: the same trimming and `key:value` reading, split over readable lines with a comment; design.md Decisions and proposal.md Impact record that handoff and ledger reads use it too; a handoff test that a trimmed or no-space field reads the same (test lock).
 - [x] 7.3 `bin/orca-lc` `disc_each`/`disc_row`: frontmatter checked once per file; no has-frontmatter flag in the callback contract, which takes the rule column (`  <rule>`, or empty for a file without frontmatter); triage's output unchanged for the files orca-lc writes.
 - [x] 7.4 `bin/orca-lc` `cmd_discover`: no special case for `list` before the subcommand `case`.
-- [ ] 7.5 `bin/orca-lc` `triage_row`: one `disc_row` call, the label chosen first.
+- [x] 7.5 `bin/orca-lc` `triage_row`: one `disc_row` call, the label chosen first.
 - [ ] 7.6 applyChecks, then `orca-lc gate` passes.
