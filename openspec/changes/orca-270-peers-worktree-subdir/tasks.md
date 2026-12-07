@@ -30,3 +30,4 @@
 - [x] 6.1 `design.md` "Tests": the agents table and cases match `tests/peers.test.sh` (blocked `abc10-propose`, role owner, context, recorded owner, blocked peer); case 6 also fails before the fix.
 - [x] 6.2 `proposal.md` Impact: name the `peers` help line in `bin/orca-lc`.
 - [x] 6.3 `bin/orca-lc` `agents_json`: drop the `$c != ""` guard in `root`; no root is "" and "" starts with no `root + "/"`.
+- [x] 6.4 `tests/peers.test.sh`: say where `$o` is set and read, so the notify_case output hand-back is easy to follow.
