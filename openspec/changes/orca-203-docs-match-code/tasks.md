@@ -88,4 +88,4 @@
 - [x] 12.1 `bin/orca-lc` `fm_set`: drop every frontmatter line `fm()` reads for the field, `key:value` with no space included, so a hand-written field is replaced and `fm()` reads the new value. Test (test lock): `role start`'s resend rewrites a hand-written `sent:`/`sent-to:` with no space, one line each.
 - [x] 12.2 `proposal.md` Impact and What Changes: the cmd_triage line matches What Changes, the SessionStart count can drop as well as rise, and the `fm_set` fix is recorded with `fm()`'s no-space read in What Changes and design.md Decisions.
 - [x] 12.3 Test (test lock): triage and the SessionStart count skip a file with frontmatter `enforced-by: hook` and a body line `enforced-by: none`.
-- [ ] 12.4 applyChecks, then `orca-lc gate` passes.
+- [x] 12.4 applyChecks, then `orca-lc gate` passes.
