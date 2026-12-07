@@ -45,3 +45,12 @@
 - [x] 6.4 `bin/orca-lc` `cmd_discover`: the `list` path does not compute the discoveries directory.
 - [x] 6.5 `tasks.md` 4.1, 5.2 and `proposal.md` What Changes/Impact: state that triage also lists a file with frontmatter and no `enforced-by:` value (5.4).
 - [x] 6.6 applyChecks, then `orca-lc gate` passes.
+
+## 7. Review fixes (round 4, review of ab953b8)
+
+- [x] 7.1 `bin/orca-lc` `discover set`: edit `enforced-by:` inside the frontmatter only, inserting the line when the frontmatter has none; a file with no frontmatter dies with a clear message; echo what was written. Tests (test lock): a body-only `enforced-by:` file, a frontmatter with no `enforced-by:`, a file with no frontmatter.
+- [ ] 7.2 `bin/orca-lc` `fm()`: the same trimming and `key:value` reading, split over readable lines with a comment; design.md Decisions and proposal.md Impact record that handoff and ledger reads use it too; a handoff test that a trimmed or no-space field reads the same (test lock).
+- [ ] 7.3 `bin/orca-lc` `disc_each`/`disc_by`/`disc_row`: frontmatter checked once per file; no has-frontmatter flag in the callback contract; triage's output unchanged for the files orca-lc writes.
+- [ ] 7.4 `bin/orca-lc` `cmd_discover`: no special case for `list` before the subcommand `case`.
+- [ ] 7.5 `bin/orca-lc` `triage_row`: one `disc_row` call, the label chosen first.
+- [ ] 7.6 applyChecks, then `orca-lc gate` passes.
