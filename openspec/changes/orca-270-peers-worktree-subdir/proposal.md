@@ -11,6 +11,6 @@
 
 ## Impact
 
-- Code: `bin/orca-lc` (`agents_json` only). Its callers (`cmd_peers`, `resolve_target`, and through it `cmd_notify` and `role owner`) need no change.
+- Code: `bin/orca-lc` (`agents_json`, and the `peers` line of the `orca-lc help` usage text). Its callers (`cmd_peers`, `resolve_target`, and through it `cmd_notify` and `role owner`) need no change.
 - Behaviour: sessions in worktree subdirectories appear in `peers` and are reachable by `notify`. Nothing that matched before stops matching. No command, flag or config key changes.
 - Out of scope: #257 (notify to a pane id whose session belongs to another repo or has no orca identity); symlinked or otherwise non-canonical cwd paths (compared as strings, as today).
