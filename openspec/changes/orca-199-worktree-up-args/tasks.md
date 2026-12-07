@@ -6,7 +6,7 @@
 
 ## 2. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
 
-- [x] 2.1 `tests/worktree.test.sh`: add the five cases in design.md "Tests".
+- [x] 2.1 `tests/worktree.test.sh`: add cases 1–5 in design.md "Tests".
 - [x] 2.2 Confirm case 1 fails before 1.1 and passes after it.
-- [x] 2.4 `tests/worktree.test.sh`: `worktree down` refuses an extra bare word; `worktree up "" feat/x` fails with `missing` and creates nothing (review suggestions).
+- [x] 2.4 `tests/worktree.test.sh`: `worktree down` refuses an extra bare word; `worktree up "" feat/x` fails with `missing` and creates nothing (review suggestions; cases 6–7 in design.md "Tests").
 - [x] 2.3 Run `orca-lc gate`; it passes on Linux.
