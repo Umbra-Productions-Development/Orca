@@ -522,22 +522,20 @@ disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
 # A file has frontmatter only when line 1 is --- and a closing --- follows: the readers and `discover set`
 # share this one test, so an unclosed --- never tags a file from its body.
 disc_hasfm() { head -1 "$1" | grep -q '^---$' && sed -n '2,$p' "$1" | grep -q '^---$'; }
-# A discovery's enforced-by value, read from its frontmatter only. A file without frontmatter, or with no
-# `enforced-by:` value in it, is `untagged`: nothing records what enforces it.
-disc_by() { local by=""; disc_hasfm "$1" && by=$(fm enforced-by "$1"); echo "${by:-untagged}"; }
+# The one reader of a discovery file, its frontmatter checked once: sets the caller's `by` to its enforced-by
+# value and `col` to its rule column (`  <rule>`, an empty rule included). A file without frontmatter, or with
+# no `enforced-by:` value in it, reads `untagged`; one without frontmatter has an empty rule column.
+disc_read() { by="" col=""; if disc_hasfm "$1"; then by=$(fm enforced-by "$1"); col="  $(fm rule "$1")"; fi; by="${by:-untagged}"; }
 # Enforced by nothing: an enforced-by value starting `none` (`none # for now` too). triage lists these and
 # `discover archive` refuses them.
 disc_unenforced() { case "$1" in none*) return 0;; esac; return 1; }
-# The one reader of the discoveries directory: calls "$1" <enforced-by> <slug> <rule column> per live file,
-# checking each file for frontmatter once. The rule column is `  <rule>` for a file with frontmatter, an
-# empty rule included, and empty for a file without, so a row never needs to know which it was.
+# Calls "$1" <enforced-by> <slug> <rule column> per live discovery, as disc_read reads it.
 disc_each() {
   local f by col
   for f in "$(disc_dir)"/*.md; do
     [ -f "$f" ] || continue
-    by="" col=""
-    if disc_hasfm "$f"; then by=$(fm enforced-by "$f"); col="  $(fm rule "$f")"; fi
-    "$1" "${by:-untagged}" "$(basename "$f" .md)" "$col"
+    disc_read "$f"
+    "$1" "$by" "$(basename "$f" .md)" "$col"
   done
 }
 # The one row format: <enforced-by> <name><rule column>, enforced-by padded to `reference`.
@@ -561,7 +559,7 @@ cmd_discover() {
          case "$3" in hook|skill|memory|reference|none) ;; *) usage "enforced-by must be hook|skill|memory|reference|none";; esac
          disc_set_by "$f" "$3"; echo "enforced-by: $(fm enforced-by "$f")"; return;;
     archive) need slug "${2:-}"; d=$(disc_dir); f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
-         disc_unenforced "$(disc_by "$f")" && die "still enforced by nothing; set hook|skill|memory|reference first"
+         local by col; disc_read "$f"; disc_unenforced "$by" && die "still enforced by nothing; set hook|skill|memory|reference first"
          mkdir -p "$d/archive"; sed -i "0,/^---$/!{0,/^---$/s//archived: $(date +%F)\n---/}" "$f"; mv "$f" "$d/archive/"; echo "$d/archive/$2.md"; return;;
   esac
   need slug "${1:-}"; need rule "${2:-}"; local slug="$1" rule="$2" by="${3:-none}"
