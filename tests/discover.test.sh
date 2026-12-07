@@ -78,6 +78,12 @@ assert_contains "$out" "untagged  body-by.md  body tag"
 assert_contains "$out" "none      tight.md  tight"
 orca-lc discover archive tight >/dev/null 2>&1; assert_status $? 1 "archive of an enforced-by:none file"
 assert_contains "$(orca-lc context 2>/dev/null)" "discoveries awaiting enforcement: 5 (orca-lc triage)"
+# a body `enforced-by: none` under a frontmatter that names an enforcer: triage skips it and the count stays
+# (main read the whole file, so it listed and counted this one)
+printf -- '---\nrule: hooked\nenforced-by: hook\n---\n\nenforced-by: none\n' > "$dd/body-none.md"
+assert_not_contains "$(orca-lc triage)" "body-none.md" "triage read a body enforced-by: none"
+assert_contains "$(orca-lc discover list)" "hook      body-none  hooked"
+assert_contains "$(orca-lc context 2>/dev/null)" "discoveries awaiting enforcement: 5 (orca-lc triage)"
 
 # discover set edits the frontmatter only: a body line is left alone, a missing line is added, and a file
 # with no frontmatter is refused
