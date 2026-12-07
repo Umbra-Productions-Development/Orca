@@ -76,3 +76,7 @@
 
 - [x] 10.1 `proposal.md` What Changes, `design.md` Decisions, `tasks.md` 4.6: the `discover list` row as the code prints it, `printf '%-9s %s%s\n'` with the rule column `  <rule>` only for a file with frontmatter; a file without frontmatter prints `untagged` padded, then `<slug>`.
 - [x] 10.2 applyChecks, then `orca-lc gate` passes.
+
+## 11. Review fixes (round 8, review of e3988b4)
+
+- [x] 11.1 `skills/orca/SKILL.md` Handoffs and design.md Docs wording: one `--as` rule, to take over another session's handoff or when this session has no session id.
