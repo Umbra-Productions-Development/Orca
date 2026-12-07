@@ -520,7 +520,8 @@ cmd_handoff() {
 disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
 # A file has frontmatter only when line 1 is --- and a closing --- follows: the readers and `discover set`
 # share this one test, so an unclosed --- never tags a file from its body.
-disc_hasfm() { head -1 "$1" | grep -q '^---$' && sed -n '2,$p' "$1" | grep -q '^---$'; }
+# One awk, no pipe: under pipefail a reader that stops early would SIGPIPE the writer and read as no frontmatter.
+disc_hasfm() { awk 'NR == 1 { if ($0 != "---") exit; next } /^---$/ { f = 1; exit } END { exit !f }' "$1"; }
 # The one reader of a discovery file, its frontmatter checked once: sets the caller's `by` to its enforced-by
 # value as written, empty when there is none, and `col` to its rule column (`  <rule>`, an empty rule included).
 # A file without frontmatter has neither. Labels such as `untagged` are chosen where rows are printed.

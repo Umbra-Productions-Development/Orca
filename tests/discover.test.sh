@@ -106,3 +106,11 @@ assert_contains "$out" "has no frontmatter"
 printf -- '---\nrule: hand tag\nenforced-by: untagged\n---\n' > "$dd/lit-untagged.md"
 assert_contains "$(orca-lc discover list)" "untagged  lit-untagged  hand tag"
 assert_not_contains "$(orca-lc triage)" "lit-untagged.md"
+
+# a large file keeps its frontmatter: the check reads in one process, so no SIGPIPE under pipefail reads it as
+# untagged. About 1 MB of body, a size the piped check misread on every run, so one run is enough.
+{ printf -- '---\nrule: big rule\nenforced-by: none\n---\n'; yes 'a body line of the large discovery' | head -c 1000000; } > "$dd/big.md"
+assert_contains "$(orca-lc discover list)" "none      big  big rule"
+out=$(orca-lc discover archive big 2>&1); assert_status $? 1 "archive of a large none file"
+assert_contains "$out" "still enforced by nothing"
+[ -f "$dd/big.md" ] || fail "refused archive moved the large file"
