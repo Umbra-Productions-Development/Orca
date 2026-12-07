@@ -106,10 +106,12 @@ else fail "up did not link .orca"; fi
 
 # envFiles and linkPaths entries are literal paths: a space does not split one, a glob character does not
 # expand against the directory up runs in. Decoys x.env and x.local would match the old glob expansion.
-r=$(new_repo '{"project":"p","gate":"true","envFiles":["my app.env","*.env"],"linkPaths":["my dir/conf","*.local"]}'); d=$(dirname "$r")
+# An empty entry is skipped: it would name the worktree root, and the entries after it still apply.
+r=$(new_repo '{"project":"p","gate":"true","envFiles":["my app.env","","*.env"],"linkPaths":["my dir/conf","","*.local"]}'); d=$(dirname "$r")
 mkdir -p "$r/my dir"
 for f in "my app.env" "*.env" x.env "my dir/conf" "*.local" x.local; do echo "$f" > "$r/$f"; done
 out=$(cd "$r" && orca-lc worktree up LIT-1 2>&1); assert_status $? 0
+assert_not_contains "$out" "is a real file" "an empty linkPaths entry was not skipped: $out"
 [ -f "$d/LIT-1/my app.env" ] || fail "envFiles entry with a space not copied: $out"
 [ -f "$d/LIT-1/*.env" ] || fail "envFiles entry '*.env' not copied as a literal path: $out"
 [ ! -e "$d/LIT-1/x.env" ] || fail "envFiles '*.env' expanded to x.env"
