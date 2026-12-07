@@ -551,22 +551,21 @@ disc_set_by() {
     { print }' "$1" > "$t" && cat "$t" > "$1"; rm -f "$t"
 }
 cmd_discover() {
-  # list only reads, through disc_each, so it creates no directory and needs no path here; set and archive
-  # need an existing file anyway.
-  local d; [ "${1:-}" = list ] || d=$(disc_dir)
+  # list only reads, through disc_each, and creates no directory; the arms that touch a file compute it.
+  local d f
   case "${1:-}" in
     list) [ $# -eq 1 ] || usage "discover list"; disc_each disc_row; return 0;;
-    set) need slug "${2:-}"; need enforced-by "${3:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
+    set) need slug "${2:-}"; need enforced-by "${3:-}"; f="$(disc_dir)/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
          case "$3" in hook|skill|memory|reference|none) ;; *) usage "enforced-by must be hook|skill|memory|reference|none";; esac
          disc_set_by "$f" "$3"; echo "enforced-by: $(fm enforced-by "$f")"; return;;
-    archive) need slug "${2:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
+    archive) need slug "${2:-}"; d=$(disc_dir); f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
          disc_unenforced "$(disc_by "$f")" && die "still enforced by nothing; set hook|skill|memory|reference first"
          mkdir -p "$d/archive"; sed -i "0,/^---$/!{0,/^---$/s//archived: $(date +%F)\n---/}" "$f"; mv "$f" "$d/archive/"; echo "$d/archive/$2.md"; return;;
   esac
   need slug "${1:-}"; need rule "${2:-}"; local slug="$1" rule="$2" by="${3:-none}"
   case "$by" in hook|skill|memory|reference|none) ;; *) usage "enforced-by must be hook|skill|memory|reference|none";; esac
   leak_guard "discover slug" "$slug" "discover rule" "$rule" || exit $?
-  mkdir -p "$d"; local f="$d/$slug.md"; [ -e "$f" ] && die "$f exists"
+  d=$(disc_dir); mkdir -p "$d"; f="$d/$slug.md"; [ -e "$f" ] && die "$f exists"
   printf -- '---\nrule: %s\nenforced-by: %s\nsince: %s\n---\n\n# %s\n\n' "$rule" "$by" "$(date +%F)" "$slug" > "$f"; echo "$f"
 }
 triage_row() {
