@@ -24,3 +24,7 @@
 - [x] 5.3 `tests/peers.test.sh`: `orca-lc role owner` names the owner session that sits in a worktree subdirectory.
 - [x] 5.4 `tests/peers.test.sh`: `orca-lc context`'s peers section lists a subdirectory session with its worktree dir.
 - [x] 5.5 `tests/peers.test.sh`: a ticket with several sessions and a recorded owner prompts the owner; a blocked peer in a worktree subdirectory is refused and named with its worktree dir.
+
+## 6. Third review follow-ups
+
+- [x] 6.1 `design.md` "Tests": the agents table and cases match `tests/peers.test.sh` (blocked `abc10-propose`, role owner, context, recorded owner, blocked peer); case 6 also fails before the fix.
