@@ -136,14 +136,15 @@ done
 # down refuses a detached HEAD without --force (#210), before asking gh; with --force it tears down, keeping branches
 export GH_STUB; GH_STUB=$(mktemp -d); PATH="$ORCA_SRC/tests/stub:$PATH"
 echo '[{"number":1,"headRefName":"other","baseRefName":"main","state":"MERGED"}]' > "$GH_STUB/prs.json"
-detached() { (cd "$r" && orca-lc worktree up "$1" >/dev/null 2>&1)
-  git -C "$d/$1" commit -q --allow-empty -m only-here; echo x > "$d/$1/untracked"; git -C "$d/$1" checkout -q --detach; }
-r=$(new_repo "$cfg"); d=$(dirname "$r"); detached H-1
+# detached <repo> <dir> <ticket>: brings up <ticket>'s worktree from <repo> and leaves it on a detached HEAD.
+detached() { (cd "$1" && orca-lc worktree up "$3" >/dev/null 2>&1)
+  git -C "$2/$3" commit -q --allow-empty -m only-here; echo x > "$2/$3/untracked"; git -C "$2/$3" checkout -q --detach; }
+r=$(new_repo "$cfg"); d=$(dirname "$r"); detached "$r" "$d" H-1
 out=$(cd "$r" && orca-lc worktree down H-1 2>&1); assert_status $? 1 "down on a detached HEAD: $out"
 assert_contains "$out" "detached HEAD"
 [ -f "$d/H-1/untracked" ] || fail "detached worktree removed without --force"
 grep -qE 'pr list.*--head( |$)( |--)' "$GH_STUB/calls" 2>/dev/null && fail "gh pr list called with an empty --head: $(cat "$GH_STUB/calls")"
-r=$(new_repo "$cfg"); d=$(dirname "$r"); detached H-2
+r=$(new_repo "$cfg"); d=$(dirname "$r"); detached "$r" "$d" H-2
 out=$(cd "$r" && orca-lc worktree down H-2 --force 2>&1); assert_status $? 0 "down --force on a detached HEAD: $out"
 assert_contains "$out" "torn down H-2"; assert_not_contains "$out" "local branch"
 [ ! -e "$d/H-2" ] || fail "down --force left $d/H-2"
