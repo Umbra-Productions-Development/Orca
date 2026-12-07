@@ -26,22 +26,27 @@ New file `tests/peers.test.sh` (a test edit: `orca-lc test-lock on`, reason in t
 
 Agents:
 
-| name | cwd | sid |
-|---|---|---|
-| abc1-orchestrator | `$tmp/ABC-1` | sidroot |
-| abc1-propose | `$tmp/ABC-1/docs` | sidsub |
-| abc10-apply | `$tmp/ABC-10` | sidten |
-| abc2-review | `$tmp/main/nested/ABC-2/src` | sidnest |
-| other | `$tmp/ABC-1x` (not a worktree) | sidother |
+| name | status | cwd | sid |
+|---|---|---|---|
+| abc1-orchestrator | idle | `$tmp/ABC-1` | sidroot |
+| abc1-propose | idle | `$tmp/ABC-1/docs` | sidsub |
+| abc10-apply | idle | `$tmp/ABC-10` | sidten |
+| abc10-propose | blocked | `$tmp/ABC-10/docs` | sidblock |
+| abc2-review | idle | `$tmp/main/nested/ABC-2/src` | sidnest |
+| other | idle | `$tmp/ABC-1x` (not a worktree) | sidother |
 
 1. **peers lists subdirectory sessions**: `orca-lc peers` lists `abc1-propose` with dir `ABC-1`, and `abc1-orchestrator`.
 2. **directory boundary**: `abc10-apply` is listed with dir `ABC-10`, never `ABC-1`; `other` is not listed.
 3. **nested worktree**: `abc2-review` is listed with dir `ABC-2`, not `main`.
-4. **notify by ticket and role**: `orca-lc notify ABC-1 --role propose "x"` exits 0 and prompts `abc1-propose`.
-5. **notify by session-id prefix**: `orca-lc notify sidsub "x"` exits 0 and prompts `abc1-propose`.
+4. **notify by ticket and role**: `orca-lc notify ABC-1 --role propose "x"` exits 0, prompts `abc1-propose`, and its `sent to` line shows the cwd `$tmp/ABC-1/docs`.
+5. **notify by session-id prefix**: `orca-lc notify sidsub "x"` exits 0, prompts `abc1-propose`, and its `sent to` line shows the subdirectory cwd.
 6. **notify by ticket, several sessions**: `orca-lc notify ABC-1 "x"` with no owner recorded exits 2 and lists both `abc1-` sessions, not `abc10-apply`.
+7. **role owner**: `orca-lc role owner ABC-1 --set propose` exits 0 and names `abc1-propose`.
+8. **context**: `orca-lc context`'s peers section lists `abc1-propose` with dir `ABC-1` and `abc2-review` with dir `ABC-2`.
+9. **notify by ticket, owner recorded**: after case 7, `orca-lc notify ABC-1 "x"` exits 0 and prompts `abc1-propose`.
+10. **blocked peer**: `orca-lc notify ABC-10 --role propose "x"` exits 1, prompts nobody, and names `abc10-propose ABC-10`.
 
-Cases 1, 3, 4 and 5 must fail before the fix and pass after it. Cases 2 and 6 guard the boundary.
+Cases 1, 3, 4, 5 and 6 fail before the fix and pass after it: before it, a subdirectory session is dropped, so case 6 finds only `abc1-orchestrator` and sends to it. Case 2 guards the boundary. Cases 7 to 10 cover the other callers of `dir` and `resolve_target`.
 
 ## Decisions
 
