@@ -61,5 +61,5 @@
 - [x] 8.2 `bin/orca-lc`: one reader of a discovery's enforced-by value and rule column, used by `disc_each` and `discover archive`, one frontmatter check per file; the rule column built in that one place.
 - [x] 8.3 `bin/orca-lc`: no `untagged` sentinel; the reader passes the value as written (empty when missing) and `disc_row`/`triage_row` choose the label. A literal `enforced-by: untagged` is decided in design.md Decisions and tested (test lock).
 - [x] 8.4 `bin/orca-lc` `fm()` comment: no list of callers.
-- [ ] 8.5 Test (test lock): `role start`'s ledger reads a handoff field written with trailing whitespace or no space after the colon the same as before.
+- [x] 8.5 Test (test lock): `role start`'s ledger reads a handoff field written with trailing whitespace or no space after the colon the same as before.
 - [ ] 8.6 applyChecks, then `orca-lc gate` passes.
