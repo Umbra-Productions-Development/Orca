@@ -5,9 +5,9 @@
 ## What Changes
 
 - When no branch of the stack is left unmerged, `stack rebase` checks nothing out: it stays on the current branch, prints `stack fully merged: nothing to rebase`, then the next step, and exits 0.
-- The next step is `orca-lc worktree down <TICKET>` in a linked worktree, and `git checkout <base>` in the main checkout.
+- The next step is `orca-lc worktree down <TICKET>` in a linked worktree at its ticket's `wt_dir`, `git worktree remove <path>` in any other linked worktree, and `git checkout <base>` in the main checkout.
 - A partly merged stack is unchanged: the command still ends on the current branch, or on the top unmerged branch when the current one merged.
-- New case in `tests/stack.test.sh`; one sentence in `docs/daily-use.md`.
+- New cases in `tests/stack.test.sh`, one per hint; one sentence in `docs/daily-use.md`.
 
 ## Impact
 

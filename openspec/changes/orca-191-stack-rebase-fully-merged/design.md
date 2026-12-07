@@ -43,10 +43,10 @@ Case 1 must fail before the fix (exit 128) and pass after; say so in the commit 
 
 - A fully merged stack stays on the current branch rather than checking out or detaching at `origin/<base>`, so `worktree down` finds the branch's merged PR without `--force` — user (delegated: recommended option).
 - The command prints `stack fully merged: nothing to rebase` and a `next:` line, and exits 0, combining triage's suggestion and the issue's acceptance criterion — user (delegated: recommended option).
-- The `next:` line names `orca-lc worktree down <TICKET>` in a linked worktree and `git checkout <base>` in the main checkout, where `worktree down` does not apply — user (delegated: recommended option).
+- The `next:` line names `orca-lc worktree down <TICKET>` in a linked worktree and `git checkout <base>` in the main checkout, where `worktree down` does not apply — user (delegated: recommended option). Superseded in part by the `wt_dir` decision below: a third hint, `git worktree remove <path>`, covers a linked worktree outside its ticket's `wt_dir` (PR #299 code review).
 - The main checkout gets the same stay-put behaviour instead of keeping the base checkout that worked there, so one rule covers both — user (delegated: recommended option).
 - A rerun after the stack dissolved keeps its `is not in a stack` exit 1; the gh-stack path is untouched — user (delegated: recommended option).
-- Tests go in `tests/stack.test.sh`, one linked-worktree case and one main-checkout case — user (delegated: recommended option).
+- Tests go in `tests/stack.test.sh`, one linked-worktree case and one main-checkout case — user (delegated: recommended option). Superseded in part by the `wt_dir` decision below, which adds a third case for a linked worktree outside `wt_dir` (PR #299 code review).
 - The `worktree down` hint goes only to a worktree at its ticket's `wt_dir`, and any other linked worktree gets `git worktree remove <path>` instead of the literal `<ticket>` fallback, since `worktree down` cannot find such a worktree — apply, on the PR #299 code review's suggestion (user: fix every open suggestion).
 - A spec delta is written for capability `stacked-prs`, though `openspec/specs` has no baseline yet (issue #62) — user (delegated: recommended option).
 
