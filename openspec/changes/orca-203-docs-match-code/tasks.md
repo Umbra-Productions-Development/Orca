@@ -62,4 +62,4 @@
 - [x] 8.3 `bin/orca-lc`: no `untagged` sentinel; the reader passes the value as written (empty when missing) and `disc_row`/`triage_row` choose the label. A literal `enforced-by: untagged` is decided in design.md Decisions and tested (test lock).
 - [x] 8.4 `bin/orca-lc` `fm()` comment: no list of callers.
 - [x] 8.5 Test (test lock): `role start`'s ledger reads a handoff field written with trailing whitespace or no space after the colon the same as before.
-- [ ] 8.6 applyChecks, then `orca-lc gate` passes.
+- [x] 8.6 applyChecks, then `orca-lc gate` passes.
