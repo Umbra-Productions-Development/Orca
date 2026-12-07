@@ -745,7 +745,7 @@ cmd_stack() {
         local t here; t=$(tupper "$(ticket)"); here=$(cd "$(root)" && pwd -P)
         if ! linked_worktree; then echo "next: git checkout $base"
         elif [ -n "$t" ] && [ "$(cd "$(wt_dir "$t")" 2>/dev/null && pwd -P)" = "$here" ]; then echo "next: orca-lc worktree down $t"
-        else echo "next: git worktree remove $here"; fi
+        else printf 'next: git worktree remove %q\n' "$here"; fi
         return 0
       fi
       [ "$(pr_state "$cur")" = MERGED ] && cur="$top"

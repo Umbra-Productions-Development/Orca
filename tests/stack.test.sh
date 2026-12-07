@@ -84,12 +84,13 @@ assert_contains "$out" "stack fully merged: nothing to rebase"; assert_contains 
 assert_eq "$(git branch --show-current)" abc-9/two "main checkout stays on the merged branch"
 assert_eq "$(git config --get-regexp '^branch\.abc-9/.*\.orcaparent$')" "" "no stack config left in the main checkout"
 # A worktree made by hand, outside any ticket's wt_dir: worktree down would not find it, so git removes it.
+# Its path has a space: the hint quotes it, so it pastes as one argument.
 r=$(new_repo '{"project":"p","gate":"true","stackTool":"git","ticketPattern":"ABC-[0-9]+"}'); cd "$r" || exit 1
-w="$(dirname "$r")/elsewhere"; git worktree add -q "$w" -b work; cd "$w" || exit 1
+w="$(dirname "$r")/else where"; git worktree add -q "$w" -b work; cd "$w" || exit 1
 commit work; orca-lc stack add two >/dev/null; commit two
 orca-lc gate >/dev/null; orca-lc stack prs >/dev/null || fail "stack prs in a hand-made worktree failed"; merge_all
 out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "fully merged rebase in a hand-made worktree: $out"
-assert_contains "$out" "next: git worktree remove $(pwd -P)"; assert_not_contains "$out" "worktree down"
+assert_contains "$out" "next: git worktree remove $(dirname "$(pwd -P)")/else\\ where"; assert_not_contains "$out" "worktree down"
 
 # ---- a hand-rebase leaves orcaParentTip stale: the upstream falls back to the old parent branch
 r=$(new_repo '{"project":"p","gate":"true","stackTool":"git"}'); cd "$r" || exit 1
