@@ -82,3 +82,10 @@
 - [x] 11.1 `skills/orca/SKILL.md` Handoffs and design.md Docs wording: one `--as` rule, to take over another session's handoff or when this session has no session id.
 - [x] 11.2 `proposal.md` What Changes: the triage bullet names every new case, the unclosed and empty frontmatter listed as untagged and a body-only `enforced-by: none` no longer read.
 - [x] 11.3 applyChecks, then `orca-lc gate` passes.
+
+## 12. Review fixes (round 9, review of 6ae064e)
+
+- [x] 12.1 `bin/orca-lc` `fm_set`: drop every frontmatter line `fm()` reads for the field, `key:value` with no space included, so a hand-written field is replaced and `fm()` reads the new value. Test (test lock): `role start`'s resend rewrites a hand-written `sent:`/`sent-to:` with no space, one line each.
+- [ ] 12.2 `proposal.md` Impact and What Changes: the cmd_triage line matches What Changes, the SessionStart count can drop as well as rise, and the `fm_set` fix is recorded with `fm()`'s no-space read in What Changes and design.md Decisions.
+- [ ] 12.3 Test (test lock): triage and the SessionStart count skip a file with frontmatter `enforced-by: hook` and a body line `enforced-by: none`.
+- [ ] 12.4 applyChecks, then `orca-lc gate` passes.
