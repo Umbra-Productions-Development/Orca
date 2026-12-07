@@ -51,6 +51,6 @@
 - [x] 7.1 `bin/orca-lc` `discover set`: edit `enforced-by:` inside the frontmatter only, inserting the line when the frontmatter has none; a file with no frontmatter dies with a clear message; echo what was written. Tests (test lock): a body-only `enforced-by:` file, a frontmatter with no `enforced-by:`, a file with no frontmatter.
 - [x] 7.2 `bin/orca-lc` `fm()`: the same trimming and `key:value` reading, split over readable lines with a comment; design.md Decisions and proposal.md Impact record that handoff and ledger reads use it too; a handoff test that a trimmed or no-space field reads the same (test lock).
 - [x] 7.3 `bin/orca-lc` `disc_each`/`disc_row`: frontmatter checked once per file; no has-frontmatter flag in the callback contract, which takes the rule column (`  <rule>`, or empty for a file without frontmatter); triage's output unchanged for the files orca-lc writes.
-- [ ] 7.4 `bin/orca-lc` `cmd_discover`: no special case for `list` before the subcommand `case`.
+- [x] 7.4 `bin/orca-lc` `cmd_discover`: no special case for `list` before the subcommand `case`.
 - [ ] 7.5 `bin/orca-lc` `triage_row`: one `disc_row` call, the label chosen first.
 - [ ] 7.6 applyChecks, then `orca-lc gate` passes.
