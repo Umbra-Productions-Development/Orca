@@ -119,6 +119,11 @@ assert_contains "$out" "unknown flag '--bogus'"; [ ! -e "$d/A-3" ] || fail "work
 git -C "$r" show-ref -q --verify refs/heads/a-3/work && fail "branch created despite unknown flag"
 out=$(cd "$r" && orca-lc worktree up A-4 br extra 2>&1); assert_status $? 2
 assert_contains "$out" "unexpected argument 'extra'"; [ ! -e "$d/A-4" ] || fail "worktree created despite extra argument"
+out=$(cd "$r" && orca-lc worktree up "" feat/b 2>&1); assert_status $? 2
+assert_contains "$out" "missing <ticket>"; [ ! -e "$d/FEAT" ] && [ ! -e "$d/FEAT/B" ] || fail "empty ticket took the next word as the ticket"
+assert_eq "$(git -C "$r" worktree list | wc -l | tr -d ' ')" 3 "worktree created despite an empty ticket"
+out=$(cd "$r" && orca-lc worktree down A-1 extra 2>&1); assert_status $? 2
+assert_contains "$out" "unexpected argument 'extra'"; [ -d "$d/A-1" ] || fail "down with an extra argument removed the worktree"
 out=$(cd "$r" && orca-lc worktree down A-1 --forc 2>&1); assert_status $? 2
 assert_contains "$out" "unknown flag '--forc'"; [ -d "$d/A-1" ] || fail "down with unknown flag removed the worktree"
 out=$(cd "$r" && orca-lc worktree down --force A-1 2>&1); assert_status $? 0
