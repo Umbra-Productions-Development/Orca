@@ -523,9 +523,9 @@ disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
 # share this one test, so an unclosed --- never tags a file from its body.
 disc_hasfm() { head -1 "$1" | grep -q '^---$' && sed -n '2,$p' "$1" | grep -q '^---$'; }
 # The one reader of a discovery file, its frontmatter checked once: sets the caller's `by` to its enforced-by
-# value and `col` to its rule column (`  <rule>`, an empty rule included). A file without frontmatter, or with
-# no `enforced-by:` value in it, reads `untagged`; one without frontmatter has an empty rule column.
-disc_read() { by="" col=""; if disc_hasfm "$1"; then by=$(fm enforced-by "$1"); col="  $(fm rule "$1")"; fi; by="${by:-untagged}"; }
+# value as written, empty when there is none, and `col` to its rule column (`  <rule>`, an empty rule included).
+# A file without frontmatter has neither. Labels such as `untagged` are chosen where rows are printed.
+disc_read() { by="" col=""; if disc_hasfm "$1"; then by=$(fm enforced-by "$1"); col="  $(fm rule "$1")"; fi; }
 # Enforced by nothing: an enforced-by value starting `none` (`none # for now` too). triage lists these and
 # `discover archive` refuses them.
 disc_unenforced() { case "$1" in none*) return 0;; esac; return 1; }
@@ -538,8 +538,9 @@ disc_each() {
     "$1" "$by" "$(basename "$f" .md)" "$col"
   done
 }
-# The one row format: <enforced-by> <name><rule column>, enforced-by padded to `reference`.
-disc_row() { printf '%-9s %s%s\n' "$1" "$2" "$3"; }
+# The one row format: <enforced-by> <name><rule column>, enforced-by padded to `reference`. No enforced-by
+# value shows as `untagged`: nothing records what enforces the file.
+disc_row() { printf '%-9s %s%s\n' "${1:-untagged}" "$2" "$3"; }
 # Sets a discovery's enforced-by inside its frontmatter only: each `enforced-by:` line there is rewritten,
 # or one is added before the closing --- when there is none. A body line is never touched.
 disc_set_by() {
@@ -568,10 +569,11 @@ cmd_discover() {
   d=$(disc_dir); mkdir -p "$d"; f="$d/$slug.md"; [ -e "$f" ] && die "$f exists"
   printf -- '---\nrule: %s\nenforced-by: %s\nsince: %s\n---\n\n# %s\n\n' "$rule" "$by" "$(date +%F)" "$slug" > "$f"; echo "$f"
 }
-# A row of triage: untagged files, and files enforced by nothing (labelled `none`); others are skipped.
+# A row of triage: files with no enforced-by value (labelled `untagged`), and files enforced by nothing
+# (labelled `none`); any other value, a hand-written `untagged` included, is skipped.
 triage_row() {
   local label
-  if [ "$1" = untagged ]; then label=untagged; elif disc_unenforced "$1"; then label=none; else return 0; fi
+  if [ -z "$1" ]; then label=untagged; elif disc_unenforced "$1"; then label=none; else return 0; fi
   disc_row "$label" "$2.md" "$3"
 }
 cmd_triage() { disc_each triage_row; }

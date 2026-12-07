@@ -100,3 +100,9 @@ assert_not_contains "$out" "unclosed  " "an unclosed frontmatter got a rule colu
 assert_contains "$(orca-lc triage)" "untagged  unclosed.md"
 out=$(orca-lc discover set unclosed skill 2>&1); assert_status $? 1 "set of a file with an unclosed frontmatter"
 assert_contains "$out" "has no frontmatter"
+
+# a hand-written `enforced-by: untagged` is a value like any other `set` does not accept: discover list shows it
+# as written, and triage skips it as it skips every value other than a missing one or `none…`
+printf -- '---\nrule: hand tag\nenforced-by: untagged\n---\n' > "$dd/lit-untagged.md"
+assert_contains "$(orca-lc discover list)" "untagged  lit-untagged  hand tag"
+assert_not_contains "$(orca-lc triage)" "lit-untagged.md"
