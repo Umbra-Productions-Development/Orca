@@ -10,6 +10,7 @@ Three docs disagree with what `orca-lc` does today (checked on origin/main, 2026
 
 - New `orca-lc discover list`: prints every live discovery in the discoveries directory, defaults applied, one per line as `printf '%-9s %s  %s'` of `<enforced-by> <slug> <rule>`, the enforced-by column padded as `triage` pads it (`untagged  <slug>` for a file without frontmatter). Archived ones are not listed.
 - `orca-lc triage` reads discoveries through the same reader, frontmatter only: besides what it lists today, it lists a file with frontmatter but no `enforced-by:` value as `untagged`, so the SessionStart "discoveries awaiting enforcement" count includes it (design.md Decisions).
+- `orca-lc discover set` edits `enforced-by:` inside the frontmatter only, adds the line before the closing `---` when the frontmatter has none, and refuses a file with no frontmatter or an unclosed one; main ran `sed -i` over the whole file, body lines included (design.md Decisions).
 - `skills/discover/SKILL.md`: step 1 uses `orca-lc discover list`; step 3 adds `reference` (a domain fact that needs no enforcement; it stays live and out of `triage`).
 - `docs/daily-use.md` "Discoveries": adds `reference` to where a discovery is enforced, and names `orca-lc discover list`.
 - `orca-lc help`: add `discover list` (README lists no discover subcommands).
@@ -19,7 +20,7 @@ Three docs disagree with what `orca-lc` does today (checked on origin/main, 2026
 
 ## Impact
 
-- Code: `bin/orca-lc` (`cmd_discover` gains a `list` branch; `cmd_triage` shares its reader and also lists a frontmatter file with no `enforced-by:` value; help line; the shared front-matter reader `fm()` trims whitespace and reads `key:value`, which handoff and `role start` ledger reads use too). Tests: `tests/discover.test.sh`, `tests/handoff.test.sh` (need the test lock).
+- Code: `bin/orca-lc` (`cmd_discover` gains a `list` branch; `cmd_triage` shares its reader and also lists a frontmatter file with no `enforced-by:` value; help line; the shared front-matter reader `fm()` trims whitespace and reads `key:value`, which handoff and `role start` ledger reads use too). `discover set` edits the frontmatter only. Tests: `tests/discover.test.sh`, `tests/handoff.test.sh`, `tests/role-sessions.test.sh` (need the test lock).
 - Docs: `skills/discover/SKILL.md`, `skills/orca/SKILL.md`, `docs/daily-use.md`, `README.md`.
 - One new subcommand, no config key or flag changes. No spec delta (`openspec/specs` does not exist yet, #62).
 - Closes #203, #160, #111 in one PR.
