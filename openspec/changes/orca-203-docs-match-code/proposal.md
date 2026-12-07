@@ -19,7 +19,7 @@ Three docs disagree with what `orca-lc` does today (checked on origin/main, 2026
 
 ## Impact
 
-- Code: `bin/orca-lc` (`cmd_discover` gains a `list` branch; `cmd_triage` shares its reader and also lists a frontmatter file with no `enforced-by:` value; help line). Tests: `tests/discover.test.sh` (needs the test lock).
+- Code: `bin/orca-lc` (`cmd_discover` gains a `list` branch; `cmd_triage` shares its reader and also lists a frontmatter file with no `enforced-by:` value; help line; the shared front-matter reader `fm()` trims whitespace and reads `key:value`, which handoff and `role start` ledger reads use too). Tests: `tests/discover.test.sh`, `tests/handoff.test.sh` (need the test lock).
 - Docs: `skills/discover/SKILL.md`, `skills/orca/SKILL.md`, `docs/daily-use.md`, `README.md`.
 - One new subcommand, no config key or flag changes. No spec delta (`openspec/specs` does not exist yet, #62).
 - Closes #203, #160, #111 in one PR.

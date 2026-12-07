@@ -47,7 +47,18 @@ ticket() { local p="${1:-$PWD}" pat; pat=$(cfg '.ticketPattern' '[A-Z]+-[0-9]+')
 tkey() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
 # A front-matter field (between the opening --- and the next), never a body line that looks like one.
 # Whitespace around the value is trimmed, so `key:value` and `key: value ` read the same.
-fm() { sed -n "2,/^---\$/{/^$1:/{s/^$1:[[:space:]]*//;s/[[:space:]]*\$//;p;};}" "$2" | head -1; }
+# Handoff fields (write, consume, tidy, and role start's ledger) and discovery fields all read through it.
+fm() {
+  # From line 2 to the closing ---, on each `key:` line: drop the key, the colon and the spaces after it,
+  # drop trailing whitespace, print. The first such line wins.
+  sed -n "2,/^---\$/{
+    /^$1:/{
+      s/^$1:[[:space:]]*//
+      s/[[:space:]]*\$//
+      p
+    }
+  }" "$2" | head -1
+}
 # A free path for name in dir: name, then name-2, name-3, ... before the extension.
 free_path() { local b e t i=2; b="${2%.md}"; e="${2#"$b"}"; t="$1/$2"; while [ -e "$t" ]; do t="$1/$b-$i$e"; i=$((i+1)); done; echo "$t"; }
 # Moves a file into dir under a free name (its own, or the third argument); prints where it went.
