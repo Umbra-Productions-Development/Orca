@@ -70,4 +70,4 @@
 - [x] 9.2 `bin/orca-lc`: one frontmatter boundary for `fm()`, `disc_hasfm` and `disc_set_by`: the lines after a line-1 `---` up to the first following `---` (line 2 included), so an empty frontmatter reads nothing from the body. Handoff and ledger reads unchanged for the files orca-lc writes. Test (test lock): an empty frontmatter whose body has `enforced-by:` and `rule:` lists as untagged with no rule text, and `set` inserts into it.
 - [x] 9.3 `bin/orca-lc` `triage_row`: pass the empty value through; only `disc_row` picks the `untagged` label.
 - [x] 9.4 `proposal.md` Impact names `tests/role-sessions.test.sh`; proposal What Changes and design.md Decisions record `discover set`'s new behaviour and the empty-frontmatter boundary.
-- [ ] 9.5 applyChecks, then `orca-lc gate` passes.
+- [x] 9.5 applyChecks, then `orca-lc gate` passes.
