@@ -107,6 +107,13 @@ check "tidy leaves a handoff whose body says consumed-by" '[ -f "$f" ]'
 as s2 handoff read ABC-15 apply >/dev/null
 check "consume stamps the front matter, not the body" '[ "$(grep -c "^consumed-by: not really$" "$h/abc-15/archive"/apply-*.md)" = 1 ] && grep -q "^consumed-by: s2 " "$h/abc-15/archive"/apply-*.md'
 
+# A front-matter field reads the same with no space after the colon or with trailing whitespace
+mkdir -p "$h/abc-16"
+printf -- '---\nticket: abc-16\nrole:apply  \nwritten:   2026-02-03T04:05:06  \nby:s1\nconsumed-by:  \n---\n\ntrimmed\n' >"$h/abc-16/apply-2026-02-03.md"
+check "a trimmed role still holds the role for its writer" '! as s2 handoff write ABC-16 apply 2>/dev/null'
+as s2 handoff read ABC-16 apply >/dev/null
+check "trimmed role and written name the archive" '[ -f "$h/abc-16/archive/apply-2026-02-03-040506.md" ]'
+
 # role start rejects an unknown third argument instead of dropping it
 e=$("$lc" role start ABC-12 apply --sa x </dev/null 2>&1); rc=$?
 check "role start: an unknown third argument is a usage error" '[ "$rc" = 2 ] && [[ $e == *"role start <ticket> <role> [--as <name>]"* ]]'

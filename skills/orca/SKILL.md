@@ -104,7 +104,7 @@ Subagents do not appear on the herdr board and have no tab. `orca-lc role start 
 
 ## Handoffs
 
-`orca-lc handoff write <ticket> <role>` prints a fresh file path, already carrying that role's Owns and Never lines from this skill; write the handoff below them, never `/tmp`. Reading a handoff you wrote leaves it in place; a subagent of your session reading it consumes it, since it reads to work it. `orca-lc role start` writes the handoff itself from stdin. Reference specs, commits and PRs by path or URL. `orca-lc handoff read <ticket> [role]` prints the latest and archives it; reading a handoff file with Read does the same through a hook. Do not read a handoff you are not going to work. A ticket names the same handoffs in any case. A ticket and role hold one live handoff: `write` refuses while another session's is unconsumed; pass `--as <name>` only when taking it over is the point.
+`orca-lc handoff write <ticket> <role>` prints a fresh file path, already carrying that role's Owns and Never lines from this skill; write the handoff below them, never `/tmp`. Reading a handoff you wrote leaves it in place; a subagent of your session reading it consumes it, since it reads to work it. `orca-lc role start` writes the handoff itself from stdin. Reference specs, commits and PRs by path or URL. `orca-lc handoff read <ticket> [role]` prints the latest and archives it; reading a handoff file with Read does the same through a hook. Do not read a handoff you are not going to work. A ticket names the same handoffs in any case. A ticket and role hold one live handoff: `write` refuses while another session's is unconsumed; a session with no session id is refused even over its own; pass `--as <name>` to take over another session's handoff, or when this session has no session id.
 
 ## Evidence for review and verify
 
@@ -195,7 +195,7 @@ Run `gh` from inside the repository. A repository whose account comes from a dir
 
 ## Discoveries
 
-A discovery is a rule worth keeping across tickets. Use `/discover` when the user asks, or when a hook blocked you for a reason no discovery covers. `orca-lc triage` lists discoveries nothing enforces yet. Once its hook, skill, or memory exists, `orca-lc discover set <slug> <enforced-by>` then `orca-lc discover archive <slug>` moves it out of the live directory. A domain fact that needs no enforcement is `reference` and stays live.
+A discovery is a rule worth keeping across tickets. Use `/discover` when the user asks, or when a hook blocked you for a reason no discovery covers. `orca-lc discover list` lists every live discovery; `orca-lc triage` lists the ones nothing enforces yet. Once its hook, skill, or memory exists, `orca-lc discover set <slug> <enforced-by>` then `orca-lc discover archive <slug>` moves it out of the live directory. A domain fact that needs no enforcement is `reference` and stays live.
 
 ## Archive
 

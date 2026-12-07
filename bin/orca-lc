@@ -18,7 +18,7 @@ USAGE='usage: orca-lc <command> [args]
   inbox send <ticket> <text>|read  queue for a ticket with no live session / drain
   handoff write <t> <role> [--as <name>]|read <t> [role]|list|consume <file>
   discover <slug> "<rule>" [hook|skill|memory|reference|none]
-  discover set <slug> <enforced-by> | archive <slug>
+  discover set <slug> <enforced-by> | archive <slug> | list
   triage                           discoveries nothing enforces yet
   tidy                             archive consumed handoffs and old inbox
   review-queue                     open PRs by others awaiting my review
@@ -45,8 +45,19 @@ shared() { cfg '.sharedDir' "$(root)/.orca"; }
 ticket() { local p="${1:-$PWD}" pat; pat=$(cfg '.ticketPattern' '[A-Z]+-[0-9]+'); tkey "$( { echo "$p"; git branch --show-current 2>/dev/null; } | grep -oiE "$pat" | head -1)"; }
 # The one case a ticket takes wherever it keys shared state (handoffs, inbox, owners, identity).
 tkey() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
-# A handoff's front-matter field (between the opening --- and the next), never a body line that looks like one.
-fm() { sed -n "2,/^---\$/{s/^$1: //p;}" "$2" | head -1; }
+# A front-matter field, never a body line that looks like one. The frontmatter is the lines after a line-1
+# `---` up to the first `---` after it, so `---` on line 2 is an empty frontmatter; disc_hasfm and
+# disc_set_by draw the same boundary. Whitespace around the value is trimmed, so `key:value` and
+# `key: value ` read the same. The first such line wins.
+fm() {
+  awk -v k="$1:" 'NR == 1 { if ($0 != "---") exit; next }
+    /^---$/ { exit }
+    index($0, k) == 1 {
+      v = substr($0, length(k) + 1)
+      sub(/^[ \t\r\f\v]+/, "", v); sub(/[ \t\r\f\v]+$/, "", v)
+      print v; exit
+    }' "$2"
+}
 # A free path for name in dir: name, then name-2, name-3, ... before the extension.
 free_path() { local b e t i=2; b="${2%.md}"; e="${2#"$b"}"; t="$1/$2"; while [ -e "$t" ]; do t="$1/$b-$i$e"; i=$((i+1)); done; echo "$t"; }
 # Moves a file into dir under a free name (its own, or the third argument); prints where it went.
@@ -507,25 +518,65 @@ cmd_handoff() {
 }
 
 disc_dir() { echo "$(shared)/$(cfg '.discoveriesDir' discoveries)"; }
+# A file has frontmatter only when line 1 is --- and a closing --- follows: the readers and `discover set`
+# share this one test, so an unclosed --- never tags a file from its body.
+# One awk, no pipe: under pipefail a reader that stops early would SIGPIPE the writer and read as no frontmatter.
+disc_hasfm() { awk 'NR == 1 { if ($0 != "---") exit; next } /^---$/ { f = 1; exit } END { exit !f }' "$1"; }
+# The one reader of a discovery file, its frontmatter checked once: sets the caller's `by` to its enforced-by
+# value as written, empty when there is none, and `col` to its rule column (`  <rule>`, an empty rule included).
+# A file without frontmatter has neither. Labels such as `untagged` are chosen where rows are printed.
+disc_read() { by="" col=""; if disc_hasfm "$1"; then by=$(fm enforced-by "$1"); col="  $(fm rule "$1")"; fi; }
+# Enforced by nothing: an enforced-by value starting `none` (`none # for now` too). triage lists these and
+# `discover archive` refuses them.
+disc_unenforced() { case "$1" in none*) return 0;; esac; return 1; }
+# Calls "$1" <enforced-by> <slug> <rule column> per live discovery, as disc_read reads it.
+disc_each() {
+  local f by col
+  for f in "$(disc_dir)"/*.md; do
+    [ -f "$f" ] || continue
+    disc_read "$f"
+    "$1" "$by" "$(basename "$f" .md)" "$col"
+  done
+}
+# The one row format: <enforced-by> <name><rule column>, enforced-by padded to `reference`. No enforced-by
+# value shows as `untagged`: nothing records what enforces the file.
+disc_row() { printf '%-9s %s%s\n' "${1:-untagged}" "$2" "$3"; }
+# Sets a discovery's enforced-by inside its frontmatter only: each `enforced-by:` line there is rewritten,
+# or one is added before the closing --- when there is none. A body line is never touched.
+disc_set_by() {
+  disc_hasfm "$1" || die "$1 has no frontmatter (a --- line, then --- after it); add one with rule: and enforced-by: lines"
+  local t; t=$(mktemp) || die "could not make a temporary file"
+  awk -v v="$2" 'NR == 1 { print; next }
+    !end && /^enforced-by:/ { print "enforced-by: " v; seen = 1; next }
+    !end && /^---$/ { if (!seen) print "enforced-by: " v; end = 1 }
+    { print }' "$1" > "$t" && cat "$t" > "$1"; rm -f "$t"
+}
 cmd_discover() {
-  local d; d=$(disc_dir); mkdir -p "$d"
+  # list only reads, through disc_each, and creates no directory; the arms that touch a file compute it.
+  local d f
   case "${1:-}" in
-    set) need slug "${2:-}"; need enforced-by "${3:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
+    list) [ $# -eq 1 ] || usage "discover list"; disc_each disc_row; return 0;;
+    set) need slug "${2:-}"; need enforced-by "${3:-}"; f="$(disc_dir)/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
          case "$3" in hook|skill|memory|reference|none) ;; *) usage "enforced-by must be hook|skill|memory|reference|none";; esac
-         sed -i "s/^enforced-by:.*/enforced-by: $3/" "$f"; grep -m1 '^enforced-by' "$f"; return;;
-    archive) need slug "${2:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
-         grep -q '^enforced-by: none' "$f" && die "still enforced by nothing; set hook|skill|memory|reference first"
+         disc_set_by "$f" "$3"; echo "enforced-by: $(fm enforced-by "$f")"; return;;
+    archive) need slug "${2:-}"; d=$(disc_dir); f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
+         local by col; disc_read "$f"; disc_unenforced "$by" && die "still enforced by nothing; set hook|skill|memory|reference first"
          mkdir -p "$d/archive"; sed -i "0,/^---$/!{0,/^---$/s//archived: $(date +%F)\n---/}" "$f"; mv "$f" "$d/archive/"; echo "$d/archive/$2.md"; return;;
   esac
   need slug "${1:-}"; need rule "${2:-}"; local slug="$1" rule="$2" by="${3:-none}"
   case "$by" in hook|skill|memory|reference|none) ;; *) usage "enforced-by must be hook|skill|memory|reference|none";; esac
   leak_guard "discover slug" "$slug" "discover rule" "$rule" || exit $?
-  local f="$d/$slug.md"; [ -e "$f" ] && die "$f exists"
+  d=$(disc_dir); mkdir -p "$d"; f="$d/$slug.md"; [ -e "$f" ] && die "$f exists"
   printf -- '---\nrule: %s\nenforced-by: %s\nsince: %s\n---\n\n# %s\n\n' "$rule" "$by" "$(date +%F)" "$slug" > "$f"; echo "$f"
 }
-cmd_triage() { local d; d=$(disc_dir); for f in "$d"/*.md; do [ -f "$f" ] || continue
-  if ! head -1 "$f" | grep -q '^---$'; then echo "untagged  $(basename "$f")"
-  elif grep -q '^enforced-by: none' "$f"; then echo "none      $(basename "$f")  $(grep -m1 '^rule:' "$f" | cut -c7-)"; fi; done; }
+# A row of triage: files with no enforced-by value (disc_row labels them `untagged`), and files enforced by
+# nothing (labelled `none`); any other value, a hand-written `untagged` included, is skipped.
+triage_row() {
+  local label=""
+  if [ -n "$1" ]; then disc_unenforced "$1" || return 0; label=none; fi
+  disc_row "$label" "$2.md" "$3"
+}
+cmd_triage() { disc_each triage_row; }
 
 cmd_tidy() { local days; days=$(cfg '.handoffArchiveDays' 7); local d; d="$(shared)"
   find "$d/handoffs" "$d/inbox" -path '*/archive/*' -name '*.md' -mtime +"$days" -print -delete 2>/dev/null
@@ -777,11 +828,12 @@ ticket_agents() { live_agents | jq -c --arg p "$1-" '[.[] | {name:(.agent_name /
 # <name>, ticket agents json on stdin: that agent's entry, empty when none.
 agent_named() { jq -c --arg n "$1" '[.[] | select(.name==$n)][0] // empty'; }
 agent_gone() { ! jq -e --arg n "$1" 'any(.[]; .name==$n)' <<<"$(ticket_agents "${1%%-*}")" >/dev/null; }
-# Sets a handoff's front-matter field, just before the closing ---; an empty value removes it.
+# Sets a handoff's front-matter field, just before the closing ---; an empty value removes it. Every line fm() would
+# read for the field goes, `key:value` with no space included, so fm() reads the new value.
 fm_set() { local tmp; tmp="$3.tmp.$$"
-  awk -v k="$1" -v v="$2" 'NR==1 {print; next}
-    !done && $0=="---" {if (v!="") print k": "v; done=1; print; next}
-    !done && ($0==k":" || index($0, k": ")==1) {next} {print}' "$3" >"$tmp" && mv "$tmp" "$3"; }
+  awk -v k="$1:" -v v="$2" 'NR==1 {print; next}
+    !done && $0=="---" {if (v!="") print k" "v; done=1; print; next}
+    !done && index($0, k)==1 {next} {print}' "$3" >"$tmp" && mv "$tmp" "$3"; }
 # <name> <ticket> <role> [--changed-from <id>]: the Claude session id herdr reports for a live agent.
 # Polled for ORCA_SID_WAIT seconds (default 10) until it is set and, with --changed-from, differs from
 # <id>: /clear starts a new Claude session, and herdr may report the old id for a moment. Nothing is
