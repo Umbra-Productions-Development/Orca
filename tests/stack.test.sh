@@ -62,13 +62,17 @@ orca-lc gate >/dev/null; out=$(orca-lc stack prs 2>&1) || fail "stack prs after 
 
 # ---- every PR merged: nothing to rebase, stay on the branch, point at the next step (#191)
 merge_all() { jq 'map(.state="MERGED")' "$GH_STUB/prs.json" > "$GH_STUB/t" && mv "$GH_STUB/t" "$GH_STUB/prs.json"; }
+mcfg='{"project":"p","gate":"true","stackTool":"git","ticketPattern":"ABC-[0-9]+"}'
+# A two-branch stack from the current branch, both PRs merged, then rebase; its output lands in $out.
+merged_rebase() {
+  commit work; orca-lc stack add two >/dev/null; commit two
+  orca-lc gate >/dev/null; orca-lc stack prs >/dev/null || fail "stack prs in $1 failed"; merge_all
+  out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "fully merged rebase in $1: $out"
+  assert_contains "$out" "stack fully merged: nothing to rebase"; }
 # Linked worktree: the main checkout holds main, so a checkout of main there would fail.
-r=$(new_repo '{"project":"p","gate":"true","stackTool":"git","ticketPattern":"ABC-[0-9]+"}'); cd "$r" || exit 1
+r=$(new_repo "$mcfg"); cd "$r" || exit 1
 w="$(dirname "$r")/ABC-8"; git worktree add -q "$w" -b abc-8/work; cd "$w" || exit 1
-commit work; orca-lc stack add two >/dev/null; commit two
-orca-lc gate >/dev/null; orca-lc stack prs >/dev/null || fail "stack prs in a worktree failed"; merge_all
-out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "fully merged rebase in a worktree: $out"
-assert_contains "$out" "stack fully merged: nothing to rebase"; assert_contains "$out" "next: orca-lc worktree down ABC-8"
+merged_rebase "a worktree"; assert_contains "$out" "next: orca-lc worktree down ABC-8"
 # Each merged branch still says so, before the fully merged lines.
 assert_eq "$(head -3 <<<"$out")" "abc-8/work merged; local branch kept
 abc-8/two merged; local branch kept
@@ -76,20 +80,16 @@ stack fully merged: nothing to rebase" "merged lines first: $out"
 assert_eq "$(git branch --show-current)" abc-8/two "worktree stays on the merged branch"
 assert_eq "$(git config --get-regexp '^branch\.abc-8/.*\.orcaparent$')" "" "no stack config left"
 # Main checkout: the same stack, and the next step is the base checkout.
-r=$(new_repo '{"project":"p","gate":"true","stackTool":"git","ticketPattern":"ABC-[0-9]+"}'); cd "$r" || exit 1
-git checkout -q -b abc-9/work; commit work; orca-lc stack add two >/dev/null; commit two
-orca-lc gate >/dev/null; orca-lc stack prs >/dev/null || fail "stack prs in the main checkout failed"; merge_all
-out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "fully merged rebase in the main checkout: $out"
-assert_contains "$out" "stack fully merged: nothing to rebase"; assert_contains "$out" "next: git checkout main"
+r=$(new_repo "$mcfg"); cd "$r" || exit 1
+git checkout -q -b abc-9/work
+merged_rebase "the main checkout"; assert_contains "$out" "next: git checkout main"
 assert_eq "$(git branch --show-current)" abc-9/two "main checkout stays on the merged branch"
 assert_eq "$(git config --get-regexp '^branch\.abc-9/.*\.orcaparent$')" "" "no stack config left in the main checkout"
 # A worktree made by hand, outside any ticket's wt_dir: worktree down would not find it, so git removes it.
 # Its path has a space: the hint quotes it, so it pastes as one argument.
-r=$(new_repo '{"project":"p","gate":"true","stackTool":"git","ticketPattern":"ABC-[0-9]+"}'); cd "$r" || exit 1
+r=$(new_repo "$mcfg"); cd "$r" || exit 1
 w="$(dirname "$r")/else where"; git worktree add -q "$w" -b work; cd "$w" || exit 1
-commit work; orca-lc stack add two >/dev/null; commit two
-orca-lc gate >/dev/null; orca-lc stack prs >/dev/null || fail "stack prs in a hand-made worktree failed"; merge_all
-out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "fully merged rebase in a hand-made worktree: $out"
+merged_rebase "a hand-made worktree"
 assert_contains "$out" "next: git worktree remove $(dirname "$(pwd -P)")/else\\ where"; assert_not_contains "$out" "worktree down"
 
 # ---- a hand-rebase leaves orcaParentTip stale: the upstream falls back to the old parent branch
