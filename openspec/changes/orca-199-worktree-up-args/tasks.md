@@ -2,6 +2,7 @@
 
 - [x] 1.1 `cmd_worktree` `up`: replace the `$1`/`$2` reads and the `--stack` scan with the loop in design.md "Parsing"; keep the rest of `up` unchanged.
 - [x] 1.2 `cmd_worktree` `down`: same loop with `--force`; keep the rest of `down` unchanged.
+- [x] 1.3 `up` and `down`: every bare word takes the next slot, empty or not (a counter, not an emptiness test), so `up "" feat/x` fails `missing <ticket>` (review suggestion).
 
 ## 2. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
 
