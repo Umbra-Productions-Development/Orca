@@ -828,11 +828,12 @@ ticket_agents() { live_agents | jq -c --arg p "$1-" '[.[] | {name:(.agent_name /
 # <name>, ticket agents json on stdin: that agent's entry, empty when none.
 agent_named() { jq -c --arg n "$1" '[.[] | select(.name==$n)][0] // empty'; }
 agent_gone() { ! jq -e --arg n "$1" 'any(.[]; .name==$n)' <<<"$(ticket_agents "${1%%-*}")" >/dev/null; }
-# Sets a handoff's front-matter field, just before the closing ---; an empty value removes it.
+# Sets a handoff's front-matter field, just before the closing ---; an empty value removes it. Every line fm() would
+# read for the field goes, `key:value` with no space included, so fm() reads the new value.
 fm_set() { local tmp; tmp="$3.tmp.$$"
-  awk -v k="$1" -v v="$2" 'NR==1 {print; next}
-    !done && $0=="---" {if (v!="") print k": "v; done=1; print; next}
-    !done && ($0==k":" || index($0, k": ")==1) {next} {print}' "$3" >"$tmp" && mv "$tmp" "$3"; }
+  awk -v k="$1:" -v v="$2" 'NR==1 {print; next}
+    !done && $0=="---" {if (v!="") print k" "v; done=1; print; next}
+    !done && index($0, k)==1 {next} {print}' "$3" >"$tmp" && mv "$tmp" "$3"; }
 # <name> <ticket> <role> [--changed-from <id>]: the Claude session id herdr reports for a live agent.
 # Polled for ORCA_SID_WAIT seconds (default 10) until it is set and, with --changed-from, differs from
 # <id>: /clear starts a new Claude session, and herdr may report the old id for a moment. Nothing is

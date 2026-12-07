@@ -276,8 +276,11 @@ cp "$tmp/C.bak" "$C"
 BODY="apply job C2" run role start ABC-1 apply
 check 'a different body for a session sent an unread handoff refuses, even with its ledger file missing' '[ "$(cat "$H/rc")" = 1 ] && grep -q "already received $C (not read yet)" "$H/out" && grep -q "rerun with --new" "$H/out" && [ "$(prompts)" = 3 ] && [ "$(live_apply)" = "$C" ]'
 
+# sent and sent-to written by hand with no space after the colon: the resend rewrites them, never leaves the old line for fm() to read first.
+sed -i -E '2,/^---$/s/^(sent|sent-to): /\1:/' "$C"
 gone_apply; s0=$(starts); BODY="apply job C" run role start ABC-1 apply
 check 'a session gone before reading: the same body opens a new one and resends the same handoff' '[ "$(cat "$H/rc")" = 0 ] && [ "$(starts)" = $((s0+1)) ] && [ "$(sent_path)" = "$C" ] && [ "$(fmv sent-to "$C")" = "$(apsid)" ] && [ "$(prompts)" = 4 ]'
+check 'the resend replaces a hand-written no-space sent and sent-to, one line each' '[ "$(sed -n "2,/^---\$/p" "$C" | grep -c "^sent-to:")" = 1 ] && [ "$(sed -n "2,/^---\$/p" "$C" | grep -c "^sent:")" = 1 ]'
 gone_apply; BODY="apply job D" run role start ABC-1 apply
 D=$(sent_path)
 check 'a session gone before reading: a different body replaces the handoff without refusing' '[ "$(cat "$H/rc")" = 0 ] && [ "$(live_apply)" = "$D" ] && grep -qx "apply job D" "$D" && [ "$(prompts)" = 5 ]'
