@@ -41,6 +41,9 @@ main_root() { local c; c=$(git rev-parse --path-format=absolute --git-common-dir
 gitdir() { git rev-parse --git-dir 2>/dev/null; }
 cfgfile() { local r; r=$(root) || return 1; [ -f "$r/.orca/config.json" ] && echo "$r/.orca/config.json"; }
 cfg() { local f; f=$(cfgfile) || { echo "${2:-}"; return; }; local v; v=$(jq -r "$1 // empty" "$f" 2>/dev/null); echo "${v:-${2:-}}"; }
+# A list config key's entries, one per line, empty entries skipped. Read it with
+# `while IFS= read -r x; do …; done < <(cfg_list <key>)`, never an unquoted $(...).
+cfg_list() { local e; while IFS= read -r e; do [ -n "$e" ] || continue; printf '%s\n' "$e"; done < <(cfg ".$1[]"); }
 shared() { cfg '.sharedDir' "$(root)/.orca"; }
 ticket() { local p="${1:-$PWD}" pat; pat=$(cfg '.ticketPattern' '[A-Z]+-[0-9]+'); tkey "$( { echo "$p"; git branch --show-current 2>/dev/null; } | grep -oiE "$pat" | head -1)"; }
 # The one case a ticket takes wherever it keys shared state (handoffs, inbox, owners, identity).
@@ -561,12 +564,12 @@ stack_run() { local t="$1" dir="$2" c; c=$(cfg ".$3"); [ -n "$c" ] || return 0
 # Untracked local config the main checkout owns; a worktree points at it instead of holding a copy,
 # so editing it once in the main checkout reaches every worktree.
 wt_link() { local main="$1" dir="$2" p
-  for p in $(cfg '.linkPaths[]'); do
+  while IFS= read -r p; do
     [ -e "$main/$p" ] || continue
     if [ -L "$dir/$p" ]; then :
     elif [ -e "$dir/$p" ]; then echo "note: $dir/$p is a real file, not a link to the main checkout"
     else mkdir -p "$(dirname "$dir/$p")"; ln -s "$main/$p" "$dir/$p"; fi
-  done; }
+  done < <(cfg_list linkPaths); }
 # Dies unless a stack command can run: its first word past VAR=value prefixes is on PATH or is an
 # executable path, a relative one taken from $2 (the worktree, or the main checkout before it exists).
 stack_check() { local c w; c=$(cfg ".$1"); [ -n "$c" ] || die "--stack needs $1 in .orca/config.json"
@@ -611,7 +614,9 @@ cmd_worktree() {
       branch=$(git -C "$dir" branch --show-current)
       [ -e "$dir/.orca" ] || ln -s "$(cfg '.sharedDir' "$main/.orca")" "$dir/.orca"
       wt_link "$main" "$dir"
-      for e in $(cfg '.envFiles[]'); do [ -e "$dir/$e" ] || { [ -f "$main/$e" ] && cp "$main/$e" "$dir/$e"; }; done
+      while IFS= read -r e; do
+        [ -e "$dir/$e" ] || { [ -f "$main/$e" ] && cp "$main/$e" "$dir/$e"; }
+      done < <(cfg_list envFiles)
       local ports; ports=$(ports_for "$t")
       [ -n "$ports" ] && [ ! -e "$dir/.env.local" ] && echo "$ports" > "$dir/.env.local"
       # Keep the generated .env.local out of `git status`. info/exclude is shared by every worktree.
@@ -637,7 +642,8 @@ cmd_worktree() {
         [ "${st:-0}" -gt 0 ] || die "no merged PR for $branch; pass --force to tear down anyway"
       fi
       stack_run "$t" "$dir" stackDown
-      [ -L "$dir/.orca" ] && rm -f "$dir/.orca"; for p in $(cfg '.linkPaths[]'); do [ -L "$dir/$p" ] && rm -f "$dir/$p"; done
+      [ -L "$dir/.orca" ] && rm -f "$dir/.orca"
+      while IFS= read -r p; do [ -L "$dir/$p" ] && rm -f "$dir/$p"; done < <(cfg_list linkPaths)
       if inherdr; then local ws; ws=$(wt_ws "$dir"); [ -n "$ws" ] && herdr worktree remove --workspace "$ws" --force >/dev/null 2>&1; fi
       local main; main=$(main_root)
       [ -d "$dir" ] && git -C "$main" worktree remove --force "$dir"

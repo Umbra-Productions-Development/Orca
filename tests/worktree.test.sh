@@ -103,3 +103,27 @@ if [ -L "$d/W-2/.orca" ]; then
 elif ! { ln -s "$r/.gitignore" "$d/probe" 2>/dev/null && [ -L "$d/probe" ]; }; then
   echo "  SKIP: ln -s copies here (no native symlinks); .orca link teardown asserts skipped"
 else fail "up did not link .orca"; fi
+
+# envFiles and linkPaths entries are literal paths: a space does not split one, a glob character does not
+# expand against the directory up runs in. Decoys x.env and x.local would match the old glob expansion.
+# An empty entry is skipped: it would name the worktree root, and the entries after it still apply.
+r=$(new_repo '{"project":"p","gate":"true","envFiles":["my app.env","","*.env"],"linkPaths":["my dir/conf","","*.local"]}'); d=$(dirname "$r")
+mkdir -p "$r/my dir"
+for f in "my app.env" "*.env" x.env "my dir/conf" "*.local" x.local; do echo "$f" > "$r/$f"; done
+out=$(cd "$r" && orca-lc worktree up LIT-1 2>&1); assert_status $? 0
+assert_not_contains "$out" "is a real file" "an empty linkPaths entry was not skipped: $out"
+[ -f "$d/LIT-1/my app.env" ] || fail "envFiles entry with a space not copied: $out"
+[ -f "$d/LIT-1/*.env" ] || fail "envFiles entry '*.env' not copied as a literal path: $out"
+[ ! -e "$d/LIT-1/x.env" ] || fail "envFiles '*.env' expanded to x.env"
+[ ! -e "$d/LIT-1/x.local" ] && [ ! -L "$d/LIT-1/x.local" ] || fail "linkPaths '*.local' expanded to x.local"
+if ln -s "$r/x.env" "$d/probe-lit" 2>/dev/null && [ -L "$d/probe-lit" ]; then
+  assert_eq "$(native "$(readlink "$d/LIT-1/my dir/conf")")" "$(native "$r/my dir/conf")" "linkPaths entry with a space not linked"
+  assert_eq "$(native "$(readlink "$d/LIT-1/*.local")")" "$(native "$r/*.local")" "linkPaths entry '*.local' not linked as a literal path"
+  # Locked so `git worktree remove --force` keeps it and down's link removal can be inspected.
+  git -C "$r" worktree lock "$d/LIT-1"
+  out=$(cd "$r" && orca-lc worktree down LIT-1 --force 2>&1)
+  [ ! -e "$d/LIT-1/my dir/conf" ] && [ ! -L "$d/LIT-1/my dir/conf" ] || fail "down left the 'my dir/conf' link: $out"
+  [ ! -e "$d/LIT-1/*.local" ] && [ ! -L "$d/LIT-1/*.local" ] || fail "down left the '*.local' link: $out"
+  [ -f "$d/LIT-1/my app.env" ] || fail "down removed the copied env file: $out"
+  [ -f "$d/LIT-1/*.env" ] || fail "down removed the copied '*.env' file: $out"
+else echo "  SKIP: ln -s copies here (no native symlinks); literal linkPaths link and down asserts skipped"; fi
