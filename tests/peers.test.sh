@@ -53,8 +53,12 @@ assert_not_contains "$out" "other" "a session outside every worktree is listed: 
 echo "-- nested worktree"
 assert_eq "$(line abc2-review)" "  sidnest  abc2-review  idle  ABC-2  " "abc2-review not listed with dir ABC-2: $out"
 
+# $o is the output of the last command under test: notify_case sets it, and so do the role owner and
+# context sections, which call orca-lc directly. Each section's asserts read the $o it just set.
+o=""
+
 # notify_case <want-rc> <want-log> <notify args...>: clear the log, notify from the main checkout, check rc and log.
-# Leaves the output in $o for further asserts.
+# Sets $o to the notify output for further asserts.
 notify_case() {
   local want_rc=$1 want_log=$2 rc; shift 2
   : >"$H/log"
