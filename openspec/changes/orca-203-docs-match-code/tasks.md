@@ -80,3 +80,5 @@
 ## 11. Review fixes (round 8, review of e3988b4)
 
 - [x] 11.1 `skills/orca/SKILL.md` Handoffs and design.md Docs wording: one `--as` rule, to take over another session's handoff or when this session has no session id.
+- [x] 11.2 `proposal.md` What Changes: the triage bullet names every new case, the unclosed and empty frontmatter listed as untagged and a body-only `enforced-by: none` no longer read.
+- [x] 11.3 applyChecks, then `orca-lc gate` passes.
