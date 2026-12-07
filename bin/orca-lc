@@ -665,6 +665,12 @@ stack_branches() { local b p; b=$(git branch --show-current); [ -n "$(stack_pare
   while p=$(stack_parent "$b"); [ -n "$(stack_parent "$p")" ]; do b="$p"; done
   while [ -n "$b" ]; do echo "$b"; b=$(stack_child "$b" | head -1); done; }
 pr_state() { ghx pr list --head "$1" --state all --json state -q '.[0].state // ""' 2>/dev/null; }
+# The step after a fully merged stack. worktree down only finds a worktree at its ticket's wt_dir;
+# one made by hand elsewhere is git's to remove.
+stack_merged_next() { local t here; t=$(tupper "$(ticket)"); here=$(cd "$(root)" && pwd -P)
+  if ! linked_worktree; then echo "next: git checkout $1"
+  elif [ -n "$t" ] && [ "$(cd "$(wt_dir "$t")" 2>/dev/null && pwd -P)" = "$here" ]; then echo "next: orca-lc worktree down $t"
+  else printf 'next: git worktree remove %q\n' "$here"; fi; }
 stack_forget() { git config --unset "branch.$1.orcaParent"; git config --unset "branch.$1.orcaParentTip"; }
 cmd_stack() {
   local sub="${1:-}"; shift || true
@@ -740,12 +746,7 @@ cmd_stack() {
       # Nothing left unmerged: stay on this (merged) branch, where worktree down finds its merged PR.
       # A checkout of the base would fail in a linked worktree, the main checkout holding it.
       if [ -z "$top" ]; then
-        echo "stack fully merged: nothing to rebase"
-        # worktree down only finds a worktree at its ticket's wt_dir; one made by hand elsewhere is git's to remove.
-        local t here; t=$(tupper "$(ticket)"); here=$(cd "$(root)" && pwd -P)
-        if ! linked_worktree; then echo "next: git checkout $base"
-        elif [ -n "$t" ] && [ "$(cd "$(wt_dir "$t")" 2>/dev/null && pwd -P)" = "$here" ]; then echo "next: orca-lc worktree down $t"
-        else printf 'next: git worktree remove %q\n' "$here"; fi
+        echo "stack fully merged: nothing to rebase"; stack_merged_next "$base"
         return 0
       fi
       [ "$(pr_state "$cur")" = MERGED ] && cur="$top"
