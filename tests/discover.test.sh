@@ -78,3 +78,15 @@ assert_contains "$out" "untagged  body-by.md  body tag"
 assert_contains "$out" "none      tight.md  tight"
 orca-lc discover archive tight >/dev/null 2>&1; assert_status $? 1 "archive of an enforced-by:none file"
 assert_contains "$(orca-lc context 2>/dev/null)" "discoveries awaiting enforcement: 5 (orca-lc triage)"
+
+# discover set edits the frontmatter only: a body line is left alone, a missing line is added, and a file
+# with no frontmatter is refused
+assert_eq "$(orca-lc discover set body-by memory)" "enforced-by: memory"
+assert_eq "$(tail -1 "$dd/body-by.md")" "enforced-by: hook" "discover set rewrote a body line"
+assert_contains "$(orca-lc discover list)" "memory    body-by  body tag"
+assert_eq "$(orca-lc discover set no-by skill)" "enforced-by: skill"
+assert_eq "$(grep -c '^enforced-by:' "$dd/no-by.md")" "1" "discover set should add one enforced-by line"
+assert_contains "$(orca-lc discover list)" "skill     no-by  no tag"
+out=$(orca-lc discover set loose hook 2>&1); assert_status $? 1 "set of a file with no frontmatter"
+assert_contains "$out" "has no frontmatter"
+assert_eq "$(cat "$dd/loose.md")" "just text" "refused set changed the file"

@@ -528,6 +528,16 @@ disc_each() {
 # The one row format: <enforced-by> <name> <has-frontmatter 1|0> <rule>. enforced-by is padded to `reference`;
 # a file with frontmatter gets `  <rule>`, an empty rule included.
 disc_row() { printf '%-9s %s' "$1" "$2"; if [ "$3" = 1 ]; then printf '  %s' "$4"; fi; echo; }
+# Sets a discovery's enforced-by inside its frontmatter only: each `enforced-by:` line there is rewritten,
+# or one is added before the closing --- when there is none. A body line is never touched.
+disc_set_by() {
+  { disc_hasfm "$1" && sed -n '2,$p' "$1" | grep -q '^---$'; } || die "$1 has no frontmatter (a --- line, then --- after it); add one with rule: and enforced-by: lines"
+  local t; t=$(mktemp) || die "could not make a temporary file"
+  awk -v v="$2" 'NR == 1 { print; next }
+    !end && /^enforced-by:/ { print "enforced-by: " v; seen = 1; next }
+    !end && /^---$/ { if (!seen) print "enforced-by: " v; end = 1 }
+    { print }' "$1" > "$t" && cat "$t" > "$1"; rm -f "$t"
+}
 cmd_discover() {
   # list only reads, through disc_each, so it creates no directory and needs no path here; set and archive
   # need an existing file anyway.
@@ -536,7 +546,7 @@ cmd_discover() {
     list) [ $# -eq 1 ] || usage "discover list"; disc_each disc_row; return 0;;
     set) need slug "${2:-}"; need enforced-by "${3:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
          case "$3" in hook|skill|memory|reference|none) ;; *) usage "enforced-by must be hook|skill|memory|reference|none";; esac
-         sed -i "s/^enforced-by:.*/enforced-by: $3/" "$f"; grep -m1 '^enforced-by' "$f"; return;;
+         disc_set_by "$f" "$3"; echo "enforced-by: $(fm enforced-by "$f")"; return;;
     archive) need slug "${2:-}"; local f="$d/$2.md"; [ -f "$f" ] || die "no such discovery; the slug is its file name without .md"
          disc_unenforced "$(disc_by "$f")" && die "still enforced by nothing; set hook|skill|memory|reference first"
          mkdir -p "$d/archive"; sed -i "0,/^---$/!{0,/^---$/s//archived: $(date +%F)\n---/}" "$f"; mv "$f" "$d/archive/"; echo "$d/archive/$2.md"; return;;
