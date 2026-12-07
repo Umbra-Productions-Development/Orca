@@ -22,7 +22,7 @@
 - [x] 4.3 `discover list` prints the slug for untagged rows too; design.md and `tests/discover.test.sh` match (test lock).
 - [x] 4.4 `skills/discover/SKILL.md` step 1: say where the discovery files live, so "update that file" can be done.
 - [x] 4.5 `skills/orca/SKILL.md` "Discoveries": name `orca-lc discover list` beside `triage`.
-- [x] 4.6 `proposal.md`: the `discover list` format line matches the code (`%-9s %s  %s`).
+- [x] 4.6 `proposal.md`: the `discover list` format line matches the code (`%-9s %s%s\n`, the rule column `  <rule>` only for a file with frontmatter).
 - [x] 4.7 `tests/discover.test.sh` header names `discover list` (test lock).
 - [x] 4.8 applyChecks, then `orca-lc gate` passes.
 
@@ -71,3 +71,8 @@
 - [x] 9.3 `bin/orca-lc` `triage_row`: pass the empty value through; only `disc_row` picks the `untagged` label.
 - [x] 9.4 `proposal.md` Impact names `tests/role-sessions.test.sh`; proposal What Changes and design.md Decisions record `discover set`'s new behaviour and the empty-frontmatter boundary.
 - [x] 9.5 applyChecks, then `orca-lc gate` passes.
+
+## 10. Review fixes (round 7, review of a7b07e6)
+
+- [x] 10.1 `proposal.md` What Changes, `design.md` Decisions, `tasks.md` 4.6: the `discover list` row as the code prints it, `printf '%-9s %s%s\n'` with the rule column `  <rule>` only for a file with frontmatter; a file without frontmatter prints `untagged` padded, then `<slug>`.
+- [ ] 10.2 applyChecks, then `orca-lc gate` passes.

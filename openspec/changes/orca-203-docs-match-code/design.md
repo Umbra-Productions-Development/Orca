@@ -13,7 +13,7 @@ One change for three docs bugs triaged together (#203, #160, #111). All three re
 
 Behaviour:
 
-- Lists `"$(disc_dir)"/*.md`, not `archive/`. Each tagged file: `printf '%-9s %s  %s\n' <enforced-by> <slug> <rule>` — same column style as `triage` (`<enforced-by>` padded to the width `triage` uses for `none`/`untagged`), slug without `.md`. A file without frontmatter: `untagged  <slug>`, the same name form as tagged rows (`triage` keeps its own `<file name>` form).
+- Lists `"$(disc_dir)"/*.md`, not `archive/`. Each row: `printf '%-9s %s%s\n' <enforced-by> <slug> <rule column>`, the rule column `  <rule>` (two spaces, then the rule) for a file with frontmatter and empty for one without — same column style as `triage` (`<enforced-by>` padded to the width `triage` uses for `none`/`untagged`), slug without `.md`. A file without frontmatter: `untagged` padded, then `<slug>`, no rule column; the same name form as tagged rows (`triage` keeps its own `<file name>` form).
 - An empty or missing directory prints nothing and exits 0; `list` does not create the directory (unlike the create path, which `mkdir -p`s first — move that `mkdir -p` below the `list` branch or skip it for `list`).
 - `list` takes no arguments; extra arguments are a usage error (exit 2) like other subcommands.
 - `list` becomes a reserved word like `set` and `archive`: `orca-lc discover list "<rule>"` no longer creates a slug named `list`. Acceptable; no existing discovery uses it.
