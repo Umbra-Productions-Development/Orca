@@ -9,8 +9,8 @@ Reproduced on main at the change's base: `for e in $(jq -r '.envFiles[]' …)` o
 
 ## What Changes
 
-- The three loops read their entries one per line with `while IFS= read -r … done < <(cfg …)`, quoted throughout, so each entry is one literal path: no word splitting, no glob expansion.
-- An empty entry is skipped.
+- A new reader `cfg_list <key>` prints a list key's entries one per line. The three loops read them with `while IFS= read -r … done < <(cfg_list …)`, quoted throughout, so each entry is one literal path: no word splitting, no glob expansion.
+- An empty entry is skipped, in `cfg_list`.
 - `README.md` says `envFiles` and `linkPaths` entries are literal paths relative to the repository root, with no patterns.
 - `tests/worktree.test.sh` covers an entry with a space and an entry holding `*`, for both keys, through `up` and `down`.
 

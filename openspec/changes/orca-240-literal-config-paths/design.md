@@ -36,7 +36,7 @@ A loop body that reads stdin would swallow the remaining entries; none of the th
 
 ## Tests
 
-In `tests/worktree.test.sh` (a test edit: `orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`). One fixture: `new_repo` with config `{"project":"p","gate":"true","envFiles":["my app.env","*.env"],"linkPaths":["my dir/conf","*.local"]}`. In the main checkout, untracked: `my app.env`, a file literally named `*.env`, a decoy `x.env`, `my dir/conf`, a file literally named `*.local`, and a decoy `x.local`. `orca-lc worktree up` runs from the main checkout, so the old glob expansion reaches the decoys.
+In `tests/worktree.test.sh` (a test edit: `orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`). One fixture: `new_repo` with config `{"project":"p","gate":"true","envFiles":["my app.env","","*.env"],"linkPaths":["my dir/conf","","*.local"]}` (the empty entries are case 5's). In the main checkout, untracked: `my app.env`, a file literally named `*.env`, a decoy `x.env`, `my dir/conf`, a file literally named `*.local`, and a decoy `x.local`. `orca-lc worktree up` runs from the main checkout, so the old glob expansion reaches the decoys.
 
 1. **space, up**: the worktree holds a copy of `my app.env` and a symlink `my dir/conf` to the main checkout's `my dir/conf` (the link assert is skipped where `ln -s` copies, as the existing linkPaths case does).
 2. **glob, up**: the worktree holds `*.env` and the `*.local` link, and neither `x.env` nor `x.local`.
