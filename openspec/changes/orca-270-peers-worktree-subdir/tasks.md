@@ -28,3 +28,4 @@
 ## 6. Third review follow-ups
 
 - [x] 6.1 `design.md` "Tests": the agents table and cases match `tests/peers.test.sh` (blocked `abc10-propose`, role owner, context, recorded owner, blocked peer); case 6 also fails before the fix.
+- [x] 6.2 `proposal.md` Impact: name the `peers` help line in `bin/orca-lc`.
