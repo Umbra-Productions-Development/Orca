@@ -49,7 +49,6 @@ The section sits between `## Passes` and `## Findings`:
 
 ```
 ## Earlier findings
-Since: <sha>
 - `path:line` — <earlier claim> — <earlier tier> — resolved: <evidence>
 - `path:line` — <earlier claim> — <earlier tier> — still open: <evidence>
 ```
@@ -68,7 +67,7 @@ The `review-pipeline` capability exists only in the ORCA-3 change (`openspec/cha
 
 - Each code review writes a `Reviewed: <full sha>` line under the findings file title; the short sha in the title stays — user (Q1, recommended, accepted).
 - The header gets `Kind: code`, proposal review writes `Kind: proposal`; a code re-review starts only from an earlier code review, and proposal rounds stay with #280 — user (Q2, recommended, accepted).
-- A re-review's review paths are the paths of `git diff <sha>..HEAD` minus `reviewExcludes`; every pass gets `Since: <sha>` and that diff; evidence stays against the base and the verifier and gate stay whole-diff, whole-tree — user (Q3, recommended, accepted).
+- A re-review's review paths are the paths of `git diff <sha>` minus `reviewExcludes`; every pass gets `Since: <sha>` and that diff; evidence stays against the base and the verifier and gate stay whole-diff, whole-tree — user (Q3, recommended, accepted).
 - A recorded sha that is not an ancestor of HEAD falls back to a full review against the base, with `Since: none (<sha> not an ancestor of HEAD)`, and earlier findings still get statuses — user (Q4, recommended, accepted).
 - A `## Earlier findings` section gives every earlier finding `resolved`, `still open` or `no longer applicable` with evidence; still-open ones are carried into this round's tiers at their earlier tier — user (Q5, recommended, accepted).
 - A Should fix or Suggestion answered `Keeping it` is `resolved (kept: <reason>)`, a Blocker stays `still open`; answers are read from the handoff, commit bodies since the sha and PR threads when a PR exists, and every status is checked against the code — user (Q6, recommended, accepted).
