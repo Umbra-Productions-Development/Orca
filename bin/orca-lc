@@ -569,8 +569,31 @@ cmd_review_publish() { local t="" yes=0 a
   local b mb placed; b=$base; git rev-parse -q --verify "$b^{commit}" >/dev/null || b="origin/$base"
   mb=$(git merge-base "$b" "$sha" 2>/dev/null) || die "no merge base between $base and ${sha:0:7}"
   placed=$(jq -c --argjson h "$(diff_hunks "$mb" "$sha")" "$REVIEW_PLACE"' .findings | map(review_place($h))' <<<"$rv") || die "placement failed"
-  die "review publish: not implemented yet ($yes $placed)"
+  local pay tmp out; pay=$(jq -c --argjson f "$placed" --arg sha "$sha" --arg base "$base" --arg tb "$(jq -r .table <<<"$rv")" "$REVIEW_PAYLOAD" <<<null) \
+    || die "could not build the review"
+  jq -r --arg n "$n" --arg url "$(jq -r .url <<<"$pr")" '"PR #\($n) \($url)", "event: \(.event)", "--- body", .body,
+    "--- comments (\(.comments | length))",
+    (.comments[] | "\(.path):\(if .start_line then "\(.start_line)-" else "" end)\(.line) [\(.body | capture("^\\*\\*(?<t>[^*]+)\\*\\*").t)] \(.body | split("\n")[0] | sub("^\\*\\*[^*]+\\*\\* — "; ""))")' <<<"$pay"
+  [ "$yes" = 1 ] || { echo "preview only; rerun with --yes once the user approves"; return 0; }
+  tmp=$(mktemp) || die "mktemp failed"; printf '%s\n' "$pay" > "$tmp"
+  if out=$(ghx api --method POST "repos/{owner}/{repo}/pulls/$n/reviews" --input "$tmp" 2>"$tmp.err"); then
+    rm -f "$tmp" "$tmp.err"; jq -r '.html_url // empty' <<<"$out" 2>/dev/null || echo "$out"; return 0; fi
+  cat "$tmp.err" >&2; [ -z "$out" ] || echo "$out" >&2; rm -f "$tmp" "$tmp.err"; die "posting the review to PR #$n failed; nothing was posted"
 }
+# The review from placed findings ($f), the reviewed $sha and $base, and the passes table ($tb): APPROVE only when
+# nothing is Blocker or Should fix; body findings in tier order under "Findings outside the diff".
+REVIEW_PAYLOAD='($f | sort_by({"Blocker": 0, "Should fix": 1, "Suggestion": 2}[.tier])) as $f
+  | (if any($f[]; .tier == "Blocker" or .tier == "Should fix") then "COMMENT" else "APPROVE" end) as $ev
+  | [$f[] | select(.at == "body")] as $out
+  | {commit_id: $sha, event: $ev,
+     body: ("Reviewed at `\($sha)` against `\($base)`: \($ev)\n\n\($tb)"
+       + (if ($out | length) > 0 then "\n\n### Findings outside the diff\n" + ([$out[] | "- **\(.tier)** — `\(.loc)` — \(.claim)"
+           + (if .evidence != "" then " — \(.evidence)" else "" end) + (if .sources != "" then " — sources: \(.sources)" else "" end)] | join("\n"))
+          else "" end)),
+     comments: [$f[] | select(.at != "body")
+       | {path, line: .l2, side: "RIGHT",
+          body: ("**\(.tier)** — \(.claim)" + (if .evidence != "" then "\n\n\(.evidence)" else "" end) + (if .sources != "" then "\n\nSources: \(.sources)" else "" end))}
+         + (if .at == "multi" then {start_line: .l1, start_side: "RIGHT"} else {} end)]}'
 # diff_hunks <from> <to> -> [{path, s, e}]: the new-side line ranges of each hunk (a hunk adding no line is left out)
 diff_hunks() { git diff -U0 --no-color --no-ext-diff "$1" "$2" | awk '
   /^diff --git / { hdr = 1; p = ""; next }
