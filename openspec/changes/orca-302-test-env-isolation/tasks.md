@@ -12,5 +12,5 @@
 
 ## 4. Verify
 
-- [ ] 4.1 `tests/run.sh tests/test-env.test.sh tests/hook-session-start.test.sh` passes with `ORCA_TICKET=abc-1` exported, and fails on `hook-session-start` at the base commit with the same export (state both in the report).
-- [ ] 4.2 `orca-lc gate` passes from this ticket's tab, without the `env -u` workaround.
+- [x] 4.1 `tests/run.sh tests/test-env.test.sh tests/hook-session-start.test.sh` passes with `ORCA_TICKET=abc-1` exported, and fails on `hook-session-start` at the base commit with the same export (state both in the report).
+- [x] 4.2 `orca-lc gate` passes from this ticket's tab, without the `env -u` workaround.
