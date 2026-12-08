@@ -167,7 +167,6 @@ skipDefaultPasses: unknown pass <name>, ignored
 | orca-standards | skipped: no standardsFile |
 
 ## Earlier findings
-Since: <sha>
 - `path:line` — <earlier claim> — <earlier tier> — resolved: <evidence>
 - `path:line` — <earlier claim> — <earlier tier> — still open: <evidence>
 
