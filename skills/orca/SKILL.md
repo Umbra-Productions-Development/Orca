@@ -112,16 +112,20 @@ Subagents do not appear on the herdr board and have no tab. `orca-lc role start 
 
 ## Code review
 
-This is the review of the code after apply; proposal review keeps its own form and may write to the same findings file, which the code review overwrites. After `orca-lc evidence`, the review session:
+This is the review of the code after apply; proposal review keeps its own form and may write to the same findings file, which the code review overwrites. After `orca-lc evidence` (always against the base), the review session:
 
-1. Computes the review paths: the diff's paths since the merge-base with the base, minus those matching `reviewExcludes` from `.orca/config.json`. The `when` patterns of `reviewPasses` and `reviewChecks` match against these paths.
-2. Dispatches the default passes `orca-complexity`, `orca-spec` and `orca-standards`, minus those `skipDefaultPasses` names, then every `reviewPasses` entry, giving each the evidence path, the base and the `reviewExcludes` regex. Then runs every `reviewChecks` entry over the review paths. A review run as the `orca-review` subagent dispatches none of these agents, nor the verifier in step 3: it reports them for the orchestrator (see Apply and review as subagents). For the default passes:
+1. Reads the earlier findings file, `<gitdir>/orca-findings.md`, before writing anything, and keeps its three tiers in hand, since writing the new file overwrites it. Those tiers alone are the earlier findings; its `## Earlier findings` section is not read.
+   - No file, a `Kind:` line other than `Kind: code` or none, or no `Reviewed:` line: a first review, `Since: none (first review)`. Everything runs against the base.
+   - `Reviewed: <sha>` where `git merge-base --is-ancestor <sha> HEAD` succeeds: a re-review, `Since: <sha>`.
+   - `Reviewed: <sha>` that is not an ancestor of HEAD (rebase, force-push, unknown object): a full review against the base, `Since: none (<sha> not an ancestor of HEAD)`. The earlier findings still get statuses (see Reconcile).
+2. Computes the review paths: the diff's paths since the merge-base with the base, or in a re-review the paths of `git diff --name-only <since>`, minus those matching `reviewExcludes` from `.orca/config.json`. The `when` patterns of `reviewPasses` and `reviewChecks` match against these paths. A re-review with no review path (no change since the sha) reports each pass `skipped: no review path`, and the earlier findings still get statuses.
+3. Dispatches the default passes `orca-complexity`, `orca-spec` and `orca-standards`, minus those `skipDefaultPasses` names, then every `reviewPasses` entry, giving each the evidence path, the base and the `reviewExcludes` regex, and in a re-review `Since: <sha>`. A pass given `Since:` reads `git diff <since>` for its review paths and hunks instead of the diff since the merge-base. Then runs every `reviewChecks` entry over the review paths, with the same `Since:`. A review run as the `orca-review` subagent dispatches none of these agents, nor the verifier in step 4: it reports them for the orchestrator (see Apply and review as subagents). For the default passes:
    - A `reviewPasses` entry naming a default pass is not run again.
    - A `reviewPasses` entry naming a skipped default is not run at all.
    - A skipped default stays in the passes table as `skipped: off in skipDefaultPasses`, adding `(also in reviewPasses)` when listed there too.
    - A name in `skipDefaultPasses` that is not a default pass (a typo, `orca-verifier`) is ignored, and the findings file header gets the line `skipDefaultPasses: unknown pass <name>, ignored`.
-3. Dispatches `orca-verifier` from the ticket's worktree. Its gate run is the review's only gate run, on the ticket's stack; the session runs no gate of its own. The verifier runs the gate and the task check over the whole diff, not the review paths; a change at a path matching `reviewExcludes` is never one of its unasked-change findings, only listed as excluded.
-4. Reconciles and writes the findings file.
+4. Dispatches `orca-verifier` from the ticket's worktree. Its gate run is the review's only gate run, on the ticket's stack; the session runs no gate of its own. The verifier runs the gate and the task check over the whole diff, not the review paths, in a re-review too; a change at a path matching `reviewExcludes` is never one of its unasked-change findings, only listed as excluded.
+5. Reconciles and writes the findings file.
 
 ### Reconcile
 
@@ -133,7 +137,13 @@ Each default pass and `orca-verifier` end with a `## Findings` list, one entry p
 
 `none` means nothing found; `skipped: <reason>` means the pass did not apply. Read other `reviewPasses` and `reviewChecks` results in the same terms, restating their findings in this shape.
 
-1. Collect findings from every pass, check and the verifier.
+1. Collect findings from every pass, check and the verifier. In a review that read an earlier code review's findings (step 1 of Code review), first give each earlier finding one status, with evidence from the code:
+   - `resolved`: the code no longer shows the claim; cite what changed (a `Fixed in <sha>` answer when there is one).
+   - `resolved (kept: <reason>)`: a Should fix or Suggestion answered `Keeping it: <reason>`. A Blocker answered `Keeping it` stays `still open`.
+   - `still open`: the code still shows the claim.
+   - `no longer applicable`: the code it pointed at is gone or rewritten, so the claim has no subject.
+
+   Answers are looked for in the review handoff, the commit bodies in `<since>..HEAD` and the PR's review threads when a PR exists. An answer is a hint; the status comes from the code, and a `Fixed in` the code does not show is `still open`. Each `still open` finding joins this round's findings at its earlier tier, citing `earlier review` as a source, and goes through the steps below with them, so the verdict counts it.
 2. Check each against the code; drop any claim the code does not show.
 3. Merge: two findings are one when they point at the same file with overlapping or adjacent line ranges and share a root cause. The merged finding cites every source and takes the highest suggested tier.
 4. Tier each, starting from its suggested tier:
@@ -141,10 +151,13 @@ Each default pass and `orca-verifier` end with a `## Findings` list, one entry p
    - **Should fix**: fixed in this PR, or answered `Keeping it: <reason>`.
    - **Suggestion**: optional.
 
-The findings file is `<gitdir>/orca-findings.md` (`git rev-parse --git-dir`), overwritten by each review. It lists every pass and check with its result, or `skipped` and the reason. The `skipDefaultPasses:` header line appears only when there is an unknown name:
+The findings file is `<gitdir>/orca-findings.md` (`git rev-parse --git-dir`), overwritten by each review. Under its title, a code review writes `Kind: code`, `Reviewed:` with the full sha of the HEAD it reviewed (the title keeps the short one), and `Since:` as step 1 of Code review set it; proposal review writes `Kind: proposal` under its own title and otherwise keeps its form. A file with no `Kind:` line is not a code review. The file lists every pass and check with its result, or `skipped` and the reason. The `skipDefaultPasses:` header line appears only when there is an unknown name. `## Earlier findings` lists each earlier finding with its earlier tier and status (see Reconcile), reads `none` when the earlier review had none, and is left out of a first review:
 
 ```
-# Review — <branch> @ <sha> vs <base>
+# Review — <branch> @ <short sha> vs <base>
+Kind: code
+Reviewed: <full sha of HEAD>
+Since: <full sha> | none (first review) | none (<sha> not an ancestor of HEAD)
 skipDefaultPasses: unknown pass <name>, ignored
 
 ## Passes
@@ -152,6 +165,10 @@ skipDefaultPasses: unknown pass <name>, ignored
 |---|---|
 | orca-complexity | 2 findings |
 | orca-standards | skipped: no standardsFile |
+
+## Earlier findings
+- `path:line` — <earlier claim> — <earlier tier> — resolved: <evidence>
+- `path:line` — <earlier claim> — <earlier tier> — still open: <evidence>
 
 ## Findings
 ### Blocker
