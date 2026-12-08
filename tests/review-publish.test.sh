@@ -66,6 +66,12 @@ assert_eq "$(sed -n '/^### Findings outside the diff$/,$p' <<<"$b" | sed 1d)" "$
   '- **Blocker** — `—` — no tests — none under tests — sources: orca-spec' \
   '- **Suggestion** — `a.sh:9` — outside — e3 — sources: s3' \
   '- **Suggestion** — `README:1` — not in diff — e4 — sources: s4')" "placement: body findings: $b"
+# a stale local main (behind origin/main) does not widen the diff: the base resolves to origin/main first
+git branch -f main "$base_sha~1"
+reset; findings none none '- `a.sh:9` — outside — e3 — sources: s3'
+out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 0 "stale local main: $out"
+assert_eq "$(jq '.comments | length' "$GH_STUB/posted.json")" 0 "stale local main: placed inline: $(cat "$GH_STUB/posted.json")"
+git branch -f main "$base_sha"
 
 # 5. Stale: the PR head moved past the reviewed sha
 reset; findings none "$sf" none; pr "$base_sha" other

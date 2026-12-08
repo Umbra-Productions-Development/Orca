@@ -15,11 +15,11 @@ Every step runs with or without `--yes`; the first failure dies (exit 1) with th
 
 1. **Worktree.** List `git worktree list --porcelain`; keep the worktrees whose branch yields the ticket through `ticket` (the `ticketPattern` match, lower-cased by `tkey`) and equals `tkey <ticket>`. Exactly one: use it. None: when the current worktree's `ticket` matches, use it; otherwise die `no worktree for <ticket>`. Several: die naming each path.
 2. **Findings.** Read `$(git -C <wt> rev-parse --git-dir)/orca-findings.md`; missing: die `no findings file: <path>`. Parse the header into branch, sha and base; a header that does not parse dies naming the file. Parse the passes table (kept verbatim for the body) and the three tiers.
-3. **PR.** `ghx pr list --head <branch> --state open --json number,headRefOid,author,baseRefName,url`. None: die `no open PR for <branch>`.
+3. **PR.** `ghx pr list --head <branch> --state open --json number,headRefOid,author,url`. None: die `no open PR for <branch>`.
 4. **Fresh.** The findings sha (expanded with `git rev-parse` in the worktree) must equal `headRefOid`; otherwise die `reviewed <short> but PR head is <short>; re-review first`.
 5. **Own PR.** `ghx api user -q .login`; equal to the PR author's login: die `PR #<n> is yours; the review stays in <findings path>`.
 6. **Once.** `ghx api repos/{owner}/{repo}/pulls/<n>/reviews --paginate`; any review whose `user.login` is the gh user and `commit_id` is the reviewed sha: die `already published at <short>: <review url>`.
-7. **Placement** (below), from the diff `git -C <wt> diff -U0 <merge-base of base and sha>..<sha>`.
+7. **Placement** (below), from the diff `git -C <wt> diff -U0 <merge-base of base and sha>..<sha>`; `base` (a leading `origin/` dropped) resolves to `origin/<base>` after fetching it, else the local branch, as `pick_base` does.
 8. **Preview or post.** Print the preview (below). Without `--yes`, end with `preview only; rerun with --yes once the user approves` and exit 0. With `--yes`, write the payload to a temp file and run `ghx api --method POST repos/{owner}/{repo}/pulls/<n>/reviews --input <file>`; print the review's `html_url` on success; on failure print gh's error and exit 1.
 
 `{owner}/{repo}` is gh's own placeholder, filled from the worktree's repo.

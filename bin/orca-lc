@@ -557,7 +557,7 @@ cmd_review_publish() { local t="" yes=0 a
   local br sha base pr n head me hit
   br=$(jq -r .branch <<<"$rv") base=$(jq -r .base <<<"$rv"); sha=$(jq -r .sha <<<"$rv")
   sha=$(git rev-parse -q --verify "$sha^{commit}" 2>/dev/null) || sha=$(jq -r .sha <<<"$rv")
-  pr=$(ghx pr list --head "$br" --state open --json number,headRefOid,author,baseRefName,url) || die "gh pr list failed for $br"
+  pr=$(ghx pr list --head "$br" --state open --json number,headRefOid,author,url) || die "gh pr list failed for $br"
   pr=$(jq -c '.[0] // empty' <<<"$pr"); [ -n "$pr" ] || die "no open PR for $br"
   n=$(jq -r .number <<<"$pr") head=$(jq -r .headRefOid <<<"$pr")
   [ "$sha" = "$head" ] || die "reviewed ${sha:0:7} but PR head is ${head:0:7}; re-review first"
@@ -566,7 +566,10 @@ cmd_review_publish() { local t="" yes=0 a
   hit=$(ghx api "repos/{owner}/{repo}/pulls/$n/reviews" --paginate) || die "gh could not list the reviews of PR #$n"
   hit=$(jq -rs --arg u "$me" --arg s "$sha" '[.[][] | select(.user.login==$u and .commit_id==$s)][0] | if . then (.html_url // "-") else empty end' <<<"$hit")
   [ -z "$hit" ] || die "already published at ${sha:0:7}: $hit"
-  local b mb placed; b=$base; git rev-parse -q --verify "$b^{commit}" >/dev/null || b="origin/$base"
+  # The base resolves as pick_base does: origin/<base> after fetching it, else the local branch, since a stale
+  # local branch gives an older merge base than the PR's and hunks GitHub does not show.
+  local b mb placed; b=${base#origin/}; fetch_origin_branch "$b" || true
+  git rev-parse -q --verify "refs/remotes/origin/$b" >/dev/null && b="origin/$b"
   mb=$(git merge-base "$b" "$sha" 2>/dev/null) || die "no merge base between $base and ${sha:0:7}"
   placed=$(jq -c --argjson h "$(diff_hunks "$mb" "$sha")" "$REVIEW_PLACE"' .findings | map(review_place($h))' <<<"$rv") || die "placement failed"
   local pay tmp out; pay=$(jq -c --argjson f "$placed" --arg sha "$sha" --arg base "$base" --arg tb "$(jq -r .table <<<"$rv")" "$REVIEW_PAYLOAD" <<<null) \
