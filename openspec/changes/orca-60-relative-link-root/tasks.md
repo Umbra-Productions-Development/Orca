@@ -1,6 +1,6 @@
 ## 1. Tests first
 
-- [x] 1.1 `orca-lc test-lock on`; add the three link-mode cases of design.md "Tests" to `tests/install-keep.test.sh`; reason in the commit body; `orca-lc test-lock off`. Case 2 (and case 3's absolute path) fail on the current `install.sh`; case 1 passes.
+- [x] 1.1 `orca-lc test-lock on`; add the four link-mode cases of design.md "Tests" to `tests/install-keep.test.sh`; reason in the commit body; `orca-lc test-lock off`. Case 2 (and case 3's absolute path) fail on the current `install.sh`; case 1 passes; case 4 fails with a logical `cd` in `link_root`.
 
 ## 2. Fix
 
