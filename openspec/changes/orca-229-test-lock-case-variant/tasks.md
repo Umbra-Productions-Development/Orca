@@ -1,6 +1,6 @@
 ## 1. hooks/pretool.sh
 
-- [ ] 1.1 In `test_lock`, before the `testGlob` match, set the case flag per design.md "The match": `-i` when `m` exists and its `tr a-zA-Z A-Za-z` spelling is `-ef` the same file (trailing-newline sentinel kept), else none. Match with `grep -q${ci}E`. Add a one-line comment saying why.
+- [x] 1.1 In `test_lock`, before the `testGlob` match, set the case flag per design.md "The match": `-i` when `m` exists and its `tr a-zA-Z A-Za-z` spelling is `-ef` the same file (trailing-newline sentinel kept), else none. Match with `grep -q${ci}E`. Add a one-line comment saying why.
 
 ## 2. Docs
 
