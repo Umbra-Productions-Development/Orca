@@ -20,5 +20,5 @@
 
 ## 4. Verify
 
-- [ ] 4.1 Run the gate; it must pass.
+- [x] 4.1 Run the gate; it must pass.
 - [ ] 4.2 Verified on Linux: a preview against a real open PR of another author (no `--yes`), the output recorded in the PR body.
