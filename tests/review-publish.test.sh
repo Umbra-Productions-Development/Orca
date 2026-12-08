@@ -130,3 +130,16 @@ assert_contains "$(cat "$GH_STUB/calls")" "pr list --state open --json number,ti
 wt2="$(dirname "$r")/wt-t1-other"; git worktree add -q -b t-1/other "$wt2" t-1/work
 reset; out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 1 "several worktrees: $out"
 assert_contains "$out" "several worktrees for T-1"; assert_contains "$out" "$(native "$wt")"; assert_contains "$out" "$(native "$wt2")"; no_post "several worktrees"
+
+# 13. A large diff: the hunk list passes Linux's 128 KiB cap on one argument, yet placement and the post work
+git worktree remove -f "$wt2"; big="$wt/a-file-with-a-long-name-so-each-hunk-weighs-more-in-the-hunk-list-that-placement-reads.txt"
+seq 1 6000 > "$big"; git -C "$wt" add .; git -C "$wt" commit -qm big; git -C "$wt" push -q origin t-1/work:main 2>/dev/null
+seq 1 6000 | awk 'NR % 2 { print "x" NR; next } { print }' > "$big"; git -C "$wt" commit -qam bigger; sha=$(git -C "$wt" rev-parse HEAD)
+[ "$(git -C "$wt" diff -U0 HEAD~1 HEAD | grep -c '^@@')" -ge 3000 ] || fail "large diff: too few hunks"
+reset; findings none "- \`$(basename "$big"):5999\` — last hunk — e — sources: s" none "$wt"
+out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 0 "large diff: $out"
+assert_eq "$(jq -c '[.comments[] | {line}]' "$GH_STUB/posted.json")" '[{"line":5999}]' "large diff: $(head -c 500 "$GH_STUB/posted.json")"
+# its temp files go on success and on failure
+left=$(ls -A "$TMPDIR"); touch "$GH_STUB/post-fails"
+out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 1 "large diff, post fails: $out"
+assert_eq "$(ls -A "$TMPDIR")" "$left" "large diff: temp files left behind"
