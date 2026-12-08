@@ -9,7 +9,7 @@
 Just before the glob match, decide the case flag from the filesystem itself:
 
 1. If `m` does not exist, keep `grep -qE`. A missing file overwrites no test.
-2. Otherwise compute the swapped spelling `s`: `m` with ASCII letters swapped (`tr a-zA-Z A-Za-z`). Guard against `$(...)` stripping a trailing newline in the name (append and strip a sentinel `x`, as `abspath` does).
+2. Otherwise compute the swapped spelling `s`: `m` with ASCII letters swapped (`tr a-zA-Z A-Za-z`). Guard against `$(...)` stripping a trailing newline in the name (append and strip a sentinel `.`, which `tr` leaves alone; a letter such as `x` would be swapped and not stripped).
 3. If `[ "$s" -ef "$m" ]`, the path resolves case-insensitively: match with `grep -qiE`. Else `grep -qE`.
 
 This is bash 3.2 safe (no `${m~~}`), needs no `uname` branch, and covers directory components as well as the basename, since every letter in the path is swapped. A path with no letters swaps to itself and gets `-i`, which is harmless: a letter-free path matches a glob the same way either way.
@@ -18,8 +18,13 @@ This is bash 3.2 safe (no `${m~~}`), needs no `uname` branch, and covers directo
 
 In `tests/pretool-edit-lock.test.sh` (a test edit: `orca-lc test-lock on`, reason in the commit body, `test-lock off`):
 
-- Skipped unless the test's temp dir is case-insensitive (`touch a; [ -e A ]`): with `tests/a.test.sh` existing in a locked repo, Edit, Write and MultiEdit of `tests/a.TEST.sh` and `TESTS/a.test.sh` exit 2 with the block reason; after `test-lock on`, they exit 0.
-- Run everywhere: on a case-sensitive filesystem, Edit of `src/a.TEST.sh` with the glob `\.test\.sh$` and no such file exits 0; on a case-insensitive one the case is skipped. (Guards against `-i` being applied unconditionally.)
+Two locked repos, each with a case-sensitive glob that matches only one part of the path, so the basename and a directory are each tested alone (one repo matching both would let either part carry the match and hide a miss in the other):
+
+- `base`: glob `\.test\.sh$`, existing test `src/a.test.sh`; the case variant is the basename `src/a.TEST.sh`.
+- `dir`: glob `[/\\]tests[/\\]`, existing test `tests/a.sh`; the case variant is the directory `TESTS/a.sh`.
+
+- Skipped unless the test's temp dir is case-insensitive (`[ -e src/A.TEST.SH ]` in `base`): Edit, Write and MultiEdit of `src/a.TEST.sh` and `TESTS/a.sh` exit 2 with the block reason; after `test-lock on`, they exit 0.
+- Otherwise (case-sensitive filesystem): Edit of `src/b.TEST.sh`, which does not exist, exits 0; then `src/a.TEST.sh` is created beside the test and its Edit exits 0 too. (Guards against `-i` being applied unconditionally.)
 
 On this Linux machine the case-insensitive cases skip; the issue's "Verified on macOS" box stays unchecked until someone runs the gate on macOS.
 
