@@ -125,3 +125,8 @@ out=$(orca-lc review 2>&1); assert_status $? 2 "review alone: $out"
 out=$(orca-lc review foo 2>&1); assert_status $? 2 "review foo: $out"
 reset; out=$(orca-lc review-queue 2>&1)
 assert_contains "$(cat "$GH_STUB/calls")" "pr list --state open --json number,title,author,isDraft,reviews,updatedAt" "review-queue did not run cmd_review_queue"
+
+# 12. Several worktrees carry the ticket: refused, naming each, nothing posted
+wt2="$(dirname "$r")/wt-t1-other"; git worktree add -q -b t-1/other "$wt2" t-1/work
+reset; out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 1 "several worktrees: $out"
+assert_contains "$out" "several worktrees for T-1"; assert_contains "$out" "$(native "$wt")"; assert_contains "$out" "$(native "$wt2")"; no_post "several worktrees"
