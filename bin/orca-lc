@@ -566,8 +566,24 @@ cmd_review_publish() { local t="" yes=0 a
   hit=$(ghx api "repos/{owner}/{repo}/pulls/$n/reviews" --paginate) || die "gh could not list the reviews of PR #$n"
   hit=$(jq -rs --arg u "$me" --arg s "$sha" '[.[][] | select(.user.login==$u and .commit_id==$s)][0] | if . then (.html_url // "-") else empty end' <<<"$hit")
   [ -z "$hit" ] || die "already published at ${sha:0:7}: $hit"
-  die "review publish: not implemented yet ($yes $base)"
+  local b mb placed; b=$base; git rev-parse -q --verify "$b^{commit}" >/dev/null || b="origin/$base"
+  mb=$(git merge-base "$b" "$sha" 2>/dev/null) || die "no merge base between $base and ${sha:0:7}"
+  placed=$(jq -c --argjson h "$(diff_hunks "$mb" "$sha")" "$REVIEW_PLACE"' .findings | map(review_place($h))' <<<"$rv") || die "placement failed"
+  die "review publish: not implemented yet ($yes $placed)"
 }
+# diff_hunks <from> <to> -> [{path, s, e}]: the new-side line ranges of each hunk (a hunk adding no line is left out)
+diff_hunks() { git diff -U0 --no-color --no-ext-diff "$1" "$2" | awk '
+  /^diff --git / { hdr = 1; p = ""; next }
+  hdr && /^\+\+\+ / { p = substr($0, 5); if (p == "/dev/null") p = ""; else sub(/^b\//, "", p); next }
+  /^@@ / && p != "" { hdr = 0; split($3, a, ","); s = substr(a[1], 2) + 0; d = (2 in a) ? a[2] + 0 : 1
+    if (d > 0) printf "%s\t%d\t%d\n", p, s, s + d - 1 }' | jq -cRs 'split("\n") | map(select(. != "") | split("\t") | {path: .[0], s: (.[1]|tonumber), e: (.[2]|tonumber)})'; }
+# review_place($h): a finding gets at = multi (start and end in one hunk), line (its end in a hunk) or body.
+REVIEW_PLACE='def review_place($h): . as $f
+  | def hunk($l): [$h[] | select(.path == $f.path and .s <= $l and $l <= .e)][0];
+  if $f.path == null then . + {at: "body"}
+  else (hunk($f.l1)) as $a | (hunk($f.l2)) as $z
+    | if $f.l1 != $f.l2 and $a != null and $a == $z then . + {at: "multi"}
+      elif $z != null then . + {at: "line"} else . + {at: "body"} end end;'
 # findings_parse <file> -> {branch, sha, base, table, findings: [{tier, loc, path, l1, l2, claim, evidence, sources}]}
 # from the layout the skill's Reconcile gives; anything else dies naming the file.
 findings_parse() { local f="$1" l st="" tier="" br="" sha="" base="" table="" fs=() rest loc path l1 l2 claim ev src seen=""

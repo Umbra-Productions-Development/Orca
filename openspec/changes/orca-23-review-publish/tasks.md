@@ -4,7 +4,7 @@
 - [x] 1.2 Worktree lookup from the ticket (design.md "Steps" 1).
 - [x] 1.3 Findings parse: header, passes table, three tiers, `—` locations; die on a missing or unparseable file (Steps 2).
 - [x] 1.4 PR lookup, fresh-sha check, own-PR check, already-published check, all through `ghx` (Steps 3–6).
-- [ ] 1.5 Placement from `git diff -U0 <merge-base>..<sha>` hunks (design.md "Placement").
+- [x] 1.5 Placement from `git diff -U0 <merge-base>..<sha>` hunks (design.md "Placement").
 - [ ] 1.6 Review body, comment bodies and event (design.md "Review content"); preview output (design.md "Preview"); `--yes` posts the payload with one `ghx api --method POST … --input`, prints `html_url`, reports gh's error on failure.
 
 ## 2. Tests
