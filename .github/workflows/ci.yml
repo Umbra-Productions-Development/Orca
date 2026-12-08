@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, stable]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      SHELLCHECK_VERSION: 0.11.0
+      SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install shellcheck
+        run: |
+          cd "$RUNNER_TEMP"
+          f=shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz
+          curl -sSfLO "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/$f"
+          echo "$SHELLCHECK_SHA256  $f" | sha256sum -c -
+          tar -xJf "$f"
+          echo "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}" >> "$GITHUB_PATH"
+      # The gate prints "shellcheck not installed, skipped" and goes on without it; this step makes that a failure here.
+      - name: Check shellcheck version
+        run: |
+          shellcheck --version
+          shellcheck --version | grep -qx "version: ${SHELLCHECK_VERSION}"
+      - name: Gate
+        run: bash scripts/gate.sh

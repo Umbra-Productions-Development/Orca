@@ -7,7 +7,7 @@ Starts after `orca-15-shellcheck-warnings` is done: `scripts/gate.sh` exists and
 
 ## 2. Workflow
 
-- [ ] 2.1 Add `.github/workflows/ci.yml` as in design.md "Workflow": job `checks`, pinned shellcheck 0.11.0 with a sha256 check, version check, then `bash scripts/gate.sh`.
+- [x] 2.1 Add `.github/workflows/ci.yml` as in design.md "Workflow": job `checks`, pinned shellcheck 0.11.0 with a sha256 check, version check, then `bash scripts/gate.sh`.
 
 ## 3. Verify (after the orchestrator pushes, when the user asks)
 
