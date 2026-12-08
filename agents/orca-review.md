@@ -22,4 +22,8 @@ Never edit code, tests, or the proposal, and never commit them: findings go to t
 
 When you need the user, stop and end with a report whose first line is `BLOCKED: <question>`. The orchestrator asks the user and continues you with the answer.
 
-End the first round with the report of the agent entries to dispatch. End the last with a report: in a code review, first the review's `Since:` line (`Since: <sha>`, or its `none (…)` form) and the count of earlier findings per status (in a review that had an earlier code review); then the findings file path, the verdict, each should-fix finding in one line, and the verifier's gate result.
+End the first round with the report of the agent entries to dispatch. End the last with a report of the findings file path, the verdict, each should-fix finding in one line, and the verifier's gate result. What opens it depends on the review:
+
+- A proposal review: nothing before the findings file path; it has no `Since:` line.
+- A first code review: `Since: none (first review)`.
+- A code re-review: its `Since:` line (`Since: <sha>`, or `Since: none (<sha> not an ancestor of HEAD)` in the fallback), then the count of earlier findings per status.
