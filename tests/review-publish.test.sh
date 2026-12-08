@@ -143,3 +143,9 @@ assert_eq "$(jq -c '[.comments[] | {line}]' "$GH_STUB/posted.json")" '[{"line":5
 left=$(ls -A "$TMPDIR"); touch "$GH_STUB/post-fails"
 out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 1 "large diff, post fails: $out"
 assert_eq "$(ls -A "$TMPDIR")" "$left" "large diff: temp files left behind"
+
+# 14. Paths git prints apart: one holding a space (+++ ends in a TAB) and a UTF-8 one (C-quoted unless quotePath is off)
+printf '1\n' > "$wt/f b.txt"; printf '1\n' > "$wt/ç.txt"; git -C "$wt" add .; git -C "$wt" commit -qm paths; sha=$(git -C "$wt" rev-parse HEAD)
+reset; findings none "$(printf '%s\n' '- `f b.txt:1` — space — e — sources: s' '- `ç.txt:1` — utf8 — e — sources: s')" none "$wt"
+out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 0 "paths: $out"
+assert_eq "$(jq -c '[.comments[] | {path, line}]' "$GH_STUB/posted.json")" '[{"path":"f b.txt","line":1},{"path":"ç.txt","line":1}]' "paths: $(cat "$GH_STUB/posted.json")"

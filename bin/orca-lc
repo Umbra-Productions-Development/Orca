@@ -245,6 +245,17 @@ leak_scan() { # <list>...; stdin: "<where>\t<text>" lines; prints one line per b
     }
   ' "$@" -
 }
+# awk unq(s): a path as git prints it, C-quoted or not, unquoted; an octal or control escape becomes a space.
+AWK_UNQ='function unq(s,   o, i, ch) {
+  if (substr(s, 1, 1) != "\"") return s
+  s = substr(s, 2, length(s) - 2); o = ""
+  for (i = 1; i <= length(s); i++) {
+    ch = substr(s, i, 1)
+    if (ch == "\\") { ch = substr(s, ++i, 1); if (ch ~ /[0-7]/) { ch = " "; i += 2 } else if (ch ~ /[abfnrtv]/) ch = " " }
+    o = o ch
+  }
+  return o
+}'
 leak_commits() { # <branch> <git log args>...: the branch name, then per commit its people, message, paths and added lines
   local b="$1" cs c p; shift
   # A failed git log must not read as clean: exit 2, without echoing the range git would name.
@@ -260,17 +271,7 @@ leak_commits() { # <branch> <git log args>...: the branch name, then per commit 
     # The +++ path only says which file an added line belongs to, and counts only in a file header (after
     # diff --git and its --- line), so an added line that starts with "++ " is not read as one. It comes back
     # unquoted (git C-quotes tabs, newlines, quotes and backslashes even with quotePath off), escapes as spaces.
-    git -c core.quotePath=false show --format= -p --no-renames --src-prefix=a/ --dst-prefix=b/ "$c" | awk -v c="$c" '
-      function unq(s,   o, i, ch) {
-        if (substr(s, 1, 1) != "\"") return s
-        s = substr(s, 2, length(s) - 2); o = ""
-        for (i = 1; i <= length(s); i++) {
-          ch = substr(s, i, 1)
-          if (ch == "\\") { ch = substr(s, ++i, 1); if (ch ~ /[0-7]/) { ch = " "; i += 2 } else if (ch ~ /[abfnrtv]/) ch = " " }
-          o = o ch
-        }
-        return o
-      }
+    git -c core.quotePath=false show --format= -p --no-renames --src-prefix=a/ --dst-prefix=b/ "$c" | awk -v c="$c" "$AWK_UNQ"'
       /^diff --(git|cc|combined) / { h = 1; next }
       h == 1 && /^--- / { h = 2; next }
       h == 2 && /^\+\+\+ / { f = unq(substr($0, 5)); gsub(/[\t\r\n]/, " ", f); sub(/^b\//, "", f); h = 0; next }
@@ -601,9 +602,11 @@ REVIEW_PAYLOAD='($f | sort_by({"Blocker": 0, "Should fix": 1, "Suggestion": 2}[.
           body: ("**\(.tier)** — \(.claim)" + (if .evidence != "" then "\n\n\(.evidence)" else "" end) + (if .sources != "" then "\n\nSources: \(.sources)" else "" end))}
          + (if .at == "multi" then {start_line: .l1, start_side: "RIGHT"} else {} end)]}'
 # diff_hunks <from> <to> -> [{path, s, e}]: the new-side line ranges of each hunk (a hunk adding no line is left out)
-diff_hunks() { git diff -U0 --no-color --no-ext-diff "$1" "$2" | awk '
+# git ends a +++ path holding a space with a TAB and C-quotes a path with a tab, quote or backslash (quotePath off
+# keeps UTF-8 as it is); the path is read back as the parser in leak_commits reads it.
+diff_hunks() { git -c core.quotePath=false diff -U0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ "$1" "$2" | awk "$AWK_UNQ"'
   /^diff --git / { hdr = 1; p = ""; next }
-  hdr && /^\+\+\+ / { p = substr($0, 5); if (p == "/dev/null") p = ""; else sub(/^b\//, "", p); next }
+  hdr && /^\+\+\+ / { p = substr($0, 5); sub(/\t$/, "", p); if (p == "/dev/null") p = ""; else { p = unq(p); gsub(/[\t\r\n]/, " ", p); sub(/^b\//, "", p) } next }
   /^@@ / && p != "" { hdr = 0; split($3, a, ","); s = substr(a[1], 2) + 0; d = (2 in a) ? a[2] + 0 : 1
     if (d > 0) printf "%s\t%d\t%d\n", p, s, s + d - 1 }' | jq -cRs 'split("\n") | map(select(. != "") | split("\t") | {path: .[0], s: (.[1]|tonumber), e: (.[2]|tonumber)})'; }
 # review_place($h): a finding gets at = multi (start and end in one hunk), line (its end in a hunk) or body.
