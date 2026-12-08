@@ -145,7 +145,7 @@ classify() { local s=$1 t=$2 rel=${1#"$here"/} h rh=
   if [ ! -e "$t" ]; then cls=absent; return; fi
   if [ -L "$t" ]; then
     if croot=$(link_root "$t" "$rel"); then
-      if [ "$croot" = "$here" ]; then cls=current; else cls=other; fi
+      if [ "$croot" = "$here_p" ]; then cls=current; else cls=other; fi
     else cls=kept; croot=; fi
   elif in_here "$t"; then cls=kept
   else
