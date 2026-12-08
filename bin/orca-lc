@@ -22,6 +22,7 @@ USAGE='usage: orca-lc <command> [args]
   triage                           discoveries nothing enforces yet
   tidy                             archive consumed handoffs and old inbox
   review-queue                     open PRs by others awaiting my review
+  review publish <ticket> [--yes]  post the findings file to the ticket PR as one review (preview only without --yes)
   test-lock on|off|status          allow edits to test files in this worktree
   worktree up <ticket> [branch] [--stack] | down <ticket> [--force]
   role start <ticket> <role> [--as <name>] [--replace <name>] [--new] < body
@@ -244,6 +245,17 @@ leak_scan() { # <list>...; stdin: "<where>\t<text>" lines; prints one line per b
     }
   ' "$@" -
 }
+# awk unq(s): a path as git prints it, C-quoted or not, unquoted; an octal or control escape becomes a space.
+AWK_UNQ='function unq(s,   o, i, ch) {
+  if (substr(s, 1, 1) != "\"") return s
+  s = substr(s, 2, length(s) - 2); o = ""
+  for (i = 1; i <= length(s); i++) {
+    ch = substr(s, i, 1)
+    if (ch == "\\") { ch = substr(s, ++i, 1); if (ch ~ /[0-7]/) { ch = " "; i += 2 } else if (ch ~ /[abfnrtv]/) ch = " " }
+    o = o ch
+  }
+  return o
+}'
 leak_commits() { # <branch> <git log args>...: the branch name, then per commit its people, message, paths and added lines
   local b="$1" cs c p; shift
   # A failed git log must not read as clean: exit 2, without echoing the range git would name.
@@ -259,17 +271,7 @@ leak_commits() { # <branch> <git log args>...: the branch name, then per commit 
     # The +++ path only says which file an added line belongs to, and counts only in a file header (after
     # diff --git and its --- line), so an added line that starts with "++ " is not read as one. It comes back
     # unquoted (git C-quotes tabs, newlines, quotes and backslashes even with quotePath off), escapes as spaces.
-    git -c core.quotePath=false show --format= -p --no-renames --src-prefix=a/ --dst-prefix=b/ "$c" | awk -v c="$c" '
-      function unq(s,   o, i, ch) {
-        if (substr(s, 1, 1) != "\"") return s
-        s = substr(s, 2, length(s) - 2); o = ""
-        for (i = 1; i <= length(s); i++) {
-          ch = substr(s, i, 1)
-          if (ch == "\\") { ch = substr(s, ++i, 1); if (ch ~ /[0-7]/) { ch = " "; i += 2 } else if (ch ~ /[abfnrtv]/) ch = " " }
-          o = o ch
-        }
-        return o
-      }
+    git -c core.quotePath=false show --format= -p --no-renames --src-prefix=a/ --dst-prefix=b/ "$c" | awk -v c="$c" "$AWK_UNQ"'
       /^diff --(git|cc|combined) / { h = 1; next }
       h == 1 && /^--- / { h = 2; next }
       h == 2 && /^\+\+\+ / { f = unq(substr($0, 5)); gsub(/[\t\r\n]/, " ", f); sub(/^b\//, "", f); h = 0; next }
@@ -537,6 +539,132 @@ cmd_tidy() { local days; days=$(cfg '.handoffArchiveDays' 7); local d; d="$(shar
 ghx() { if command -v direnv >/dev/null; then direnv exec "$(root)" gh "$@"; else gh "$@"; fi | { grep -v '^mise' || true; }; }
 cmd_review_queue() { local me; me=$(ghx api user -q .login 2>/dev/null)
   ghx pr list --state open --json number,title,author,isDraft,reviews,updatedAt --limit 50 2>/dev/null | jq -r --arg me "$me" '.[] | select(.isDraft|not) | select(.author.login != $me) | select([.reviews[]?.author.login] | index($me) | not) | "#\(.number)  \(.author.login)  \(.updatedAt[:10])  \(.title)"'; }
+
+cmd_review() { local sub="${1:-}"; shift || true
+  case "$sub" in
+    publish) cmd_review_publish "$@";;
+    "") usage "review: missing <subcommand>";;
+    *) usage "review: unknown subcommand '$sub'";;
+  esac
+}
+# review publish <ticket> [--yes]: the ticket worktree's findings file, posted to its branch's open PR as one
+# GitHub review. Every check runs in both modes; without --yes it only prints the preview (#23).
+cmd_review_publish() { local t="" yes=0 a
+  for a in "$@"; do case "$a" in --yes) yes=1;; -*) usage "review publish: unknown flag '$a'";; *) [ -z "$t" ] || usage "review publish: one <ticket>"; t=$a;; esac; done
+  need ticket "$t"
+  local wt ff rv; wt=$(review_wt "$t") || exit 1; cd "$wt" || die "cannot enter $wt"
+  ff="$(git rev-parse --path-format=absolute --git-dir)/orca-findings.md"; [ -f "$ff" ] || die "no findings file: $ff"
+  rv=$(findings_parse "$ff") || exit 1
+  local br sha base pr n head me hit
+  br=$(jq -r .branch <<<"$rv") base=$(jq -r .base <<<"$rv"); sha=$(jq -r .sha <<<"$rv")
+  sha=$(git rev-parse -q --verify "$sha^{commit}" 2>/dev/null) || sha=$(jq -r .sha <<<"$rv")
+  pr=$(ghx pr list --head "$br" --state open --json number,headRefOid,author,url) || die "gh pr list failed for $br"
+  pr=$(jq -c '.[0] // empty' <<<"$pr"); [ -n "$pr" ] || die "no open PR for $br"
+  n=$(jq -r .number <<<"$pr") head=$(jq -r .headRefOid <<<"$pr")
+  [ "$sha" = "$head" ] || die "reviewed ${sha:0:7} but PR head is ${head:0:7}; re-review first"
+  me=$(ghx api user -q .login) && [ -n "$me" ] || die "gh api user failed"
+  [ "$me" != "$(jq -r '.author.login' <<<"$pr")" ] || die "PR #$n is yours; the review stays in $ff"
+  hit=$(ghx api "repos/{owner}/{repo}/pulls/$n/reviews" --paginate) || die "gh could not list the reviews of PR #$n"
+  hit=$(jq -rs --arg u "$me" --arg s "$sha" '[.[][] | select(.user.login==$u and .commit_id==$s)][0] | if . then (.html_url // "-") else empty end' <<<"$hit")
+  [ -z "$hit" ] || die "already published at ${sha:0:7}: $hit"
+  # The base resolves as pick_base does: origin/<base> after fetching it, else the local branch, since a stale
+  # local branch gives an older merge base than the PR's and hunks GitHub does not show.
+  # The hunks, findings and payload reach jq and gh through files in $d, never as arguments: a large diff passes
+  # Linux's 128 KiB cap on one argument and Git Bash's 32,767-character command line. $d goes on every exit.
+  local b mb d out; d=$(mktemp -d) || die "mktemp failed"; trap 'rm -rf "'"$d"'"' EXIT
+  b=${base#origin/}; fetch_origin_branch "$b" || true
+  git rev-parse -q --verify "refs/remotes/origin/$b" >/dev/null && b="origin/$b"
+  mb=$(git merge-base "$b" "$sha" 2>/dev/null) || die "no merge base between $base and ${sha:0:7}"
+  diff_hunks "$mb" "$sha" > "$d/hunks" && printf '%s\n' "$rv" > "$d/rv" \
+    && jq -c --slurpfile h "$d/hunks" "$REVIEW_PLACE"' .findings |= map(review_place($h[0]))' "$d/rv" > "$d/placed" || die "placement failed"
+  jq -c --arg sha "$sha" --arg base "$base" '.table as $tb | .findings as $f | '"$REVIEW_PAYLOAD" "$d/placed" > "$d/pay" \
+    || die "could not build the review"
+  jq -r --arg n "$n" --arg url "$(jq -r .url <<<"$pr")" '"PR #\($n) \($url)", "event: \(.event)", "--- body", .body,
+    "--- comments (\(.comments | length))",
+    (.comments[] | "\(.path):\(if .start_line then "\(.start_line)-" else "" end)\(.line) [\(.body | capture("^\\*\\*(?<t>[^*]+)\\*\\*").t)] \(.body | split("\n")[0] | sub("^\\*\\*[^*]+\\*\\* — "; ""))")' "$d/pay"
+  [ "$yes" = 1 ] || { echo "preview only; rerun with --yes once the user approves"; return 0; }
+  if out=$(ghx api --method POST "repos/{owner}/{repo}/pulls/$n/reviews" --input "$d/pay" 2>"$d/err"); then
+    jq -r '.html_url // empty' <<<"$out" 2>/dev/null || echo "$out"; return 0; fi
+  cat "$d/err" >&2; [ -z "$out" ] || echo "$out" >&2; die "posting the review to PR #$n failed; nothing was posted"
+}
+# The review from placed findings ($f), the reviewed $sha and $base, and the passes table ($tb): APPROVE only when
+# nothing is Blocker or Should fix; body findings in tier order under "Findings outside the diff".
+REVIEW_PAYLOAD='($f | sort_by({"Blocker": 0, "Should fix": 1, "Suggestion": 2}[.tier])) as $f
+  | (if any($f[]; .tier == "Blocker" or .tier == "Should fix") then "COMMENT" else "APPROVE" end) as $ev
+  | [$f[] | select(.at == "body")] as $out
+  | {commit_id: $sha, event: $ev,
+     body: ("Reviewed at `\($sha)` against `\($base)`: \($ev)\n\n\($tb)"
+       + (if ($out | length) > 0 then "\n\n### Findings outside the diff\n" + ([$out[] | "- **\(.tier)** — `\(.loc)` — \(.claim)"
+           + (if .evidence != "" then " — \(.evidence)" else "" end) + (if .sources != "" then " — sources: \(.sources)" else "" end)] | join("\n"))
+          else "" end)),
+     comments: [$f[] | select(.at != "body")
+       | {path, line: .l2, side: "RIGHT",
+          body: ("**\(.tier)** — \(.claim)" + (if .evidence != "" then "\n\n\(.evidence)" else "" end) + (if .sources != "" then "\n\nSources: \(.sources)" else "" end))}
+         + (if .at == "multi" then {start_line: .l1, start_side: "RIGHT"} else {} end)]}'
+# diff_hunks <from> <to> -> [{path, s, e}]: the new-side line ranges of each hunk (a hunk adding no line is left out)
+# git ends a +++ path holding a space with a TAB and C-quotes a path with a tab, quote or backslash (quotePath off
+# keeps UTF-8 as it is); the path is read back as the parser in leak_commits reads it.
+diff_hunks() { git -c core.quotePath=false diff -U0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ "$1" "$2" | awk "$AWK_UNQ"'
+  /^diff --git / { hdr = 1; p = ""; next }
+  hdr && /^\+\+\+ / { p = substr($0, 5); sub(/\t$/, "", p); if (p == "/dev/null") p = ""; else { p = unq(p); gsub(/[\t\r\n]/, " ", p); sub(/^b\//, "", p) } next }
+  /^@@ / && p != "" { hdr = 0; split($3, a, ","); s = substr(a[1], 2) + 0; d = (2 in a) ? a[2] + 0 : 1
+    if (d > 0) printf "%s\t%d\t%d\n", p, s, s + d - 1 }' | jq -cRs 'split("\n") | map(select(. != "") | split("\t") | {path: .[0], s: (.[1]|tonumber), e: (.[2]|tonumber)})'; }
+# review_place($h): a finding gets at = multi (start and end in one hunk), line (its end in a hunk) or body.
+REVIEW_PLACE='def review_place($h): . as $f
+  | def hunk($l): [$h[] | select(.path == $f.path and .s <= $l and $l <= .e)][0];
+  if $f.path == null then . + {at: "body"}
+  else (hunk($f.l1)) as $a | (hunk($f.l2)) as $z
+    | if $f.l1 != $f.l2 and $a != null and $a == $z then . + {at: "multi"}
+      elif $z != null then . + {at: "line"} else . + {at: "body"} end end;'
+# findings_parse <file> -> {branch, sha, base, table, findings: [{tier, loc, path, l1, l2, claim, evidence, sources}]}
+# from the layout the skill's Reconcile gives; anything else dies naming the file.
+findings_parse() { local f="$1" l st="" tier="" br="" sha="" base="" table="" fs=() rest loc path l1 l2 claim ev src seen=""
+  local hre='^# Review — (.+) @ ([0-9a-fA-F]+) vs (.+)$' fre='^- `([^`]*)` — (.*)$' sre='^(.*) — sources: (.*)$' lre='^(.+):([0-9]+)(-([0-9]+))?$'
+  while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}
+    if [ -z "$br" ]; then [ -z "$l" ] && continue; [[ $l =~ $hre ]] || die "findings header does not parse: $f"
+      br=${BASH_REMATCH[1]} sha=${BASH_REMATCH[2]} base=${BASH_REMATCH[3]}; continue; fi
+    case "$l" in
+      '## Passes') st=passes; continue;;
+      '## Findings') st=findings; continue;;
+      '### Blocker'|'### Should fix'|'### Suggestion') [ "$st" = findings ] || die "tier outside ## Findings in $f"
+        tier=${l#'### '}; seen+="$tier;"; continue;;
+      '## '*|'### '*) st=other tier=""; continue;;
+    esac
+    case "$st" in
+      passes) [[ $l == '|'* ]] && table+="$l"$'\n';;
+      findings) [ -n "$tier" ] || continue; [ -z "$l" ] || [ "$l" = none ] && continue
+        [[ $l =~ $fre ]] || die "finding does not parse in $f: $l"
+        loc=${BASH_REMATCH[1]} rest=${BASH_REMATCH[2]} src="" ev="" path="" l1="" l2=""
+        if [[ $rest =~ $sre ]]; then rest=${BASH_REMATCH[1]} src=${BASH_REMATCH[2]}; fi
+        # sources come off the end first; then the claim ends at the first " — ", so evidence may hold one
+        if [[ $rest == *' — '* ]]; then claim=${rest%%' — '*} ev=${rest#*' — '}; else claim=$rest; fi
+        if [[ $loc =~ $lre ]]; then path=${BASH_REMATCH[1]} l1=${BASH_REMATCH[2]} l2=${BASH_REMATCH[4]:-${BASH_REMATCH[2]}}
+          # a reversed range (5-3) is read as 3-5: GitHub refuses a start_line past line for the whole review
+          [ "$((10#$l1))" -le "$((10#$l2))" ] || l1=${BASH_REMATCH[4]} l2=${BASH_REMATCH[2]}; fi
+        fs+=("$(jq -cn --arg t "$tier" --arg loc "$loc" --arg p "$path" --arg a "$l1" --arg b "$l2" --arg c "$claim" --arg e "$ev" --arg s "$src" \
+          '{tier:$t, loc:$loc, path:(if $p=="" then null else $p end), l1:($a|tonumber? // null), l2:($b|tonumber? // null), claim:$c, evidence:$e, sources:$s}')");;
+    esac
+  done < "$f"
+  [ -n "$br" ] || die "findings header does not parse: $f"
+  [ -n "$table" ] || die "no passes table in $f"
+  for l in Blocker 'Should fix' Suggestion; do [[ $seen == *"$l;"* ]] || die "no ### $l in $f"; done
+  # the table goes in first on stdin, not as an argument, which has a size cap
+  { printf '%s' "${table%$'\n'}" | jq -Rs .; printf '%s\n' ${fs[@]+"${fs[@]}"}; } | jq -cs --arg br "$br" --arg sha "$sha" --arg base "$base" \
+    '{branch:$br, sha:$sha, base:$base, table:.[0], findings:.[1:]}'
+}
+# tick_of <text> -> the ticket key in <text> alone (ticket also falls back to the current branch)
+tick_of() { tkey "$(grep -oiE "$(cfg '.ticketPattern' '[A-Z]+-[0-9]+')" <<<"$1" | head -1)"; }
+# review_wt <ticket> -> the one worktree whose branch carries the ticket; else the current worktree when its
+# ticket matches; none or several dies naming them.
+review_wt() { local k w b hits=(); k=$(tkey "$1")
+  while IFS=$'\t' read -r w b; do [ -n "$b" ] && [ "$(tick_of "$b")" = "$k" ] && hits+=("$w"); done \
+    < <(git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch /{b=$0; sub(/^branch refs\/heads\//,"",b); print w "\t" b}')
+  case ${#hits[@]} in
+    1) echo "${hits[0]}";;
+    0) [ "$(ticket)" = "$k" ] && root && return 0; die "no worktree for $1";;
+    *) die "several worktrees for $1: ${hits[*]}";;
+  esac
+}
 
 cmd_test_lock() { local f; f="$(gitdir)/orca-allow-test-edits"
   case "${1:-status}" in on) touch "$f"; echo "test edits allowed in this worktree";; off) rm -f "$f"; echo "test edits locked";; status) [ -f "$f" ] && echo unlocked || echo locked;; *) usage "test-lock on|off|status";; esac; }
@@ -1178,7 +1306,7 @@ case "$cmd" in
   context) cmd_context;; gate) cmd_gate "$@";; gate-fresh) cmd_gate_fresh;; test-affected) cmd_test_affected;; evidence) cmd_evidence "$@";;
   leak-check) cmd_leak_check "$@";;
   peers) cmd_peers;; name) cmd_name "$@";; notify) cmd_notify "$@";; inbox) cmd_inbox "$@";; handoff) cmd_handoff "$@";;
-  discover) cmd_discover "$@";; triage) cmd_triage;; tidy) cmd_tidy;; review-queue) cmd_review_queue;; test-lock) cmd_test_lock "$@";;
+  discover) cmd_discover "$@";; triage) cmd_triage;; tidy) cmd_tidy;; review-queue) cmd_review_queue;; review) cmd_review "$@";; test-lock) cmd_test_lock "$@";;
   worktree) cmd_worktree "$@";; config) cmd_config "$@";; role) cmd_role "$@";;
   stack) cmd_stack "$@";; ticket) ticket;; init) cmd_init "$@";;
   *) usage "unknown command '$cmd'";;
