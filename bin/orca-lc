@@ -22,6 +22,7 @@ USAGE='usage: orca-lc <command> [args]
   triage                           discoveries nothing enforces yet
   tidy                             archive consumed handoffs and old inbox
   review-queue                     open PRs by others awaiting my review
+  review publish <ticket> [--yes]  post the findings file to the ticket PR as one review (preview only without --yes)
   test-lock on|off|status          allow edits to test files in this worktree
   worktree up <ticket> [branch] [--stack] | down <ticket> [--force]
   role start <ticket> <role> [--as <name>] [--replace <name>] [--new] < body
@@ -537,6 +538,21 @@ cmd_tidy() { local days; days=$(cfg '.handoffArchiveDays' 7); local d; d="$(shar
 ghx() { if command -v direnv >/dev/null; then direnv exec "$(root)" gh "$@"; else gh "$@"; fi | { grep -v '^mise' || true; }; }
 cmd_review_queue() { local me; me=$(ghx api user -q .login 2>/dev/null)
   ghx pr list --state open --json number,title,author,isDraft,reviews,updatedAt --limit 50 2>/dev/null | jq -r --arg me "$me" '.[] | select(.isDraft|not) | select(.author.login != $me) | select([.reviews[]?.author.login] | index($me) | not) | "#\(.number)  \(.author.login)  \(.updatedAt[:10])  \(.title)"'; }
+
+cmd_review() { local sub="${1:-}"; shift || true
+  case "$sub" in
+    publish) cmd_review_publish "$@";;
+    "") usage "review: missing <subcommand>";;
+    *) usage "review: unknown subcommand '$sub'";;
+  esac
+}
+# review publish <ticket> [--yes]: the ticket worktree's findings file, posted to its branch's open PR as one
+# GitHub review. Every check runs in both modes; without --yes it only prints the preview (#23).
+cmd_review_publish() { local t="" yes=0 a
+  for a in "$@"; do case "$a" in --yes) yes=1;; -*) usage "review publish: unknown flag '$a'";; *) [ -z "$t" ] || usage "review publish: one <ticket>"; t=$a;; esac; done
+  need ticket "$t"
+  die "review publish: not implemented yet ($yes)"
+}
 
 cmd_test_lock() { local f; f="$(gitdir)/orca-allow-test-edits"
   case "${1:-status}" in on) touch "$f"; echo "test edits allowed in this worktree";; off) rm -f "$f"; echo "test edits locked";; status) [ -f "$f" ] && echo unlocked || echo locked;; *) usage "test-lock on|off|status";; esac; }
@@ -1178,7 +1194,7 @@ case "$cmd" in
   context) cmd_context;; gate) cmd_gate "$@";; gate-fresh) cmd_gate_fresh;; test-affected) cmd_test_affected;; evidence) cmd_evidence "$@";;
   leak-check) cmd_leak_check "$@";;
   peers) cmd_peers;; name) cmd_name "$@";; notify) cmd_notify "$@";; inbox) cmd_inbox "$@";; handoff) cmd_handoff "$@";;
-  discover) cmd_discover "$@";; triage) cmd_triage;; tidy) cmd_tidy;; review-queue) cmd_review_queue;; test-lock) cmd_test_lock "$@";;
+  discover) cmd_discover "$@";; triage) cmd_triage;; tidy) cmd_tidy;; review-queue) cmd_review_queue;; review) cmd_review "$@";; test-lock) cmd_test_lock "$@";;
   worktree) cmd_worktree "$@";; config) cmd_config "$@";; role) cmd_role "$@";;
   stack) cmd_stack "$@";; ticket) ticket;; init) cmd_init "$@";;
   *) usage "unknown command '$cmd'";;

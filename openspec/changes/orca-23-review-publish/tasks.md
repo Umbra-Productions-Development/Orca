@@ -1,6 +1,6 @@
 ## 1. Command
 
-- [ ] 1.1 `bin/orca-lc`: `cmd_review` dispatching `publish`, usage (exit 2) otherwise; `review` in the main `case` and `USAGE` line `review publish <ticket> [--yes]`. `review-queue` unchanged (design.md "Command").
+- [x] 1.1 `bin/orca-lc`: `cmd_review` dispatching `publish`, usage (exit 2) otherwise; `review` in the main `case` and `USAGE` line `review publish <ticket> [--yes]`. `review-queue` unchanged (design.md "Command").
 - [ ] 1.2 Worktree lookup from the ticket (design.md "Steps" 1).
 - [ ] 1.3 Findings parse: header, passes table, three tiers, `—` locations; die on a missing or unparseable file (Steps 2).
 - [ ] 1.4 PR lookup, fresh-sha check, own-PR check, already-published check, all through `ghx` (Steps 3–6).
