@@ -50,6 +50,10 @@ assert_eq "$(jq -r .event "$GH_STUB/posted.json")" APPROVE
 reset; findings none none none
 out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 0 "all none: $out"
 assert_eq "$(jq -c '[.event, (.comments | length)]' "$GH_STUB/posted.json")" '["APPROVE",0]' "all none: $(cat "$GH_STUB/posted.json")"
+# the claim ends at the first " — ": evidence holding one stays whole
+reset; findings none '- `a.sh:4` — claim — ev has — dash — sources: s' none
+out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 0 "dash in evidence: $out"
+assert_eq "$(jq -r '.comments[0].body' "$GH_STUB/posted.json")" "$(printf '%s\n\n%s\n\n%s' '**Should fix** — claim' 'ev has — dash' 'Sources: s')"
 
 # 4. Placement: a range in one hunk is multi-line; a range ending in a hunk anchors at its end; the rest go to the body
 reset
