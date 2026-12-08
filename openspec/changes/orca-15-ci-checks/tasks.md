@@ -3,7 +3,7 @@ Starts after `orca-15-shellcheck-warnings` is done: `scripts/gate.sh` exists and
 ## 1. Gate
 
 - [x] 1.1 `scripts/gate.sh`: add the CRLF check from design.md "Gate: line endings" before the shellcheck call. `.orca/config.json` is not edited.
-- [ ] 1.2 `bash scripts/gate.sh` and `orca-lc gate` pass.
+- [x] 1.2 `bash scripts/gate.sh` and `orca-lc gate` pass.
 
 ## 2. Workflow
 
