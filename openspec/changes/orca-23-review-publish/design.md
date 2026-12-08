@@ -66,9 +66,11 @@ event: <APPROVE|COMMENT>
 --- body
 <body>
 --- comments (<k>)
-<path>:<line or start-line> [<Tier>] <claim>
+<path>:<line> [<Tier>] <claim>
 ...
 ```
+
+A multi-line comment prints as `<path>:<start-line>-<line>`.
 
 ## Tests
 
@@ -91,6 +93,9 @@ Fixture: `new_repo` with `"ticketPattern":"T-[0-9]+"`; branch `t-1/work` with a 
 9. **Worktree lookup**: run from the main checkout while the ticket's worktree is a linked worktree made with `git worktree add`; the findings file is read from that worktree's gitdir.
 10. **POST fails**: `post-fails` set; exit 1 and gh's message is printed.
 11. **Usage**: `orca-lc review` and `orca-lc review foo` exit 2; `orca-lc review-queue` still dispatches to `cmd_review_queue`.
+12. **Several worktrees**: a second worktree on a branch carrying the ticket. Exit 1, both paths named, no POST.
+
+Round-2 review fixes added cases alongside these: every tier `none` (APPROVE, no comments), evidence holding ` — `, and a local `main` behind `origin/main`.
 
 ## Decisions
 
