@@ -79,3 +79,28 @@ The `review-pipeline` capability exists only in the ORCA-3 change (`openspec/cha
 - A since-diff over a merge from the base pulls the base's changes into the review paths; range-diff is #303.
 - The status of each earlier finding is a judgement by the review session; requiring evidence from the code for each is the guard.
 - A findings file from before this change has no `Kind:` line, so the first review after this lands is a first review.
+
+## Verification
+
+Task 4.1 was run on Linux from a scratch worktree off this branch, with reviews that followed only this branch's prose:
+
+1. A scratch branch off the change's head; one commit `b8c4555` adding `docs/scratch-note.md` with one sentence written twice.
+2. A first review by a fresh agent that read only this branch's `skills/orca/SKILL.md` (Code review, Reconcile), `agents/orca-review.md` and the three default pass agent files, with the installed skill not loaded and the passes done by the agent itself from those files. It wrote `Kind: code`, `Reviewed: b8c4555…`, `Since: none (first review)` and one Suggestion at `docs/scratch-note.md:3`.
+3. One fix commit `6b92b3a` removing the repeated sentence.
+4. A second review by another fresh agent, the same way. It chose re-review on its own (earlier `Kind: code`, earlier `Reviewed:` sha an ancestor of HEAD by `git merge-base --is-ancestor`), took its review paths and hunks from `git diff b8c4555` (1 path, 1 hunk) and gave the one earlier finding a status.
+
+Evidence, `reviewPasses`, `reviewChecks` and the verifier were skipped in the scratch run; this change leaves them as they were. The scratch branch was removed afterwards.
+
+The second findings file's header and earlier findings:
+
+```
+# Review — scratch24/demo @ 6b92b3a vs 5a681d5
+Kind: code
+Reviewed: 6b92b3a84caf8e747ec505b227f1b46f49ed43d8
+Since: b8c4555c40a300bfe21d8c050b8f2f8524b7cee5
+
+## Earlier findings
+- `docs/scratch-note.md:3` — the line states the same sentence twice — Suggestion — resolved: line 3 now reads "Run `orca-lc gate` before push." once; changed in 6b92b3a (git diff b8c4555 shows the doubled line replaced by the single sentence)
+```
+
+This run supersedes the one the commit checking task 4.1 first described, which used the installed review agents steered by a handoff rather than this branch's prose. That description also miscounted its first round: it had 8 findings, not 9, and the second round gave them 4 resolved, 2 resolved (kept) and 2 still open.
