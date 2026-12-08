@@ -624,7 +624,7 @@ case "$tool" in
     # empty ~ stays as written: set -u would abort the hook, and exit 1 lets the edit through unchecked.
     if [ -n "${HOME:-}" ]; then case "$f" in "~") f=$HOME;; "~/"*) f=$HOME/${f#"~/"};; esac; fi
     # The test-edit lock ends with return, never exit: the leak scan below must run for every edit.
-    test_lock() { local win p t n anc m froot glob ci s
+    test_lock() { local win p t n anc m froot glob grep_flags s
       [ -n "$f" ] || return 0
       # Absolute when it starts with /, or on Windows (Git Bash, MSYS, Cygwin) with a drive (C:\ or C:/) or \\
       # (UNC); anything else is relative to the payload cwd.
@@ -657,11 +657,14 @@ case "$tool" in
       froot=$(orca_root "$anc")
       [ -n "$froot" ] || return 0
       glob=$(jq -r '.testGlob // empty' "$froot/.orca/config.json")
-      # A case-insensitive filesystem lets foo.TEST.ts edit foo.test.ts: when m exists and its case-swapped
-      # spelling is the same file, match ignoring case. The trailing . keeps a name ending in a newline whole.
-      ci=""
-      if [ -e "$m" ]; then s=$(printf '%s.' "$m" | LC_ALL=C tr a-zA-Z A-Za-z); s=${s%.}; [ "$s" -ef "$m" ] && ci=i; fi
-      if [ -n "$glob" ] && grep -q${ci}E "$glob" <<<"$m" && [ ! -f "$(git -C "$anc" rev-parse --absolute-git-dir)/orca-allow-test-edits" ]; then
+      # Case-insensitive fs (m's case-swapped spelling is the same file): match ignoring case; '.' guards a trailing newline.
+      grep_flags=-qE
+      if [ -e "$m" ]; then
+        s=$(printf '%s.' "$m" | LC_ALL=C tr a-zA-Z A-Za-z)
+        s=${s%.}
+        if [ "$s" -ef "$m" ]; then grep_flags=-qiE; fi
+      fi
+      if [ -n "$glob" ] && grep "$grep_flags" "$glob" <<<"$m" && [ ! -f "$(git -C "$anc" rev-parse --absolute-git-dir)/orca-allow-test-edits" ]; then
         block "test file edit blocked. Fixing code must not weaken its checks. If the test itself is wrong or a scenario is missing, run 'orca-lc test-lock on' in the worktree that holds the file and say why in the commit body"
       fi
     }
