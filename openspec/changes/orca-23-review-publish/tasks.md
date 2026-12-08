@@ -10,7 +10,7 @@
 ## 2. Tests
 
 - [x] 2.1 `tests/stub/gh`: `pr list` fields, `api user`, reviews GET/POST, `post-fails` (design.md "Tests"; test edit under `orca-lc test-lock on`, reason in the commit body).
-- [ ] 2.2 New `tests/review-publish.test.sh` with cases 1–11 of design.md "Tests" (test edit, same rule).
+- [x] 2.2 New `tests/review-publish.test.sh` with cases 1–11 of design.md "Tests" (test edit, same rule).
 
 ## 3. Docs
 
