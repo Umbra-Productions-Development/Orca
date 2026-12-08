@@ -149,3 +149,9 @@ printf '1\n' > "$wt/f b.txt"; printf '1\n' > "$wt/ç.txt"; git -C "$wt" add .; g
 reset; findings none "$(printf '%s\n' '- `f b.txt:1` — space — e — sources: s' '- `ç.txt:1` — utf8 — e — sources: s')" none "$wt"
 out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 0 "paths: $out"
 assert_eq "$(jq -c '[.comments[] | {path, line}]' "$GH_STUB/posted.json")" '[{"path":"f b.txt","line":1},{"path":"ç.txt","line":1}]' "paths: $(cat "$GH_STUB/posted.json")"
+
+# 15. A reversed range (path:5-3) is placed as 3-5, never with start_line past line
+printf '%s\n' 1 2 3 4 5 > "$wt/r.txt"; git -C "$wt" add .; git -C "$wt" commit -qm range; sha=$(git -C "$wt" rev-parse HEAD)
+reset; findings none '- `r.txt:5-3` — reversed — e — sources: s' none "$wt"
+out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 0 "reversed range: $out"
+assert_eq "$(jq -c '[.comments[] | {line, start_line}]' "$GH_STUB/posted.json")" '[{"line":5,"start_line":3}]' "reversed range: $(cat "$GH_STUB/posted.json")"

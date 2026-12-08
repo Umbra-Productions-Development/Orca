@@ -638,7 +638,9 @@ findings_parse() { local f="$1" l st="" tier="" br="" sha="" base="" table="" fs
         if [[ $rest =~ $sre ]]; then rest=${BASH_REMATCH[1]} src=${BASH_REMATCH[2]}; fi
         # sources come off the end first; then the claim ends at the first " — ", so evidence may hold one
         if [[ $rest == *' — '* ]]; then claim=${rest%%' — '*} ev=${rest#*' — '}; else claim=$rest; fi
-        if [[ $loc =~ $lre ]]; then path=${BASH_REMATCH[1]} l1=${BASH_REMATCH[2]} l2=${BASH_REMATCH[4]:-${BASH_REMATCH[2]}}; fi
+        if [[ $loc =~ $lre ]]; then path=${BASH_REMATCH[1]} l1=${BASH_REMATCH[2]} l2=${BASH_REMATCH[4]:-${BASH_REMATCH[2]}}
+          # a reversed range (5-3) is read as 3-5: GitHub refuses a start_line past line for the whole review
+          [ "$((10#$l1))" -le "$((10#$l2))" ] || l1=${BASH_REMATCH[4]} l2=${BASH_REMATCH[2]}; fi
         fs+=("$(jq -cn --arg t "$tier" --arg loc "$loc" --arg p "$path" --arg a "$l1" --arg b "$l2" --arg c "$claim" --arg e "$ev" --arg s "$src" \
           '{tier:$t, loc:$loc, path:(if $p=="" then null else $p end), l1:($a|tonumber? // null), l2:($b|tonumber? // null), claim:$c, evidence:$e, sources:$s}')");;
     esac
