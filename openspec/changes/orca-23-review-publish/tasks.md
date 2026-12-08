@@ -15,7 +15,7 @@
 ## 3. Docs
 
 - [x] 3.1 `skills/orca/SKILL.md`: "Posting a review" names `orca-lc review publish <ticket>`, preview first, `--yes` only after the user approves in the turn, and its refusals (stale, own PR, already published); the review role's Owns line points at it.
-- [ ] 3.2 `agents/orca-review.md`: posting goes through `orca-lc review publish`, preview only unless the orchestrator relays the user's approval in the turn.
+- [x] 3.2 `agents/orca-review.md`: posting goes through `orca-lc review publish`, preview only unless the orchestrator relays the user's approval in the turn.
 - [ ] 3.3 `README.md`: a features bullet for `review publish`; `docs/daily-use.md` Review step names the command.
 
 ## 4. Verify

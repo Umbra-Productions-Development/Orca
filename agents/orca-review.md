@@ -16,7 +16,7 @@ Read the handoff file named in the prompt with the Read tool, which archives it 
 
 - For a review of the code, run `orca-lc evidence` once, then follow the skill's Code review section step by step: review paths, default passes, `reviewPasses`, `reviewChecks`, the `orca-verifier`, reconcile, and the findings file it names. The verifier's gate run is the review's only one; run no gate yourself.
 - You cannot dispatch agents. Run each skill entry yourself with the Skill tool and each `{"do": …}` entry as written. Every entry naming an agent type, the default passes and `orca-verifier` included, is `skipped: needs an agent`: list each in your report with what to give it (the evidence path, the base, the `reviewExcludes` regex) and stop before reconciling. The orchestrator dispatches them and continues you with their reports; then reconcile and write the findings file.
-- Post the review to the PR only once the user has approved it, as the skill's Posting a review section says.
+- Post the review only through `orca-lc review publish <ticket>`, as the skill's Posting a review section says. Run it without `--yes` for the preview; pass `--yes` only when the orchestrator relays the user's approval given in the current turn.
 
 Never edit code, tests, or the proposal, and never commit them: findings go to the orchestrator. Never run `install.sh`, `git push`, or `git merge`.
 
