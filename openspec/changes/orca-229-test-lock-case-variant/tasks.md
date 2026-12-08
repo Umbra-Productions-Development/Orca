@@ -9,4 +9,4 @@
 ## 3. Tests
 
 - [x] 3.1 `tests/pretool-edit-lock.test.sh`: add the cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
-- [ ] 3.2 Run `orca-lc test-affected`, then `orca-lc gate`; all pass. Note in the PR that the case-insensitive cases skipped on Linux and the macOS box is open.
+- [x] 3.2 Run `orca-lc test-affected`, then `orca-lc gate`; all pass. Note in the PR that the case-insensitive cases skipped on Linux and the macOS box is open.
