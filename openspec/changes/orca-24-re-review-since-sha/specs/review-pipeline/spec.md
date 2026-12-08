@@ -16,21 +16,11 @@ The review session SHALL write `<gitdir>/orca-findings.md` with a header naming 
 
 ### Requirement: Re-review since the recorded sha
 
-Before writing the findings file, a code review SHALL read the earlier one. When it holds `Kind: code` and a `Reviewed: <sha>` that is an ancestor of HEAD, the review SHALL be a re-review: its review paths SHALL be the paths `git diff <sha>` changes minus `reviewExcludes`, every pass and check SHALL be given `Since: <sha>` and read that diff, and the header and the report to the orchestrator SHALL cite `Since: <sha>`. Evidence SHALL still run against the base, and the verifier and gate SHALL still cover the whole diff and tree. When the recorded sha is not an ancestor of HEAD, the review SHALL run in full against the base with `Since: none (<sha> not an ancestor of HEAD)`. With no earlier code review, it SHALL write `Since: none (first review)`.
+Before writing the findings file, a code review SHALL read the earlier one. When it holds `Kind: code` and a `Reviewed: <sha>` that is an ancestor of HEAD, the review paths SHALL be the paths `git diff <sha>` changes minus `reviewExcludes`, every pass and check SHALL be given `Since: <sha>`, and the header and the report SHALL cite it. Otherwise the review SHALL run in full against the base. The verifier and gate SHALL still cover the whole diff.
 
-Each earlier finding SHALL get one status in `## Earlier findings`: `resolved`, `resolved (kept: <reason>)` for a Should fix or Suggestion answered `Keeping it`, `still open`, or `no longer applicable`, each with evidence from the code. A Blocker answered `Keeping it` SHALL be `still open`. Every `still open` finding SHALL be carried into the new tiers at its earlier tier.
-
-#### Scenario: Re-review after a fix commit
-- **WHEN** the earlier findings file has `Kind: code`, `Reviewed: abc…` and one Should fix in `src/a.sh`, and one commit since `abc…` changes only `src/a.sh` and fixes it
-- **THEN** the review paths are `src/a.sh`, every pass is given `Since: abc…`, the header reads `Since: abc…`, and `## Earlier findings` lists the Should fix as `resolved`
-
-#### Scenario: Finding left unfixed
-- **WHEN** an earlier Should fix is still shown by the code
-- **THEN** it is `still open` in `## Earlier findings`, it appears under **Should fix**, and the verdict is COMMENT
-
-#### Scenario: Blocker kept
-- **WHEN** an earlier Blocker was answered `Keeping it: <reason>` and the code still shows it
-- **THEN** it is `still open` and stays a Blocker
+#### Scenario: Scope of a re-review
+- **WHEN** the earlier findings file has `Kind: code` and `Reviewed: abc…`, and one commit since `abc…` changes only `src/a.sh`
+- **THEN** the review paths are `src/a.sh`, every pass is given `Since: abc…`, the header and the report to the orchestrator read `Since: abc…`, evidence still runs against the base, and the verifier's gate covers the whole tree
 
 #### Scenario: Rebased branch
 - **WHEN** the recorded `Reviewed:` sha is not an ancestor of HEAD
@@ -39,3 +29,19 @@ Each earlier finding SHALL get one status in `## Earlier findings`: `resolved`, 
 #### Scenario: Earlier file is a proposal review
 - **WHEN** the findings file holds `Kind: proposal`, or no `Kind:` line
 - **THEN** the code review is a first review with `Since: none (first review)` and no `## Earlier findings` section
+
+### Requirement: Status of earlier findings
+
+In a review that had an earlier code review, each earlier finding SHALL get one status in `## Earlier findings`: `resolved`, `resolved (kept: <reason>)` for a Should fix or Suggestion answered `Keeping it`, `still open`, or `no longer applicable`, each with evidence from the code. A Blocker answered `Keeping it` SHALL be `still open`. Every `still open` finding SHALL be carried into the new tiers at its earlier tier.
+
+#### Scenario: Fixed finding
+- **WHEN** an earlier Should fix in `src/a.sh` is fixed by a commit since the recorded sha
+- **THEN** `## Earlier findings` lists it as `resolved`, citing what changed
+
+#### Scenario: Finding left unfixed
+- **WHEN** an earlier Should fix is still shown by the code
+- **THEN** it is `still open` in `## Earlier findings`, it appears under **Should fix**, and the verdict is COMMENT
+
+#### Scenario: Blocker kept
+- **WHEN** an earlier Blocker was answered `Keeping it: <reason>` and the code still shows it
+- **THEN** it is `still open` and stays a Blocker
