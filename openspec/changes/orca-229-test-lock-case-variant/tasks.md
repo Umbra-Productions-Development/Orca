@@ -4,7 +4,7 @@
 
 ## 2. Docs
 
-- [ ] 2.1 `README.md` `testGlob` row: on a case-insensitive filesystem the regex is matched ignoring case, so a case-variant name of an existing test is guarded.
+- [x] 2.1 `README.md` `testGlob` row: on a case-insensitive filesystem the regex is matched ignoring case, so a case-variant name of an existing test is guarded.
 
 ## 3. Tests
 
