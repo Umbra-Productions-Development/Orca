@@ -907,14 +907,14 @@ cmd_role() {
       ! is_core_role "$r" || [ -z "$replace" ] || die "--replace is for extra sessions; $r reuses its own session"
       [ -d "$dir" ] || die "no worktree at $dir (orca-lc worktree up $t)"
       ws=$(wt_ws "$dir"); [ -n "$ws" ] || die "no herdr workspace for $dir (orca-lc worktree up $t)"
-      local slug all ag other="" old=""; slug=$(ticket_slug "$t"); name="$slug-$r"
+      local slug all ag other="" old_ag=""; slug=$(ticket_slug "$t"); name="$slug-$r"
       # git is always there; sha1sum is not (macOS ships shasum). An empty hash would match every ledger, so it dies.
       H=$(printf '%s\n' "$body" | git hash-object --stdin 2>/dev/null); [[ $H =~ ^[0-9a-f]{40,64}$ ]] || die "could not hash the handoff body (git hash-object failed)"
       # One live session per role. A rerun is idempotent: the handoff and the first prompt go out once, and the
       # received ledger says which job a session already got. Reusing a session that had a job needs --new.
       # Two phases. Checks: every refusal, the handoff's own included. Actions: /clear, or the replace and the new session.
       # A refused start therefore never costs a session its context. The checks set ag (the session to reuse),
-      # other (live extras, when this start opens one) and old (the extra --replace exits).
+      # other (live extras, when this start opens one) and old_ag (the extra --replace exits).
       local sid="" rdir led="" L="" o resume="" clear=""
       all=$(ticket_agents "$slug"); ag=$(agent_named "$name" <<<"$all")
       rdir=$(tdir "$(shared)/received" "$t")
@@ -955,11 +955,11 @@ cmd_role() {
           other=$(jq -r '.[].name' <<<"$all" | while read -r n; do is_core_role "${n#*-}" || is_orchestrator "${n#*-}" || echo "$n"; done)
           if [ -n "$other" ]; then
             { [ -n "$replace" ] && grep -qxF -- "$replace" <<<"$other"; } || die "an extra session is live on $t: $(echo $other). Rerun with --replace <name> to exit it first"
-            old=$(agent_named "$replace" <<<"$all")
-            ready_or_die "$replace" "$(jq -r '.status // empty' <<<"$old")" "retire it once it reports (orca-lc role retire $t ${replace#*-} --wait), then rerun"
-            role_tab_owned "$old" || die "the tab of $replace was not opened by role start; exit it yourself"
+            old_ag=$(agent_named "$replace" <<<"$all")
+            ready_or_die "$replace" "$(jq -r '.status // empty' <<<"$old_ag")" "retire it once it reports (orca-lc role retire $t ${replace#*-} --wait), then rerun"
+            role_tab_owned "$old_ag" || die "the tab of $replace was not opened by role start; exit it yourself"
           fi
-          [ -z "$replace" ] || [ -n "$old" ] || die "$replace is not a live extra session on $t; rerun without --replace"
+          [ -z "$replace" ] || [ -n "$old_ag" ] || die "$replace is not a live extra session on $t; rerun without --replace"
         fi
         # Read only when a session is to be opened: a bad value never blocks an already-sent rerun or a --new reuse.
         to=$(role_start_timeout) || exit 1
@@ -967,7 +967,7 @@ cmd_role() {
         local min free; min=$(cfg '.minFreeMemMb' 3000); free=$(mem_free_mb)
         # The guard stands aside when free memory is unknown (no /proc/meminfo, as on macOS) and on --replace,
         # which exits one session for each one it opens.
-        if [ -z "$old" ] && [ -n "$free" ] && [ "$free" -lt "$min" ]; then
+        if [ -z "$old_ag" ] && [ -n "$free" ] && [ "$free" -lt "$min" ]; then
           local idle; idle=$(retirable_idle "$all")
           die "only $free MB of memory available, under minFreeMemMb $min. $( [ -n "$idle" ] && echo "Idle sessions on $t to retire (orca-lc role retire $t <role>): $idle" || echo "No session on $t is idle; retire one once it reports")"
         fi
@@ -978,11 +978,11 @@ cmd_role() {
       # Actions. One that fails leaves the handoff live and unsent, so the rerun each message asks for resumes it.
       if [ -n "$clear" ]; then
         herdr agent prompt "$name" "/clear" >/dev/null 2>&1 || die "herdr refused /clear to $name"
-        herdr agent wait "$name" --until idle --until done --timeout 60000 >/dev/null 2>&1 || die "$name did not return to idle after /clear"
+        herdr agent wait "$name" --until idle --until "done" --timeout 60000 >/dev/null 2>&1 || die "$name did not return to idle after /clear"
         # The handoff is written but unsent if this dies, so a rerun with --new resumes it.
         sid=$(session_id "$name" "$t" "$r" --changed-from "$sid") || exit 1
       elif [ -z "$ag" ]; then
-        [ -z "$old" ] || exit_role_agent "$old"
+        [ -z "$old_ag" ] || exit_role_agent "$old_ag"
         local pane out; pane=$(role_tab_pane "$ws" "$r")
         [ -n "$pane" ] || pane=$(herdr tab create --workspace "$ws" --cwd "$dir" --label "$r" --env "ORCA_ROLE=$r" --env "ORCA_TICKET=$t" --no-focus | jq -r '.result.root_pane.pane_id // empty')
         [ -n "$pane" ] || die "herdr tab create returned no pane"
@@ -1018,7 +1018,7 @@ cmd_role() {
         [ "${3:-}" = --wait ] || ready_or_die "$name" "$st" "retire it once it reports, or pass --wait"
         # Bounded like every other wait here: an hour covers a long apply round.
         # herdr's wait also fails with agent_not_running when the session goes away meanwhile: nothing is left to retire.
-        if ! herdr agent wait "$name" --until idle --until done --until blocked --timeout 3600000 >/dev/null 2>&1; then
+        if ! herdr agent wait "$name" --until idle --until "done" --until blocked --timeout 3600000 >/dev/null 2>&1; then
           agent_gone "$name" && { echo "$name exited during the wait"; return 0; }
           die "$name did not settle within an hour; retire it once it reports"
         fi;;
