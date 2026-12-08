@@ -49,6 +49,7 @@ textpath() {
   done
   echo "$pre${out[*]}"
 }
+# shellcheck disable=SC2088 # "~" is matched literally on purpose; $HOME is what it is replaced with
 absdir() { case "$2" in /*) echo "$2";; "~") echo "$HOME";; "~/"*) echo "$HOME/${2#"~/"}";; *) echo "$1/$2";; esac; }
 
 # The sleep rule.
@@ -63,7 +64,7 @@ LOOP_AT='(^|[;&|({][[:space:]]*|[;&|({[:space:]](then|do|else)[[:space:]]+)'
 # server's log"). A << in quotes, in a comment or in (( )) is no heredoc; a delimiter is its word with the quoting
 # removed. st is the stack of open frames: S '..', A $'..', D "..", C $( ), P ( ), B backticks, R (( )), ( a
 # parenthesis in (( )). Masked spans [ms, me) are byte offsets.
-mask() { local LC_ALL=C; local s=$1 n=${#1} i=0 c st="" q=0 ms=() me=() hd=() o="" p=0 k seg pad
+mask() { local LC_ALL=C; local s=$1 n=${#1} i=0 c st="" q=0 ms=() me=() mhd=() o="" p=0 k seg pad
   while ((i < n)); do c=${s:i:1}
     case ${st: -1} in
       S) [ "$c" = "'" ] && _mpop;;
@@ -82,7 +83,7 @@ mask() { local LC_ALL=C; local s=$1 n=${#1} i=0 c st="" q=0 ms=() me=() hd=() o=
         '#') if ((i == 0)) || [[ ${s:i-1:1} == [[:space:]\;\&\|\(] ]]; then
                seg=${s:i}; seg=${seg%%$'\n'*}; ((q)) || { ms+=("$i"); me+=($((i+${#seg}))); }; i=$((i+${#seg}-1)); fi;;
         '<') if [ "${s:i+1:1}" = '<' ]; then if [ "${s:i+2:1}" = '<' ]; then i=$((i+2)); else _mheredoc; fi; fi;;
-        $'\n') ((${#hd[@]})) && _mbodies;;
+        $'\n') ((${#mhd[@]})) && _mbodies;;
       esac;;
     esac
     i=$((i+1))
@@ -95,7 +96,7 @@ mask() { local LC_ALL=C; local s=$1 n=${#1} i=0 c st="" q=0 ms=() me=() hd=() o=
   done
   printf '%s\n' "$o${s:p}"; }
 # mask's helpers, on its locals: open or close a quote frame (a masked span runs while any is open); read what
-# follows a $ (( ( or $(( opens a frame); read a heredoc's operator and delimiter at $i into hd; mask the bodies of
+# follows a $ (( ( or $(( opens a frame); read a heredoc's operator and delimiter at $i into mhd; mask the bodies of
 # the pending heredocs after the newline at $i.
 _mpush() { ((q)) || ms+=("$i"); q=$((q+1)); st+=$1; }
 _mpop() { st=${st%?}; q=$((q-1)); ((q)) || me+=($((i+1))); }
@@ -113,9 +114,9 @@ _mheredoc() { local j=$((i+2)) t=0 w="" x
       *) w+=$x;;
     esac; j=$((j+1))
   done
-  [ -n "$w" ] && hd+=("$t$w"); i=$((j-1)); }
+  [ -n "$w" ] && mhd+=("$t$w"); i=$((j-1)); }
 _mbodies() { local h b=$((i+1)) e l
-  for h in "${hd[@]}"; do e=$b
+  for h in "${mhd[@]}"; do e=$b
     while ((e < n)); do l=${s:e}; l=${l%%$'\n'*}
       [ "${h:0:1}" = 1 ] && l=${l#"${l%%[!$'\t']*}"}
       [ "$l" = "${h:1}" ] && break
@@ -124,7 +125,7 @@ _mbodies() { local h b=$((i+1)) e l
     ((q || e == b)) || { ms+=("$b"); me+=($((e < n ? e : n))); }
     l=${s:e}; l=${l%%$'\n'*}; b=$((e+${#l}+1))
   done
-  hd=(); i=$((b-2)); }
+  mhd=(); i=$((b-2)); }
 # after_done <text>: what follows the last 'done', or the whole text when there is none.
 after_done() { sed -E 's/.*(^|[;&|[:space:]])done([^[:alnum:]_]|$)//' <<<"$1"; }
 # from_sleep <text> <mask>: the text from its first unquoted sleep to the end; or, when that sleep sits in a loop
@@ -236,7 +237,7 @@ _tdq() {
     if [[ "${s:i+1:1}" == [\"\\\$\`] ]]; then tok+=${s:i+1:1}; i=$((i+1)); else tok+=$c; fi
   else tok+=$c
     case "$c" in
-      '$') [[ "${s:i+1:1}" == [\({] ]] && { dqs+=${s:i+1:1}; dqn=1; tok+=${s:i+1:1}; i=$((i+1)); };;
+      '$') [[ "${s:i+1:1}" == [\(\{] ]] && { dqs+=${s:i+1:1}; dqn=1; tok+=${s:i+1:1}; i=$((i+1)); };;
       '('|'{') [ -n "$dqs" ] && dqs+=$c;;
       ')'|'}') if [ -n "$dqs" ]; then case "${dqs: -1}$c" in '()'|'{}') ;; *) S_AMB=1;; esac; _tdqpop
         elif [ "$dqn" = 1 ]; then S_AMB=1; fi;;
@@ -580,8 +581,8 @@ case "$tool" in
     t=""; while IFS= read -r ct; do [ -n "$(orca_root "$ct")" ] && { t=$ct; break; }; done < <(sed -n 's/^commit //p' <<<"$tg")
     if [ -n "$t" ]; then
       # Ticket from the committed tree (its path and branch), not the identity: that falls back to the project name.
-      r=$(orca-lc name 2>/dev/null | jq -r '.role // ""'); tk=$(cd "$t" && orca-lc ticket 2>/dev/null)
-      case "$r" in ""|session|orchestrator) ;; *) [ -n "$tk" ] && advise "Once this commit lands, report it: orca-lc notify $tk --role orchestrator \"<sha> <subject>\"";; esac
+      crole=$(orca-lc name 2>/dev/null | jq -r '.role // ""'); tk=$(cd "$t" && orca-lc ticket 2>/dev/null)
+      case "$crole" in ""|session|orchestrator) ;; *) [ -n "$tk" ] && advise "Once this commit lands, report it: orca-lc notify $tk --role orchestrator \"<sha> <subject>\"";; esac
     fi
     [ -n "$root" ] || exit 0
     [ "$(jq -r '.tool_input.run_in_background // false' <<<"$in")" = true ] || sleep_rule "$cmd" "$(jq -r '.transcript_path // empty' <<<"$in")"
@@ -602,7 +603,7 @@ case "$tool" in
     # Bash reading, searching or writing files the dedicated tools cover: once per session per kind.
     [ "$(jq '.toolAdvice == false' "$root/.orca/config.json")" = true ] && exit 0   # only a JSON false, not "false"
     ta=$(tool_scan); [ -n "$ta" ] || exit 0
-    ta_kind=${ta%% *} ta_cmd=${ta#* }; ta_mk=$ta_kind; case "$ta_kind" in edit) ta_mk=write;; glob) ta_mk=search;; esac
+    ta_kind=${ta%% *} ta_cmd=${ta#* }; ta_mk=$ta_kind; case "$ta_kind" in edit) ta_mk='write';; glob) ta_mk='search';; esac
     sid=$(jq -r '.session_id // ""' <<<"$in")
     if [[ "$sid" =~ ^[A-Za-z0-9_-]+$ ]]; then
       ta_dir="$(git rev-parse --git-dir)/orca-tool-advice"
@@ -622,6 +623,7 @@ case "$tool" in
     f=$(jq -r '.tool_input.file_path // ""' <<<"$in")
     # ~ and ~/ expand to $HOME, as Claude Code does, for the test lock and the leak scan alike. With HOME unset or
     # empty ~ stays as written: set -u would abort the hook, and exit 1 lets the edit through unchecked.
+    # shellcheck disable=SC2088 # "~" is matched literally on purpose; $HOME is what it is replaced with
     if [ -n "${HOME:-}" ]; then case "$f" in "~") f=$HOME;; "~/"*) f=$HOME/${f#"~/"};; esac; fi
     # The test-edit lock ends with return, never exit: the leak scan below must run for every edit.
     test_lock() { local win p t n anc m froot glob
@@ -676,13 +678,13 @@ case "$tool" in
       done
       if [ -n "$kind" ]; then
         hits=""
-        scan() { local o s r=""; o=$(orca-lc leak-check --stdin "$1" 2>&1); s=$?
+        scan() { local o s why=""; o=$(orca-lc leak-check --stdin "$1" 2>&1); s=$?
           case $s in
             0) ;;
             1) hits+=$(grep -v '^leak-check:' <<<"$o")$'\n';;
             # Only the fixed unreadable-list line is echoed; any other output may carry a path.
-            *) r=$(grep -m1 -oE '^orca-lc: leak-check: (global|project) denylist unreadable$' <<<"$o") && r=" (${r#orca-lc: })"
-               block "$kind write blocked: leak scan failed (exit $s), write not checked$r";;
+            *) why=$(grep -m1 -oE '^orca-lc: leak-check: (global|project) denylist unreadable$' <<<"$o") && why=" (${why#orca-lc: })"
+               block "$kind write blocked: leak scan failed (exit $s), write not checked$why";;
           esac; }
         scan "$kind file name" <<<"$(basename "$f")"
         if [ "$tool" = MultiEdit ]; then
