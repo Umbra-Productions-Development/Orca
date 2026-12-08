@@ -32,6 +32,8 @@ The diff's `@@ -a,b +c,d @@` hunks give, per path, the new-side line ranges `c..
 - `path:L`: **inline** at `line: L, side: RIGHT` when `L` is in a hunk of that path; else **body**.
 - `path:L1-L2`: **inline multi-line** (`start_line: L1, start_side: RIGHT, line: L2, side: RIGHT`) when both are in the same hunk; else **inline** at `L2` when `L2` is in a hunk; else **body**.
 
+A reversed range (`L1` > `L2`) is read as `L2-L1`. A path git prints with a trailing TAB (one holding a space) or C-quoted is read back unquoted, as the leak parser reads it.
+
 ### Review content
 
 - `event`: `APPROVE` when Blocker and Should fix are both `none`, else `COMMENT`.
@@ -96,6 +98,8 @@ Fixture: `new_repo` with `"ticketPattern":"T-[0-9]+"`; branch `t-1/work` with a 
 12. **Several worktrees**: a second worktree on a branch carrying the ticket. Exit 1, both paths named, no POST.
 
 Round-2 review fixes added cases alongside these: every tier `none` (APPROVE, no comments), evidence holding ` — `, and a local `main` behind `origin/main`.
+
+Round-4 review fixes added cases 13–15: a diff whose hunk list passes the 128 KiB argument cap (posted, no temp file left after a success or a failed post), a path with a space and a UTF-8 path (both inline), and a reversed range (`start_line` 3, `line` 5).
 
 ## Decisions
 
