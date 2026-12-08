@@ -12,7 +12,7 @@ Issue #60 (found in the ORCA-28 review, PR #57) reports two install targets that
 - The "belongs to the Orca checkout at <path>" message names the resolved absolute path.
 - The other two callers of `link_root` (removing targets no longer shipped, and uninstall's `link` records) recognise relative links the same way, through the same function.
 - A dangling link stays `absent`: it is replaced by Orca's link (no code change; test added).
-- `tests/install-keep.test.sh` gains three link-mode cases: a dangling third-party link, a relative link into this checkout, and a relative link into another Orca checkout.
+- `tests/install-keep.test.sh` gains four link-mode cases: a dangling third-party link, a relative link into this checkout, a relative link into another Orca checkout, and a relative link under a symlinked config dir.
 
 ## Impact
 

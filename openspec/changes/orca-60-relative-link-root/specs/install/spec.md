@@ -18,3 +18,8 @@
 
 - **WHEN** `~/.claude/skills/orca` is a relative link into another directory holding `bin/orca-lc`, and `install.sh` runs without `--force`
 - **THEN** it exits 1, changes nothing, and names that checkout by its absolute physical path
+
+#### Scenario: Relative link under a symlinked config dir
+
+- **WHEN** `~/.claude` is a link to a physical directory, `~/.claude/skills/orca` is a relative link whose `..` reaches this checkout when taken from that physical directory and a different directory holding `bin/orca-lc` when taken as text from `~/.claude/skills`, and `install.sh` runs
+- **THEN** it exits 0, prints no `kept` line for that target, and leaves the link as it was
