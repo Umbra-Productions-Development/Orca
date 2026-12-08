@@ -112,16 +112,20 @@ Subagents do not appear on the herdr board and have no tab. `orca-lc role start 
 
 ## Code review
 
-This is the review of the code after apply; proposal review keeps its own form and may write to the same findings file, which the code review overwrites. After `orca-lc evidence`, the review session:
+This is the review of the code after apply; proposal review keeps its own form and may write to the same findings file, which the code review overwrites. After `orca-lc evidence` (always against the base), the review session:
 
-1. Computes the review paths: the diff's paths since the merge-base with the base, minus those matching `reviewExcludes` from `.orca/config.json`. The `when` patterns of `reviewPasses` and `reviewChecks` match against these paths.
-2. Dispatches the default passes `orca-complexity`, `orca-spec` and `orca-standards`, minus those `skipDefaultPasses` names, then every `reviewPasses` entry, giving each the evidence path, the base and the `reviewExcludes` regex. Then runs every `reviewChecks` entry over the review paths. A review run as the `orca-review` subagent dispatches none of these agents, nor the verifier in step 3: it reports them for the orchestrator (see Apply and review as subagents). For the default passes:
+1. Reads the earlier findings file, `<gitdir>/orca-findings.md`, before writing anything, and keeps its three tiers in hand, since writing the new file overwrites it. Those tiers alone are the earlier findings; its `## Earlier findings` section is not read.
+   - No file, a `Kind:` line other than `Kind: code` or none, or no `Reviewed:` line: a first review, `Since: none (first review)`. Everything runs against the base.
+   - `Reviewed: <sha>` where `git merge-base --is-ancestor <sha> HEAD` succeeds: a re-review, `Since: <sha>`.
+   - `Reviewed: <sha>` that is not an ancestor of HEAD (rebase, force-push, unknown object): a full review against the base, `Since: none (<sha> not an ancestor of HEAD)`. The earlier findings still get statuses (see Reconcile).
+2. Computes the review paths: the diff's paths since the merge-base with the base, or in a re-review the paths of `git diff --name-only <since>`, minus those matching `reviewExcludes` from `.orca/config.json`. The `when` patterns of `reviewPasses` and `reviewChecks` match against these paths. A re-review with no review path (no change since the sha) reports each pass `skipped: no review path`, and the earlier findings still get statuses.
+3. Dispatches the default passes `orca-complexity`, `orca-spec` and `orca-standards`, minus those `skipDefaultPasses` names, then every `reviewPasses` entry, giving each the evidence path, the base and the `reviewExcludes` regex, and in a re-review `Since: <sha>`. A pass given `Since:` reads `git diff <since>` for its review paths and hunks instead of the diff since the merge-base. Then runs every `reviewChecks` entry over the review paths, with the same `Since:`. A review run as the `orca-review` subagent dispatches none of these agents, nor the verifier in step 4: it reports them for the orchestrator (see Apply and review as subagents). For the default passes:
    - A `reviewPasses` entry naming a default pass is not run again.
    - A `reviewPasses` entry naming a skipped default is not run at all.
    - A skipped default stays in the passes table as `skipped: off in skipDefaultPasses`, adding `(also in reviewPasses)` when listed there too.
    - A name in `skipDefaultPasses` that is not a default pass (a typo, `orca-verifier`) is ignored, and the findings file header gets the line `skipDefaultPasses: unknown pass <name>, ignored`.
-3. Dispatches `orca-verifier` from the ticket's worktree. Its gate run is the review's only gate run, on the ticket's stack; the session runs no gate of its own. The verifier runs the gate and the task check over the whole diff, not the review paths; a change at a path matching `reviewExcludes` is never one of its unasked-change findings, only listed as excluded.
-4. Reconciles and writes the findings file.
+4. Dispatches `orca-verifier` from the ticket's worktree. Its gate run is the review's only gate run, on the ticket's stack; the session runs no gate of its own. The verifier runs the gate and the task check over the whole diff, not the review paths, in a re-review too; a change at a path matching `reviewExcludes` is never one of its unasked-change findings, only listed as excluded.
+5. Reconciles and writes the findings file.
 
 ### Reconcile
 
