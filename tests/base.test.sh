@@ -159,3 +159,12 @@ assert_contains "$out" "mine.txt" "no base: own change listed"
 out=$(cd "$r" && orca-lc test-affected 2>&1)
 assert_contains "$out" "mine.txt" "no base: test-affected own change"
 assert_not_contains "$out" "upstream.txt" "no base: test-affected reached past HEAD~1"
+
+# 15. evidence, explicit remote base, stale local main: only <base>..HEAD in every section (#88)
+r=$(stale_repo); om=$(git -C "$r" rev-parse origin/main)
+out=$(evidence "$r" origin/main)
+assert_contains "$out" "Base: origin/main (given)" "explicit remote base: Base line"
+assert_contains "$out" "Merge base: $om" "explicit remote base: merge base is origin/main"
+assert_contains "$out" "--base-branch $om" "explicit remote base: detect_changes gets the merge-base sha"
+assert_contains "$out" "mine.txt" "explicit remote base: own change listed"
+assert_not_contains "$out" "upstream.txt" "explicit remote base: stale local main leaked into the evidence"
