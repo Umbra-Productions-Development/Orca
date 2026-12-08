@@ -2,7 +2,7 @@
 
 - [x] 1.1 `skills/orca/SKILL.md` Code review: before step 1, read the earlier findings file and decide first review, re-review or fallback (design.md "Re-review"); step 1's review paths come from `git diff --name-only <since>` in a re-review; step 2 gives every pass and check `Since: <sha>`.
 - [x] 1.2 Reconcile: give each earlier finding a status, carry still-open ones into the tiers at their earlier tier citing `earlier review` (design.md "Earlier findings").
-- [ ] 1.3 Findings file template: `Kind:`, `Reviewed:`, `Since:` header lines and the `## Earlier findings` section; state that proposal review writes `Kind: proposal`.
+- [x] 1.3 Findings file template: `Kind:`, `Reviewed:`, `Since:` header lines and the `## Earlier findings` section; state that proposal review writes `Kind: proposal`.
 
 ## 2. Agents
 
