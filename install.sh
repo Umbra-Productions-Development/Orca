@@ -125,7 +125,7 @@ copied() { local f n=0
 # as a physical path. A relative link resolves from the link's own directory.
 link_root() { local l root; l=$(readlink "$1"); root=${l%/"$2"}
   [ "$root" != "$l" ] || return 1
-  root=$(cd "$(dirname "$1")" 2>/dev/null && cd -- "$root" 2>/dev/null && pwd -P) || return 1
+  root=$(cd "$(dirname "$1")" 2>/dev/null && CDPATH='' cd -- "$root" 2>/dev/null && pwd -P) || return 1
   [ -f "$root/bin/orca-lc" ] && printf '%s\n' "$root"; }
 
 # in_here <path>: the path, its parents resolved, lies inside this checkout (a config subdir linked into it), so it is the
