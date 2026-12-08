@@ -641,7 +641,7 @@ findings_parse() { local f="$1" l st="" tier="" br="" sha="" base="" table="" fs
   [ -n "$table" ] || die "no passes table in $f"
   for l in Blocker 'Should fix' Suggestion; do [[ $seen == *"$l;"* ]] || die "no ### $l in $f"; done
   printf '%s\n' ${fs[@]+"${fs[@]}"} | jq -cs --arg br "$br" --arg sha "$sha" --arg base "$base" --arg tb "${table%$'\n'}" \
-    '{branch:$br, sha:$sha, base:$base, table:$tb, findings:[.[] | select(. != null)]}'
+    '{branch:$br, sha:$sha, base:$base, table:$tb, findings:.}'
 }
 # tick_of <text> -> the ticket key in <text> alone (ticket also falls back to the current branch)
 tick_of() { tkey "$(grep -oiE "$(cfg '.ticketPattern' '[A-Z]+-[0-9]+')" <<<"$1" | head -1)"; }
