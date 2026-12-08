@@ -26,4 +26,4 @@ End the first round with the report of the agent entries to dispatch. End the la
 
 - A proposal review: nothing before the findings file path; it has no `Since:` line.
 - A first code review: `Since: none (first review)`.
-- A code re-review: its `Since:` line (`Since: <sha>`, or `Since: none (<sha> not an ancestor of HEAD)` in the fallback), then the count of earlier findings per status.
+- A code re-review: its `Since:` line (`Since: <sha>`, or `Since: none (<sha> not an ancestor of HEAD)` in the fallback), then the count of earlier findings per status, as `Earlier findings: <n> resolved, <n> resolved (kept), <n> still open, <n> no longer applicable`.
