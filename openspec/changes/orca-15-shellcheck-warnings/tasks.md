@@ -7,5 +7,5 @@
 
 ## 2. Gate script
 
-- [ ] 2.1 Add `scripts/gate.sh` as in design.md "The gate script" (mode 100755): today's gate checks, shellcheck at `-S warning`, `scripts/*.sh` in the file list. Do not edit `.orca/config.json`: the orchestrator does that (design.md "Transition").
+- [x] 2.1 Add `scripts/gate.sh` as in design.md "The gate script" (mode 100755): today's gate checks, shellcheck at `-S warning`, `scripts/*.sh` in the file list. Do not edit `.orca/config.json`: the orchestrator does that (design.md "Transition").
 - [ ] 2.2 `bash scripts/gate.sh` passes from the worktree root. Then, once the orchestrator reports the shared config edited, `orca-lc gate` passes.
