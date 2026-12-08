@@ -57,7 +57,7 @@ The section sits between `## Passes` and `## Findings`:
 
 ## Report
 
-The review's final report to the orchestrator opens with `Since: <sha>` (or the `none (…)` form) and adds the count of earlier findings per status.
+The review's final report to the orchestrator opens with `Since: <sha>` (or the `none (…)` form) and adds the count of earlier findings per status, as `Earlier findings: <n> resolved, <n> resolved (kept), <n> still open, <n> no longer applicable`.
 
 ## Spec delta
 
