@@ -4,7 +4,7 @@
 
 ## 2. tests/test-env.test.sh (new; same test-lock steps)
 
-- [ ] 2.1 Add the cases in design.md "Tests": with session variables and `ORCA_FOO` exported, sourcing lib.sh leaves none of them, keeps `ORCA_TEST_TMP`, and sets `HERDR_ENV=0`.
+- [x] 2.1 Add the cases in design.md "Tests": with session variables and `ORCA_FOO` exported, sourcing lib.sh leaves none of them, keeps `ORCA_TEST_TMP`, and sets `HERDR_ENV=0`.
 
 ## 3. Docs
 
