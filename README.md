@@ -137,7 +137,7 @@ Open Claude Code in the worktree. The SessionStart hook prints the session's con
 | `leakCheck` | `true`: the gate also runs `orca-lc leak-check` on commits no remote has, and a hit fails it; `discover`, `role start` and `inbox send` refuse denylisted text, and pretool blocks such writes into the shared handoffs and discoveries, and any write there it could not scan (a stale install: re-run `install.sh`). Default off |
 | `gateTimeoutMin` | Minutes before a hung gate is stopped (`ORCA_GATE_TIMEOUT`, exit 124). Fractions allowed. Default `30`; `0` or less sets no limit. Needs `timeout` or `gtimeout` on PATH; without either the limit is not enforced |
 | `testCommand` | Test runner `test-affected` calls with the affected files |
-| `testGlob` | Regex for test file paths, guarded by the test lock. Matched against the edited file's absolute physical path (links resolved), so anchor it to a directory such as `[/\\]tests[/\\]`, not to the repo root (`^tests/` never matches) |
+| `testGlob` | Regex for test file paths, guarded by the test lock. Matched against the edited file's absolute physical path (links resolved), so anchor it to a directory such as `[/\\]tests[/\\]`, not to the repo root (`^tests/` never matches). Where the file exists on a case-insensitive filesystem it is matched ignoring case, so `foo.TEST.ts` is guarded like `foo.test.ts` |
 | `sourceGlob` | Regex for source paths; when set, searches over them get pointed at the code graph |
 | `toolAdvice` | Advise when Bash reads, searches or writes files the dedicated tools cover, once per session per kind. Default `true`; `false` turns it off |
 | `ticketPattern` | Regex for ticket ids in paths and branch names |
