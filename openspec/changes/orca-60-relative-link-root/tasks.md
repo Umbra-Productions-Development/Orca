@@ -4,7 +4,7 @@
 
 ## 2. Fix
 
-- [ ] 2.1 `link_root`: resolve the stripped root from the link's directory to a physical path, per design.md "Change".
+- [x] 2.1 `link_root`: resolve the stripped root from the link's directory to a physical path, per design.md "Change".
 - [ ] 2.2 `classify`: compare `croot` with `$here_p`.
 - [ ] 2.3 `tests/run.sh tests/install-keep.test.sh` passes with the link cases running (no SKIP line); `tests/install.test.sh` and `tests/install-config-dir.test.sh` still pass.
 

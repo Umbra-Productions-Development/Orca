@@ -121,9 +121,12 @@ copied() { local f n=0
   for f in "$2"/* "$2"/.[!.]* "$2"/..?*; do [ -e "$f" ] || [ -L "$f" ] || continue
     n=1; copied "$1/${f#"$2"/}" "$f" || return 1; done
   [ $n = 1 ]; }
-# link_root <link> <rel>: the Orca checkout (a directory holding bin/orca-lc) the link points into at <rel>, if any.
+# link_root <link> <rel>: the Orca checkout (a directory holding bin/orca-lc) the link points into at <rel>, if any,
+# as a physical path. A relative link resolves from the link's own directory.
 link_root() { local l root; l=$(readlink "$1"); root=${l%/"$2"}
-  [ "$root" != "$l" ] && [ -f "$root/bin/orca-lc" ] && printf '%s\n' "$root"; }
+  [ "$root" != "$l" ] || return 1
+  root=$(cd "$(dirname "$1")" 2>/dev/null && cd -- "$root" 2>/dev/null && pwd -P) || return 1
+  [ -f "$root/bin/orca-lc" ] && printf '%s\n' "$root"; }
 
 # in_here <path>: the path, its parents resolved, lies inside this checkout (a config subdir linked into it), so it is the
 # checkout's own file and never Orca's to remove.
