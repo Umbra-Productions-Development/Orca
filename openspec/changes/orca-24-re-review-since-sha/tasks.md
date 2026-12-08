@@ -7,7 +7,7 @@
 ## 2. Agents
 
 - [x] 2.1 `agents/orca-review.md`: read the earlier findings file before writing, pass `Since:` to each listed agent entry, open the final report with `Since:` and the status counts.
-- [ ] 2.2 `agents/orca-spec.md`, `agents/orca-standards.md`, `agents/orca-complexity.md`: when given `Since: <sha>`, the review paths and hunks come from `git diff <sha>` instead of the merge-base diff.
+- [x] 2.2 `agents/orca-spec.md`, `agents/orca-standards.md`, `agents/orca-complexity.md`: when given `Since: <sha>`, the review paths and hunks come from `git diff <sha>` instead of the merge-base diff.
 
 ## 3. Docs
 
