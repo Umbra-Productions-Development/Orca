@@ -554,7 +554,19 @@ cmd_review_publish() { local t="" yes=0 a
   local wt ff rv; wt=$(review_wt "$t") || exit 1; cd "$wt" || die "cannot enter $wt"
   ff="$(git rev-parse --path-format=absolute --git-dir)/orca-findings.md"; [ -f "$ff" ] || die "no findings file: $ff"
   rv=$(findings_parse "$ff") || exit 1
-  die "review publish: not implemented yet ($yes $rv)"
+  local br sha base pr n head me hit
+  br=$(jq -r .branch <<<"$rv") base=$(jq -r .base <<<"$rv"); sha=$(jq -r .sha <<<"$rv")
+  sha=$(git rev-parse -q --verify "$sha^{commit}" 2>/dev/null) || sha=$(jq -r .sha <<<"$rv")
+  pr=$(ghx pr list --head "$br" --state open --json number,headRefOid,author,baseRefName,url) || die "gh pr list failed for $br"
+  pr=$(jq -c '.[0] // empty' <<<"$pr"); [ -n "$pr" ] || die "no open PR for $br"
+  n=$(jq -r .number <<<"$pr") head=$(jq -r .headRefOid <<<"$pr")
+  [ "$sha" = "$head" ] || die "reviewed ${sha:0:7} but PR head is ${head:0:7}; re-review first"
+  me=$(ghx api user -q .login) && [ -n "$me" ] || die "gh api user failed"
+  [ "$me" != "$(jq -r '.author.login' <<<"$pr")" ] || die "PR #$n is yours; the review stays in $ff"
+  hit=$(ghx api "repos/{owner}/{repo}/pulls/$n/reviews" --paginate) || die "gh could not list the reviews of PR #$n"
+  hit=$(jq -rs --arg u "$me" --arg s "$sha" '[.[][] | select(.user.login==$u and .commit_id==$s)][0] | if . then (.html_url // "-") else empty end' <<<"$hit")
+  [ -z "$hit" ] || die "already published at ${sha:0:7}: $hit"
+  die "review publish: not implemented yet ($yes $base)"
 }
 # findings_parse <file> -> {branch, sha, base, table, findings: [{tier, loc, path, l1, l2, claim, evidence, sources}]}
 # from the layout the skill's Reconcile gives; anything else dies naming the file.
