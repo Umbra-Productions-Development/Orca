@@ -151,10 +151,13 @@ Each default pass and `orca-verifier` end with a `## Findings` list, one entry p
    - **Should fix**: fixed in this PR, or answered `Keeping it: <reason>`.
    - **Suggestion**: optional.
 
-The findings file is `<gitdir>/orca-findings.md` (`git rev-parse --git-dir`), overwritten by each review. It lists every pass and check with its result, or `skipped` and the reason. The `skipDefaultPasses:` header line appears only when there is an unknown name:
+The findings file is `<gitdir>/orca-findings.md` (`git rev-parse --git-dir`), overwritten by each review. Under its title, a code review writes `Kind: code`, `Reviewed:` with the full sha of the HEAD it reviewed (the title keeps the short one), and `Since:` as step 1 of Code review set it; proposal review writes `Kind: proposal` under its own title and otherwise keeps its form. A file with no `Kind:` line is not a code review. The file lists every pass and check with its result, or `skipped` and the reason. The `skipDefaultPasses:` header line appears only when there is an unknown name. `## Earlier findings` lists each earlier finding with its earlier tier and status (see Reconcile), reads `none` when the earlier review had none, and is left out of a first review:
 
 ```
-# Review — <branch> @ <sha> vs <base>
+# Review — <branch> @ <short sha> vs <base>
+Kind: code
+Reviewed: <full sha of HEAD>
+Since: <full sha> | none (first review) | none (<sha> not an ancestor of HEAD)
 skipDefaultPasses: unknown pass <name>, ignored
 
 ## Passes
@@ -162,6 +165,11 @@ skipDefaultPasses: unknown pass <name>, ignored
 |---|---|
 | orca-complexity | 2 findings |
 | orca-standards | skipped: no standardsFile |
+
+## Earlier findings
+Since: <sha>
+- `path:line` — <earlier claim> — <earlier tier> — resolved: <evidence>
+- `path:line` — <earlier claim> — <earlier tier> — still open: <evidence>
 
 ## Findings
 ### Blocker
