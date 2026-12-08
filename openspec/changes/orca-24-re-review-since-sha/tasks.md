@@ -11,7 +11,7 @@
 
 ## 3. Docs
 
-- [ ] 3.1 `docs/daily-use.md` §4: the recorded sha, the re-review scope, the fallback, and the earlier-findings statuses.
+- [x] 3.1 `docs/daily-use.md` §4: the recorded sha, the re-review scope, the fallback, and the earlier-findings statuses.
 
 ## 4. Verify
 
