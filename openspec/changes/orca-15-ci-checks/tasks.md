@@ -1,13 +1,13 @@
-Starts after `orca-15-shellcheck-warnings` is done.
+Starts after `orca-15-shellcheck-warnings` is done: `scripts/gate.sh` exists and the shared config calls it.
 
 ## 1. Gate
 
-- [ ] 1.1 `.orca/config.json` `gate`: add the CRLF check from design.md "Gate: line endings" before the shellcheck call.
-- [ ] 1.2 `orca-lc gate` passes.
+- [ ] 1.1 `scripts/gate.sh`: add the CRLF check from design.md "Gate: line endings" before the shellcheck call. `.orca/config.json` is not edited.
+- [ ] 1.2 `bash scripts/gate.sh` and `orca-lc gate` pass.
 
 ## 2. Workflow
 
-- [ ] 2.1 Add `.github/workflows/ci.yml` as in design.md "Workflow": job `checks`, pinned shellcheck 0.11.0 with a sha256 check, version check, then the gate read from `.orca/config.json`.
+- [ ] 2.1 Add `.github/workflows/ci.yml` as in design.md "Workflow": job `checks`, pinned shellcheck 0.11.0 with a sha256 check, version check, then `bash scripts/gate.sh`.
 
 ## 3. Verify (after the orchestrator pushes, when the user asks)
 

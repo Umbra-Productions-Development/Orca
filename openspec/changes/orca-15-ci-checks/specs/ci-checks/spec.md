@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: CI runs the project gate on every pull request
-A GitHub Actions job named `checks` SHALL run on every pull request and on every push to `main` and `stable`, on `ubuntu-latest`. It SHALL run the gate command read from `.orca/config.json`, and SHALL fail when the gate fails.
+A GitHub Actions job named `checks` SHALL run on every pull request and on every push to `main` and `stable`, on `ubuntu-latest`. It SHALL run the gate as `bash scripts/gate.sh`, without reading `.orca/config.json`, and SHALL fail when the gate fails.
 
 #### Scenario: A test fails
 - **WHEN** a pull request makes an assert in `tests/*.test.sh` fail
@@ -19,7 +19,7 @@ The `checks` job SHALL install shellcheck 0.11.0 from its GitHub release, verify
 - **THEN** the job fails before the gate runs
 
 ### Requirement: The gate rejects CRLF line endings
-The project gate SHALL fail, listing the files, when `git ls-files --eol` reports any tracked file as `i/crlf`.
+The project gate (`scripts/gate.sh`) SHALL fail, listing the files, when `git ls-files --eol` reports any tracked file as `i/crlf`.
 
 #### Scenario: A CRLF file is committed
 - **WHEN** a commit adds a tracked file stored with CRLF line endings
