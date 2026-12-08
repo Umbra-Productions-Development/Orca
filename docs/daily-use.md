@@ -104,7 +104,7 @@ Once apply has reported, the orchestrator dispatches the `orca-review` agent the
 
 Review then reconciles: it drops any claim the code does not show, merges findings at the same place with the same root cause, and tiers each as **Blocker** (a failing gate always is, and so is one the verifier reports `not run`), **Should fix** or **Suggestion**. The result goes to `<gitdir>/orca-findings.md`, headed with the reviewed sha and base and a table of every pass and check with its result, and to the orchestrator. Review never fixes what it finds.
 
-Apply fixes the findings. When the user approves, the review is posted to the PR as one GitHub review with one inline comment per finding, opening with its tier: APPROVE when nothing is Blocker or Should fix, otherwise COMMENT. The author answers each thread with `Fixed in <sha>: …` or `Keeping it: …`; a Blocker is closed only by a fix.
+Apply fixes the findings. `orca-lc review publish ABC-12` prints the review it would post to the ticket branch's open PR; when the user approves, `orca-lc review publish ABC-12 --yes` posts it as one GitHub review with one inline comment per finding on a line of the diff, opening with its tier, and the rest in the body: APPROVE when nothing is Blocker or Should fix, otherwise COMMENT. It refuses when the PR head moved past the reviewed sha (re-review first), when the PR is the gh user's own, and when a review at that sha is already posted. The author answers each thread with `Fixed in <sha>: …` or `Keeping it: …`; a Blocker is closed only by a fix.
 
 ### 5. Push, merge, clean up
 
