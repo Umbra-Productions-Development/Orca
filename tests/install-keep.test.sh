@@ -61,6 +61,7 @@ if [ "$links" = 1 ]; then
   run; [ "$st" = 1 ]; ok $? "a relative link into another Orca checkout still refuses without --force"
   case "$out" in *"belongs to the Orca checkout at $other_p, not this one"*) ok 0 "the refusal names the other checkout's physical path";;
     *) ok 1 "the refusal names the other checkout's physical path: $out";; esac
+  [ "$(readlink "$sk/orca")" = "$up$other_p/skills/orca" ]; ok $? "the refused run leaves the relative link as it is"
   run --force; [ "$(readlink "$sk/orca")" = "$src/skills/orca" ]; ok $? "--force moves the relative link to this checkout"
 else
   echo "  SKIP: ln -s copies here (no native symlinks); link cases skipped"
