@@ -15,4 +15,4 @@
 
 ## 4. Verify
 
-- [ ] 4.1 On Linux: a code review on a scratch ticket, one fix commit, a second review; the second findings file carries `Since:` the first's `Reviewed:` sha, reads only the since-diff, and gives every earlier finding a status.
+- [x] 4.1 On Linux: a code review on a scratch ticket, one fix commit, a second review; the second findings file carries `Since:` the first's `Reviewed:` sha, reads only the since-diff, and gives every earlier finding a status.
