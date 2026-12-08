@@ -46,6 +46,10 @@ assert_not_contains "$(jq -r .body "$p")" "Findings outside the diff"
 reset; findings none none '- `a.sh:3` — maybe — e — sources: orca-spec'
 out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 0 "approve: $out"
 assert_eq "$(jq -r .event "$GH_STUB/posted.json")" APPROVE
+# every tier none: APPROVE with no comments (an empty findings array, which bash 3.2 under set -u must not trip on)
+reset; findings none none none
+out=$(orca-lc review publish T-1 --yes 2>&1); assert_status $? 0 "all none: $out"
+assert_eq "$(jq -c '[.event, (.comments | length)]' "$GH_STUB/posted.json")" '["APPROVE",0]' "all none: $(cat "$GH_STUB/posted.json")"
 
 # 4. Placement: a range in one hunk is multi-line; a range ending in a hunk anchors at its end; the rest go to the body
 reset
