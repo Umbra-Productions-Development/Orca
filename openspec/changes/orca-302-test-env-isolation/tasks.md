@@ -8,7 +8,7 @@
 
 ## 3. Docs
 
-- [ ] 3.1 README.md test paragraph (around line 173): the suite clears the calling session's `ORCA_*` and `HERDR_*` variables, so it gives the same result from any tab.
+- [x] 3.1 README.md test paragraph (around line 173): the suite clears the calling session's `ORCA_*` and `HERDR_*` variables, so it gives the same result from any tab.
 
 ## 4. Verify
 
