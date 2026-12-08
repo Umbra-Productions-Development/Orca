@@ -1,0 +1,18 @@
+## Why
+
+On a case-insensitive filesystem (macOS APFS by default, NTFS on Windows, WSL's `/mnt/c`, Linux casefold mounts), an Edit or Write of `src/foo.TEST.ts` or `x_TEST.go` changes the existing `foo.test.ts` or `x_test.go`. The test lock in `hooks/pretool.sh` matches `testGlob` with `grep -qE` against the path `m` as typed (only existing directories go through `cd -P`, and the basename never does), so the case-sensitive glob misses and the edit passes (issue #229).
+
+#306 (v0.2) will replace the edit-time lock with a commit-time check that closes this by construction. The user chose to patch it now with the smallest sound change.
+
+## What Changes
+
+- In `test_lock` (`hooks/pretool.sh`, the `testGlob` match), when the physical path `m` exists and its case-swapped spelling (ASCII letters swapped with `tr a-zA-Z A-Za-z`) names the same file (`[ "$swapped" -ef "$m" ]`), the filesystem there is case-insensitive and `testGlob` is matched with `grep -qiE`. Otherwise it is matched with `grep -qE`, as today.
+- README's `testGlob` row says the regex is matched ignoring case where the file sits on a case-insensitive filesystem.
+- New cases in `tests/pretool-edit-lock.test.sh`: Edit, Write and MultiEdit of an existing test file under a differently-cased name are blocked, skipped where `touch a; [ -e A ]` is false; and, run everywhere, a case-variant name that names no existing file is not blocked on a case-sensitive filesystem.
+
+## Impact
+
+- Code: `hooks/pretool.sh`, the `testGlob` match in `test_lock`. Docs: `README.md` (`testGlob` row). Tests: `tests/pretool-edit-lock.test.sh`.
+- Behaviour: on a case-sensitive filesystem nothing changes. On a case-insensitive one, an existing file is judged as if its name were spelled the way the glob expects, basename and directories alike.
+- The issue's "Verified on macOS" criterion cannot be checked on the Linux machine this is built on: the case-insensitive cases skip there. It stays open for a macOS run.
+- Out of scope: a new file whose case-variant name matches no existing test (#306); `NotebookEdit`; the Bash branch.
