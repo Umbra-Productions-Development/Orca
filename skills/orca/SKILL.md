@@ -137,7 +137,13 @@ Each default pass and `orca-verifier` end with a `## Findings` list, one entry p
 
 `none` means nothing found; `skipped: <reason>` means the pass did not apply. Read other `reviewPasses` and `reviewChecks` results in the same terms, restating their findings in this shape.
 
-1. Collect findings from every pass, check and the verifier.
+1. Collect findings from every pass, check and the verifier. In a review that read an earlier code review's findings (step 1 of Code review), first give each earlier finding one status, with evidence from the code:
+   - `resolved`: the code no longer shows the claim; cite what changed (a `Fixed in <sha>` answer when there is one).
+   - `resolved (kept: <reason>)`: a Should fix or Suggestion answered `Keeping it: <reason>`. A Blocker answered `Keeping it` stays `still open`.
+   - `still open`: the code still shows the claim.
+   - `no longer applicable`: the code it pointed at is gone or rewritten, so the claim has no subject.
+
+   Answers are looked for in the review handoff, the commit bodies in `<since>..HEAD` and the PR's review threads when a PR exists. An answer is a hint; the status comes from the code, and a `Fixed in` the code does not show is `still open`. Each `still open` finding joins this round's findings at its earlier tier, citing `earlier review` as a source, and goes through the steps below with them, so the verdict counts it.
 2. Check each against the code; drop any claim the code does not show.
 3. Merge: two findings are one when they point at the same file with overlapping or adjacent line ranges and share a root cause. The merged finding cites every source and takes the highest suggested tier.
 4. Tier each, starting from its suggested tier:
