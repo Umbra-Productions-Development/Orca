@@ -551,7 +551,21 @@ cmd_review() { local sub="${1:-}"; shift || true
 cmd_review_publish() { local t="" yes=0 a
   for a in "$@"; do case "$a" in --yes) yes=1;; -*) usage "review publish: unknown flag '$a'";; *) [ -z "$t" ] || usage "review publish: one <ticket>"; t=$a;; esac; done
   need ticket "$t"
+  local wt; wt=$(review_wt "$t") || exit 1; cd "$wt" || die "cannot enter $wt"
   die "review publish: not implemented yet ($yes)"
+}
+# tick_of <text> -> the ticket key in <text> alone (ticket also falls back to the current branch)
+tick_of() { tkey "$(grep -oiE "$(cfg '.ticketPattern' '[A-Z]+-[0-9]+')" <<<"$1" | head -1)"; }
+# review_wt <ticket> -> the one worktree whose branch carries the ticket; else the current worktree when its
+# ticket matches; none or several dies naming them.
+review_wt() { local k w b hits=(); k=$(tkey "$1")
+  while IFS=$'\t' read -r w b; do [ -n "$b" ] && [ "$(tick_of "$b")" = "$k" ] && hits+=("$w"); done \
+    < <(git worktree list --porcelain | awk '/^worktree /{w=substr($0,10)} /^branch /{b=$0; sub(/^branch refs\/heads\//,"",b); print w "\t" b}')
+  case ${#hits[@]} in
+    1) echo "${hits[0]}";;
+    0) [ "$(ticket)" = "$k" ] && root && return 0; die "no worktree for $1";;
+    *) die "several worktrees for $1: ${hits[*]}";;
+  esac
 }
 
 cmd_test_lock() { local f; f="$(gitdir)/orca-allow-test-edits"
