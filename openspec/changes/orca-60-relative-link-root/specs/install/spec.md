@@ -1,0 +1,20 @@
+## ADDED Requirements
+
+### Requirement: Link targets are read from the link's own directory
+
+`install.sh` SHALL resolve a symlink at an install target from the link's own directory, and SHALL compare the Orca checkout it points into with the running checkout by physical path. A dangling link at a target SHALL be treated as absent and replaced by Orca's.
+
+#### Scenario: Dangling third-party link
+
+- **WHEN** `~/.claude/skills/grilling` is a link to a path that does not exist and `install.sh` runs
+- **THEN** it exits 0 and `~/.claude/skills/grilling` links to this checkout's `skills/grilling`
+
+#### Scenario: Relative link into this checkout
+
+- **WHEN** `~/.claude/skills/orca` is a relative link that resolves to this checkout's `skills/orca`, and `install.sh` runs from another directory
+- **THEN** it exits 0, prints no `kept` line for that target, and leaves the link as it was
+
+#### Scenario: Relative link into another checkout
+
+- **WHEN** `~/.claude/skills/orca` is a relative link into another directory holding `bin/orca-lc`, and `install.sh` runs without `--force`
+- **THEN** it exits 1, changes nothing, and names that checkout by its absolute physical path
