@@ -44,6 +44,36 @@ if [ "$links" = 1 ]; then
   rm -rf "$sk/orca"; ln -s "$other/skills/orca" "$sk/orca"
   run; [ "$st" = 1 ]; ok $? "a link into another Orca checkout still refuses without --force"
   run --force; [ "$(readlink "$sk/orca")" = "$src/skills/orca" ]; ok $? "--force moves it to this checkout"
+
+  rm -rf "$sk/grilling"; ln -s "$tmp/nonexistent/grilling" "$sk/grilling"
+  run; ok $st "install over a dangling third-party grilling link exits 0"
+  [ "$(readlink "$sk/grilling")" = "$src/skills/grilling" ]; ok $? "a dangling link is replaced by Orca's"
+
+  # A relative link spelled from the link's own directory: up to / from $sk, then down the physical path.
+  up=$(cd "$sk" && pwd -P | sed 's|[^/][^/]*|..|g'); up=${up#/}
+  rel="$up$(cd "$src" && pwd -P)/skills/orca"; rm -rf "$sk/orca"; ln -s "$rel" "$sk/orca"
+  run; ok $st "install over a relative link into this checkout exits 0"
+  case "$out" in *"kept $sk/orca"*) ok 1 "a relative link into this checkout is not kept: $out";;
+    *) ok 0 "a relative link into this checkout is not kept";; esac
+  [ "$(readlink "$sk/orca")" = "$rel" ]; ok $? "a relative link into this checkout is left as it is"
+
+  other_p=$(cd "$other" && pwd -P); rel="$up$other_p/skills/orca"; rm -rf "$sk/orca"; ln -s "$rel" "$sk/orca"
+  run; [ "$st" = 1 ]; ok $? "a relative link into another Orca checkout still refuses without --force"
+  case "$out" in *"belongs to the Orca checkout at $other_p, not this one"*) ok 0 "the refusal names the other checkout's physical path";;
+    *) ok 1 "the refusal names the other checkout's physical path: $out";; esac
+  [ "$(readlink "$sk/orca")" = "$rel" ]; ok $? "the refused run leaves the relative link as it is"
+  run --force; [ "$(readlink "$sk/orca")" = "$src/skills/orca" ]; ok $? "--force moves the relative link to this checkout"
+
+  # A relative link under a symlinked config dir: ~/.claude -> phys/dot. The kernel takes ../.. from the physical
+  # phys/dot/skills to phys, where co links to this checkout; read as text, ../.. from ~/.claude/skills is $HOME,
+  # where a decoy Orca checkout sits. Only the physical reading finds this checkout.
+  mkdir -p "$tmp/phys" "$HOME/co/bin" "$HOME/co/skills/orca"; touch "$HOME/co/bin/orca-lc"
+  mv "$HOME/.claude" "$tmp/phys/dot"; ln -s "$tmp/phys/dot" "$HOME/.claude"; ln -s "$src" "$tmp/phys/co"
+  rel=../../co/skills/orca; rm -rf "$sk/orca"; ln -s "$rel" "$sk/orca"
+  run; ok $st "install over a relative link under a symlinked config dir exits 0: $out"
+  case "$out" in *"kept $sk/orca"*) ok 1 "a relative link under a symlinked config dir is not kept: $out";;
+    *) ok 0 "a relative link under a symlinked config dir is not kept";; esac
+  [ "$(readlink "$sk/orca")" = "$rel" ]; ok $? "a relative link under a symlinked config dir is left as it is"
 else
   echo "  SKIP: ln -s copies here (no native symlinks); link cases skipped"
 fi
