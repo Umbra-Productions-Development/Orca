@@ -54,3 +54,44 @@ payload() {
                       tool_response: {type: "text"}}}[$ev] // {})
     | '"$f"
 }
+
+# Parallel case runner. run_case <label> <cmd> [args…] starts <cmd args…> as a background job in a subshell with
+# fails=0; the job's output is buffered and printed later, whole, under <label>, in start order, and its failure
+# count (its fails, or the status of an early exit, capped at 99) is added to fails. Up to ORCA_TEST_JOBS jobs run
+# at once (run.sh exports it). cases_done waits for every job left and prints it; run.sh calls it after each file.
+# Both always return 0: failures travel only through fails. A job is finished once its .done marker exists; the
+# outer subshell writes it, carrying the status, after the inner one ends however it ends. Bash 3.2: no wait -n,
+# so the throttle waits for the oldest running job.
+_rc_dir="$TMPDIR/.cases" _rc_n=0 _rc_shown=0; _rc_pids=() _rc_labels=()
+# _rc_flush: print every finished job from the oldest unprinted one up to the first one still running.
+_rc_flush() { local s
+  while [ "$_rc_shown" -lt "$_rc_n" ] && [ -e "$_rc_dir/$_rc_shown.done" ]; do
+    printf '%s\n' "${_rc_labels[_rc_shown]}"; cat "$_rc_dir/$_rc_shown.out"
+    s=$(cat "$_rc_dir/$_rc_shown.done"); case $s in ''|*[!0-9]*) s=1;; esac
+    fails=$((fails + (s > 99 ? 99 : s))); _rc_shown=$((_rc_shown + 1))
+  done; }
+# _rc_wait <n>: block until job n ends. An outer subshell killed before its marker counts as one failure,
+# so the runner never waits on it forever.
+_rc_wait() { wait "${_rc_pids[$1]}" 2>/dev/null
+  [ -e "$_rc_dir/$1.done" ] || { echo "  FAIL: case job ended without a status" >> "$_rc_dir/$1.out"; echo 1 > "$_rc_dir/$1.done"; }; }
+# _rc_running: how many started jobs have no .done marker; _rc_oldest: the first of them.
+_rc_running() { local i=$_rc_shown r=0
+  while [ "$i" -lt "$_rc_n" ]; do [ -e "$_rc_dir/$i.done" ] || r=$((r + 1)); i=$((i + 1)); done; echo "$r"; }
+_rc_oldest() { local i=$_rc_shown
+  while [ "$i" -lt "$_rc_n" ]; do [ -e "$_rc_dir/$i.done" ] || { echo "$i"; return; }; i=$((i + 1)); done; }
+run_case() { local label=$1 n; shift
+  mkdir -p "$_rc_dir"; _rc_flush
+  while [ "$(_rc_running)" -ge "${ORCA_TEST_JOBS:-1}" ]; do
+    _rc_wait "$(_rc_oldest)"; _rc_flush
+  done
+  n=$_rc_n
+  # trap - INT: a background job ignores SIGINT by default, so Ctrl-C would leave it running.
+  ( trap - INT; ( fails=0; "$@"; exit $((fails > 99 ? 99 : fails)) ) > "$_rc_dir/$n.out" 2>&1
+    echo $? > "$_rc_dir/$n.st"; mv "$_rc_dir/$n.st" "$_rc_dir/$n.done" ) &
+  _rc_pids[n]=$!; _rc_labels[n]=$label; _rc_n=$((n + 1))
+  return 0; }
+cases_done() { local o
+  while [ "$_rc_shown" -lt "$_rc_n" ]; do
+    o=$(_rc_oldest); [ -z "$o" ] || _rc_wait "$o"; _rc_flush
+  done
+  return 0; }

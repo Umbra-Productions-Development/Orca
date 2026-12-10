@@ -11,7 +11,9 @@ ORCA_DEF='def orca(s): (.command? // "") | type == "string" and test("hooks[/\\\
 CMD86='bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/orca/'
 TAB=$'\t'
 
-h() { local o; o=$(sha256sum < "$1"); printf '%s\n' "${o%% *}"; }
+# hcmd: the hash command, sha256sum or else shasum -a 256 (install.sh's own test), for h and snapshot.
+hcmd=(sha256sum); command -v sha256sum >/dev/null 2>&1 || hcmd=(shasum -a 256)
+h() { local o; o=$("${hcmd[@]}" < "$1"); printf '%s\n' "${o%% *}"; }
 wrap() { printf '#!/bin/sh\nexec "%s" "$@"\n' "${2:-$(command -v "$1")}" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
 
@@ -54,14 +56,25 @@ inst() {
 }
 
 # snapshot <dir>: every path under it with type, link target, content hash, and the mode where modes are reliable.
+# A .git/objects dir, at any depth, is left out with its content; the rest of .git stays (refs, config, index).
+# One line per path, sorted by path: "L <path> -> <target>", "D <path>[ <mode>]", "F <path> <sha256>[ <mode>]".
+# Hashes and modes come from one batched find each, merged by path; a path holding a newline, tab or
+# backslash is not supported.
 snapshot() {
   [ -e "$1" ] || { echo "(absent)"; return; }
-  (cd "$1" && find . | LC_ALL=C sort | while IFS= read -r p; do
-    m=; [ $links_ok = 0 ] || [ -L "$p" ] || m=" $(ls -ld "$p" | cut -c1-10)"
-    if [ -L "$p" ]; then echo "L $p -> $(readlink "$p")"
-    elif [ -d "$p" ]; then echo "D $p$m"
-    else echo "F $p $(h "$p")$m"; fi
-  done)
+  (cd "$1" || exit 1; skip=(-path '*/.git/objects' -prune -o)
+   { find . "${skip[@]}" -type d -print | sed 's/^/D /'
+     find . "${skip[@]}" -type f -exec "${hcmd[@]}" {} + | sed 's/^/H /'
+     find . "${skip[@]}" -type l -print | while IFS= read -r p; do printf 'L %s\t%s\n' "$p" "$(readlink "$p")"; done
+     [ $links_ok = 0 ] || LC_ALL=C find . "${skip[@]}" ! -type l -exec ls -ld {} + | sed 's/^/M /'
+   } | awk '
+     /^D / { p = substr($0, 3); kind[p] = "D"; next }
+     /^H / { s = substr($0, 3); i = index(s, "  "); p = substr(s, i + 2); kind[p] = "F"; hash[p] = substr(s, 1, i - 1); next }
+     /^L / { s = substr($0, 3); i = index(s, "\t"); p = substr(s, 1, i - 1); kind[p] = "L"; tgt[p] = substr(s, i + 1); next }
+     /^M / { s = substr($0, 3); m = substr(s, 1, 10); for (j = 0; j < 8; j++) sub(/^[^ ]+ +/, "", s); mode[s] = " " m; next }
+     END { for (p in kind) {
+       if (kind[p] == "L") l = "L " p " -> " tgt[p]; else if (kind[p] == "D") l = "D " p mode[p]; else l = "F " p " " hash[p] mode[p]
+       print p "\t" l } }' | LC_ALL=C sort -t "$TAB" -k1,1 | cut -f2-)
 }
 
 # targets <cfg>: every target install makes, one per line.
@@ -126,10 +139,10 @@ use_fixture_table() {
     skip { next } { print } /^# BEGIN recommended-tools$/ { skip = 1 }' "$d/src/install.sh" > "$d/i.sh"
   cat "$d/i.sh" > "$d/src/install.sh"; }
 
-# one <case> <mode> [args]: run a case in a subshell with its own sandbox; both <case> runs it in copy and link mode.
-one() { local c=$1 m=$2; shift 2; echo "-- $c ($m)"
-  ( fails=0; sandbox "$m" || exit 0; trap 'rm -rf "$d"' EXIT; "$c" "$@"; [ "$fails" -lt 100 ] || fails=99; exit "$fails" )
-  fails=$((fails + $?)); }
+# one <case> <mode> [args]: run a case as a run_case job (lib.sh) with its own sandbox; both <case> runs it in copy
+# and link mode. Cases run in parallel; each one's output prints whole, in order, and its failures add to fails.
+one_body() { sandbox "$2" || exit 0; trap 'rm -rf "$d"' EXIT; local c=$1; shift 2; "$c" "$@"; }
+one() { run_case "-- $1 ($2)" one_body "$@"; }
 both() { one "$1" copy "${@:2}"; one "$1" link "${@:2}"; }
 
 # 1.4 twice is a no-op
@@ -600,7 +613,7 @@ t_perms() {
   assert_eq "$(perm "$M")" -rw-------; assert_eq "$(perm "$HOME/.local/state/orca/settings.json.orig")" -rw-------
   assert_eq "$(perm "$C/settings.json")" -rw------- "settings.json mode after install"
   inst --uninstall; assert_status "$st" 0 "$out $err"; assert_eq "$(perm "$C/settings.json")" -rw------- "settings.json mode after uninstall"; }
-[ $links_ok = 1 ] && one t_perms copy || echo "  SKIP state permissions: modes unreliable"
+if [ $links_ok = 1 ]; then one t_perms copy; else run_case "-- t_perms (copy)" echo "  SKIP state permissions: modes unreliable"; fi
 
 # 1.22 symlinked settings.json
 t_symlink() {
