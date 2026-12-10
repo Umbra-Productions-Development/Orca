@@ -9,7 +9,7 @@
 - [x] 2.2 `cmd_name`: no session id → `--set` writes and renames nothing, `name` prints the default (design.md "Identity file").
 - [x] 2.3 `my_pane` (design.md "Current pane"); `cmd_name --set` renames `my_pane` and its duplicate-name check skips this session's agent.
 - [x] 2.4 `cmd_peers`: `*` on this session's row by `sid`, by `my_pane` when the row has no `sid`.
-- [ ] 2.5 `hooks/pretool.sh`, `hooks/post-read.sh`: export `CLAUDE_SESSION_ID` from the payload's `session_id` before calling `orca-lc`.
+- [x] 2.5 `hooks/pretool.sh`, `hooks/post-read.sh`: export `CLAUDE_SESSION_ID` from the payload's `session_id` before calling `orca-lc`.
 - [ ] 2.6 `cmd_tidy`: delete `<gitdir>/orca-session-*.json`.
 
 ## 3. Existing tests and docs
