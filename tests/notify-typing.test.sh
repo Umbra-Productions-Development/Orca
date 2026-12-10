@@ -104,3 +104,22 @@ assert_contains "$out" "refused, nothing written"; assert_not_contains "$out" "q
 assert_eq "$(queued)" "" "a denylisted text was queued"
 assert_eq "$(prompts)" 0 "a denylisted text was sent"
 cp "$TMPDIR/config.json" .orca/config.json; rm -f .orca/denylist
+
+# herdr refuses the deliverer's prompt: it exits 1 and puts the message back in the queue
+rm -f "$q"/*.md; screen draft; orca-lc notify abc1-orchestrator "refused once" >/dev/null 2>&1; f=$(queued); screen empty
+out=$(export HERDR_STUB_PROMPT_FAIL=1; deliver "$f" 2>&1); assert_status $? 1
+assert_contains "$out" "herdr refused the prompt to w1:p2, left queued: "
+[ -f "$f" ] || fail "a refused prompt took the message out of the queue"; [ ! -e "$f.sending" ] || fail "a refused prompt left .sending"
+
+# a target blocked at a prompt: the deliverer waits, sending nothing, though the input is clear
+if command -v timeout >/dev/null; then
+  jq '.result.agents[0].agent_status = "blocked"' "$HERDR_STUB/agents.json" > "$HERDR_STUB/a.json" && mv "$HERDR_STUB/a.json" "$HERDR_STUB/agents.json"
+  : > "$HERDR_STUB/calls"; timeout 5 orca-lc notify --deliver "$f"; assert_status $? 124
+  assert_eq "$(prompts)" 0 "the deliverer sent to a blocked target"; [ -f "$f" ] || fail "the wait took the message out of the queue"
+  agents
+fi
+
+# context at the next session start shows a message whose deliverer gave up, and drains it
+out=$(HERDR_PANE_ID=w1:p2 orca-lc context 2>&1)
+assert_contains "$out" "--- inbox: $(basename "$f")"; assert_contains "$out" "refused once"
+assert_eq "$(queued)" "" "context left the session queue"
