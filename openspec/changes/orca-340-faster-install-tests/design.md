@@ -8,7 +8,9 @@ The repo supports macOS bash 3.2 (`bin/orca-lc`'s while-read loop instead of `ma
 
 `snapshot <dir>` lists every path with `find . -path '*/.git/objects' -prune -o -print` (equivalent wording is fine). In a fresh clone of this repo that removes 2,966 of the clone's 3,211 entries. The roughly 40 other `.git` entries (`config`, `HEAD`, `index`, `refs/`, `hooks/`, `packed-refs`) stay in the snapshot. A commit always moves a ref, and a config edit changes `config`, so "install left the checkout's git state alone" can still be shown with `snapshot`. The pruned directory itself is left out too, not listed as an empty `D` line.
 
-No case today snapshots a directory where objects matter. `$HOME` never holds a `.git`, and `t_checkout_legacy_link`'s `$d/src` is the clone this targets.
+No case today snapshots a directory where objects matter.
+
+This narrows the issue's done item "`snapshot` never walks a clone's `.git`": about 40 `.git` entries are still walked, on purpose (decision Q1). The PR description says so, so that box is not read as unmet. `$HOME` never holds a `.git`, and `t_checkout_legacy_link`'s `$d/src` is the clone this targets.
 
 ## 2. Batched hashing in `snapshot`
 
@@ -36,9 +38,14 @@ run_case <label> <cmd> [args…]   # start <cmd args…> as a job; its output pr
 cases_done                       # wait for every started job, print what is left, fold failures into fails
 ```
 
-- `run_case` runs `( fails=0; "$@"; exit $(( fails > 99 ? 99 : fails )) )` in the background, with stdout and stderr going to `$TMPDIR/.cases/<n>.out`. An early `exit <s>` inside the job counts `s`. The job's exit status is added to the caller's `fails`, exactly as `one` does today.
-- Throttle: when `ORCA_TEST_JOBS` jobs are running, `run_case` waits for the oldest job (`wait <pid>`), prints `<label>` and that job's buffered output, and adds its status. It then prints every later job that has already finished, up to the first one still running, in order. No polling and no `wait -n` (bash 3.2).
-- `cases_done` waits for every remaining job in order and prints each one. With no jobs started it does nothing.
+- `run_case` starts job `<n>` in the background as `( ( fails=0; "$@"; exit $(( fails > 99 ? 99 : fails )) ) > "$TMPDIR/.cases/<n>.out" 2>&1; echo $? > "$TMPDIR/.cases/<n>.done" )`. The inner subshell runs the case; the outer one writes the done marker after the inner one ends, however it ends: a normal end, an early `exit <s>` (counts `s`), or an EXIT trap the case set itself (`one`'s body sets one), which cannot skip the marker because it lives in the inner subshell. A killed inner subshell writes its signal status (128+), which counts as a failure.
+- Status: the job's status is read from its `.done` marker, never from `wait`. It is capped at 99 and added to the caller's `fails`, exactly as `one` does today. `wait <pid>` is used only to block.
+- Counting and finished check: a job is *finished* when its `.done` marker exists, and *running* when it was started and has no `.done` marker. A job that finished but is not yet printed does not hold a slot. `kill -0` is never used (a pid can be reused).
+- Throttle: before starting a job, `run_case` first prints, in start order, every finished job from the oldest unprinted one up to the first one still running. Then, while `ORCA_TEST_JOBS` jobs are running, it waits for the oldest running job (`wait <pid>`) and prints again the same way. No polling and no `wait -n` (bash 3.2). The cost: while it waits on the oldest running job, a later job that finishes leaves its slot idle until the oldest ends.
+- Printing a job: `<label>` on its own line, then its `.out` whole.
+- `cases_done` waits for every remaining job in start order and prints each one. With no jobs started it does nothing.
+- Return value: `run_case`, `cases_done`, and so `one`, always return 0, as `one` does today (`fails=$((fails + $?))` returns 0). Failures travel only through `fails`. So `[ $links_ok = 1 ] && one t_perms copy || echo …` (`tests/install.test.sh:603`) never prints a false SKIP.
+- Top-level output: anything a file prints outside `run_case` prints at once, ahead of buffered case output. `install.test.sh` has one such line, the SKIP at line 603. It becomes `if [ $links_ok = 1 ]; then one t_perms copy; else run_case "-- t_perms (copy)" echo "  SKIP state permissions: modes unreliable"; fi`, so the SKIP prints in order, under its own label. Any other top-level `echo` a file adds later between `run_case` calls goes through `run_case` the same way.
 - `ORCA_TEST_JOBS=1` uses the same code path, starting a job and then waiting for it. Cases then run one after another, as today, with each case's output printed whole.
 - Private state: each job is a subshell with its own sandbox. The buffer directory is under the file's private `TMPDIR`. Nothing is shared between jobs except reads of `$ORCA_SRC`. `git clone` from a checkout is safe to run concurrently.
 - `install.test.sh`'s `one` becomes a thin wrapper: `run_case "-- $c ($m)" <body> "$c" "$m" "$@"`, where the body is today's subshell content (`sandbox "$m" || exit 0; trap 'rm -rf "$d"' EXIT; "$c" "$@"`). `both` is unchanged. Cases that read stdin get it from their own process substitution (`IN=- inst < <(…)`), so being in the background does not change them.
@@ -46,10 +53,17 @@ cases_done                       # wait for every started job, print what is lef
 ## 4. `tests/run.sh`
 
 - **Job count.** If `ORCA_TEST_JOBS` is set, it must be a positive integer (`^[1-9][0-9]*$`). Otherwise `run.sh` prints `run.sh: ORCA_TEST_JOBS must be a positive integer, got '<v>'` to stderr and exits 1 before running any file. If it is unset or empty, the count is the first of `nproc`, `getconf _NPROCESSORS_ONLN`, `sysctl -n hw.ncpu` that prints a positive integer, else 1. The result is exported as `ORCA_TEST_JOBS`, so every file and its case runner see the same number. No core count appears anywhere in the code.
-- **Files in parallel.** Each file's current block (the missing-file check, the `bash -n` check, the sourced run, the `.ok` marker, removing `$root/N`) runs as a background job with its output going to `$root/N.log`. The parent throttles and prints exactly as in section 3: wait for the oldest, print its log whole, then every later finished one up to the first still running. Each file's printed output is identical to today's, starting with `== <file>`, followed by the same `FAIL:` lines. The `N/M test files passed` summary and the exit status do not change.
+- **Files in parallel.** Each file's current block (the missing-file check, the `bash -n` check, the sourced run, the `.ok` marker, removing `$root/N`) runs as a background job with its output going to `$root/N.log`, and writes `$root/N.done` as its last step, from an outer subshell as in section 3. The parent counts, throttles and prints exactly as in section 3: a file is running while it has no `.done` marker, the parent waits for the oldest running one, and prints each finished log whole in order. Pass or fail still comes from `.ok`. Each file's printed output is identical to today's, starting with `== <file>`, followed by the same `FAIL:` lines. The `N/M test files passed` summary and the exit status do not change.
 - **`cases_done`.** The sourced run becomes `. lib.sh; cd "$TMPDIR"; . <file>; cases_done; [ "$fails" = 0 ] && : > <marker>`, so no file can forget to collect its cases.
 - **Early exit.** A file that `exit`s before its end never writes `.ok`, so it fails as today. Case jobs it left running finish on their own against a `TMPDIR` that `run.sh` then removes. They can no longer change the result, which is already a failure.
 - **Two levels of parallelism.** With J jobs, up to J files run at once, and `install.test.sh` runs up to J cases inside its own slot. Up to J² processes at once is accepted (decision Q6): the other files are short and finish early. The before/after measurement shows whether this needs revisiting.
+- **Timed checks under load.** Running files side by side puts load under the checks that have wall-clock bounds:
+  - `tests/gate.test.sh:20`: a killed gate must return in under 5 s.
+  - `tests/gate.test.sh:23`: the `gateTimeoutMin` 0.02 case (a 1.2 s limit) must end with status 124.
+  - `signal_gate` (`tests/gate.test.sh:57-66`): 3 s for the pid file to appear, then 3 s for the pid to go.
+  - `tests/handoff.test.sh:71-72` and `:83`: lock holders that sleep 1 s, with a 5 s wait for the holder to start. Load cannot make these fail. A slow writer finds the release mark either way. Load can only make them weaker, not flaky.
+
+  They are not widened up front. Task 5.1 runs the whole suite five times in a row with the default job count, and once more with `ORCA_TEST_JOBS` at twice the core count. Any failure there is a defect of this change. It is fixed in this change by widening that check's margin (test-lock on, with the reason in the commit body), never by lowering the job count.
 
 ## 5. `tests/run.test.sh`
 
@@ -61,6 +75,7 @@ It writes small fake test files under its own `TMPDIR` and runs `"$ORCA_SRC/test
 - `ORCA_TEST_JOBS=1` runs jobs one after another: a marker each job writes on start and on end never overlaps;
 - `ORCA_TEST_JOBS=0` and `ORCA_TEST_JOBS=abc` exit 1 with the message, running no file;
 - a file that starts cases and never calls `cases_done` still has its failures counted, because `run.sh` calls `cases_done` for it.
+- a case that sets its own EXIT trap and `exit 3`s early still counts 3, and `run_case … && echo ok || echo bad` prints `ok` for a failing job (`run_case` returns 0).
 
 The fake files load `lib.sh` the way `run.sh` loads it for any test file, so the runner tested is the real one.
 
@@ -96,3 +111,6 @@ Never run a test file directly (`bash tests/x.test.sh`). Use only `tests/run.sh`
 - Q10: Batched `find -exec <hash> {} +` and `find -exec ls -ld {} +` under `LC_ALL=C`, matched by path, with an unchanged output format; `sha256sum`, else `shasum -a 256` — user (recommended, accepted).
 - Q11: `README.md` gets one sentence on `ORCA_TEST_JOBS` — user (recommended, accepted).
 - Q12: No spec delta; this design is the record — user (recommended, accepted).
+- Q13: A job's end is a `.done` marker written by an outer subshell and carrying the status. Running = started without `.done`; finished-but-unprinted jobs hold no slot — propose (proposal-review suggestion, no user question).
+- Q14: `run_case`/`one` always return 0; the one top-level SKIP in `install.test.sh` goes through `run_case` to keep order — propose (proposal-review should-fix).
+- Q15: Timed checks are not widened up front; 5.1 repeats the suite under load and any flake is widened in this change — propose (proposal-review should-fix).
