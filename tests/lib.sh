@@ -85,7 +85,8 @@ run_case() { local label=$1 n; shift
     _rc_wait "$(_rc_oldest)"; _rc_flush
   done
   n=$_rc_n
-  ( ( fails=0; "$@"; exit $((fails > 99 ? 99 : fails)) ) > "$_rc_dir/$n.out" 2>&1
+  # trap - INT: a background job ignores SIGINT by default, so Ctrl-C would leave it running.
+  ( trap - INT; ( fails=0; "$@"; exit $((fails > 99 ? 99 : fails)) ) > "$_rc_dir/$n.out" 2>&1
     echo $? > "$_rc_dir/$n.st"; mv "$_rc_dir/$n.st" "$_rc_dir/$n.done" ) &
   _rc_pids[n]=$!; _rc_labels[n]=$label; _rc_n=$((n + 1))
   return 0; }

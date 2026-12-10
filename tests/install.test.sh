@@ -139,10 +139,10 @@ use_fixture_table() {
     skip { next } { print } /^# BEGIN recommended-tools$/ { skip = 1 }' "$d/src/install.sh" > "$d/i.sh"
   cat "$d/i.sh" > "$d/src/install.sh"; }
 
-# one <case> <mode> [args]: run a case in a subshell with its own sandbox; both <case> runs it in copy and link mode.
-one() { local c=$1 m=$2; shift 2; echo "-- $c ($m)"
-  ( fails=0; sandbox "$m" || exit 0; trap 'rm -rf "$d"' EXIT; "$c" "$@"; [ "$fails" -lt 100 ] || fails=99; exit "$fails" )
-  fails=$((fails + $?)); }
+# one <case> <mode> [args]: run a case as a run_case job (lib.sh) with its own sandbox; both <case> runs it in copy
+# and link mode. Cases run in parallel; each one's output prints whole, in order, and its failures add to fails.
+one_body() { sandbox "$2" || exit 0; trap 'rm -rf "$d"' EXIT; local c=$1; shift 2; "$c" "$@"; }
+one() { run_case "-- $1 ($2)" one_body "$@"; }
 both() { one "$1" copy "${@:2}"; one "$1" link "${@:2}"; }
 
 # 1.4 twice is a no-op
@@ -613,7 +613,7 @@ t_perms() {
   assert_eq "$(perm "$M")" -rw-------; assert_eq "$(perm "$HOME/.local/state/orca/settings.json.orig")" -rw-------
   assert_eq "$(perm "$C/settings.json")" -rw------- "settings.json mode after install"
   inst --uninstall; assert_status "$st" 0 "$out $err"; assert_eq "$(perm "$C/settings.json")" -rw------- "settings.json mode after uninstall"; }
-[ $links_ok = 1 ] && one t_perms copy || echo "  SKIP state permissions: modes unreliable"
+if [ $links_ok = 1 ]; then one t_perms copy; else run_case "-- t_perms (copy)" echo "  SKIP state permissions: modes unreliable"; fi
 
 # 1.22 symlinked settings.json
 t_symlink() {
