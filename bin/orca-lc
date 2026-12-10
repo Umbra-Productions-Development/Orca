@@ -87,20 +87,21 @@ tree_sig() { ( cd "$(git rev-parse --show-toplevel)" && printf '%s %s\n' "$(git 
     printf '%s\n' "$f"; if [ -L "$f" ]; then readlink -- "$f"; elif [ -f "$f" ]; then git hash-object -- "$f"; fi; done
   } | sha1sum | cut -c1-12)" ); }
 marker() { echo "$(gitdir)/orca-gate-ok"; }
+sid_ok() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]]; }
 # The running session's id: a hook's payload, else Claude Code's environment, else herdr's record for this
 # pane. Each belongs to the process, so it survives `herdr pane move`; only a file-name-safe value counts.
-# my_pane [sid]: the session's current pane, the one herdr lists with this session id; $HERDR_PANE_ID when herdr
-# lists none yet (at SessionStart it may not have seen the session) or outside herdr.
-my_pane() { local s="${1-$(my_sid)}" p=""
-  if inherdr && [ -n "$s" ]; then
-    p=$(herdr agent list 2>/dev/null | jq -r --arg s "$s" '[.result.agents[] | select((.agent_session.value // "")==$s) | .pane_id // empty][0] // empty' 2>/dev/null); fi
-  echo "${p:-${HERDR_PANE_ID:-}}"; }
-sid_ok() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]]; }
 my_sid() { local v
   for v in "${CLAUDE_SESSION_ID:-}" "${CLAUDE_CODE_SESSION_ID:-}"; do sid_ok "$v" && { echo "$v"; return; }; done
   inherdr && [ -n "${HERDR_PANE_ID:-}" ] || return 0
   v=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.agent_session.value // empty' 2>/dev/null)
   if sid_ok "$v"; then echo "$v"; fi; }
+# my_pane <sid>: the session's current pane, the one herdr lists with this session id (callers pass my_sid's
+# value); $HERDR_PANE_ID when the sid is empty, herdr lists none yet (at SessionStart it may not have seen the
+# session) or outside herdr.
+my_pane() { local s="$1" p=""
+  if inherdr && [ -n "$s" ]; then
+    p=$(herdr agent list 2>/dev/null | jq -r --arg s "$s" '[.result.agents[] | select((.agent_session.value // "")==$s) | .pane_id // empty][0] // empty' 2>/dev/null); fi
+  echo "${p:-${HERDR_PANE_ID:-}}"; }
 # idfile <sid>: identity is keyed by session id (#70), so a reused pane id finds nothing. No session id, no file.
 idfile() { local s="$1"; if [ -n "$s" ]; then echo "$(gitdir)/orca-id-$s.json"; fi; }
 
@@ -140,7 +141,8 @@ cmd_name() {
     t=$(tkey "${ORCA_TICKET:-}"); [ -n "$t" ] || t=$(ticket); [ -n "$t" ] || t=$(cfg '.project' proj); r=$(role_from_tab); n="${t//-/}-$r"; base="$n"
     if inherdr; then
       pane=$(my_pane "$sid")
-      # This session's own agent, found by session id or by its pane, never counts as a duplicate.
+      # This session's own agent never counts as a duplicate: found by session id, or by its pane. The pane
+      # check only matters when my_pane fell back to $HERDR_PANE_ID (herdr lists no agent with this sid).
       while herdr agent list | jq -e --arg n "$n" --arg s "$sid" --arg me "$pane" '.result.agents[] | select((.agent_name // .name)==$n and (.agent_session.value // "")!=$s and .pane_id!=$me)' >/dev/null 2>&1; do i=$((i+1)); n="$base$i"; done
       [ -n "$pane" ] && herdr agent rename "$pane" "$n" >/dev/null 2>&1
     fi
