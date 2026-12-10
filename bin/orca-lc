@@ -89,6 +89,12 @@ tree_sig() { ( cd "$(git rev-parse --show-toplevel)" && printf '%s %s\n' "$(git 
 marker() { echo "$(gitdir)/orca-gate-ok"; }
 # The running session's id: a hook's payload, else Claude Code's environment, else herdr's record for this
 # pane. Each belongs to the process, so it survives `herdr pane move`; only a file-name-safe value counts.
+# my_pane [sid]: the session's current pane, the one herdr lists with this session id; $HERDR_PANE_ID when herdr
+# lists none yet (at SessionStart it may not have seen the session) or outside herdr.
+my_pane() { local s="${1-$(my_sid)}" p=""
+  if inherdr && [ -n "$s" ]; then
+    p=$(herdr agent list 2>/dev/null | jq -r --arg s "$s" '[.result.agents[] | select((.agent_session.value // "")==$s) | .pane_id // empty][0] // empty' 2>/dev/null); fi
+  echo "${p:-${HERDR_PANE_ID:-}}"; }
 sid_ok() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]]; }
 my_sid() { local v
   for v in "${CLAUDE_SESSION_ID:-}" "${CLAUDE_CODE_SESSION_ID:-}"; do sid_ok "$v" && { echo "$v"; return; }; done
@@ -130,13 +136,15 @@ cmd_name() {
   local f sid; sid=$(my_sid); f=$(idfile "$sid")
   # No session id: nothing to key an identity by, so --set writes and renames nothing.
   if [ "${1:-}" = "--set" ] && [ -n "$f" ] && ! nested_agent; then
-    local t r n base i=1
+    local t r n base i=1 pane="${HERDR_PANE_ID:-}"
     t=$(tkey "${ORCA_TICKET:-}"); [ -n "$t" ] || t=$(ticket); [ -n "$t" ] || t=$(cfg '.project' proj); r=$(role_from_tab); n="${t//-/}-$r"; base="$n"
     if inherdr; then
-      while herdr agent list | jq -e --arg n "$n" --arg me "${HERDR_PANE_ID:-}" '.result.agents[] | select((.agent_name // .name)==$n and .pane_id!=$me)' >/dev/null 2>&1; do i=$((i+1)); n="$base$i"; done
-      herdr agent rename "$HERDR_PANE_ID" "$n" >/dev/null 2>&1
+      pane=$(my_pane "$sid")
+      # This session's own agent, found by session id or by its pane, never counts as a duplicate.
+      while herdr agent list | jq -e --arg n "$n" --arg s "$sid" --arg me "$pane" '.result.agents[] | select((.agent_name // .name)==$n and (.agent_session.value // "")!=$s and .pane_id!=$me)' >/dev/null 2>&1; do i=$((i+1)); n="$base$i"; done
+      [ -n "$pane" ] && herdr agent rename "$pane" "$n" >/dev/null 2>&1
     fi
-    jq -n --arg id "$sid" --arg n "$n" --arg t "$t" --arg r "$r" --arg p "${HERDR_PANE_ID:-}" --arg c "$PWD" '{id:$id,name:$n,ticket:$t,role:$r,pane:$p,cwd:$c}' > "$f"
+    jq -n --arg id "$sid" --arg n "$n" --arg t "$t" --arg r "$r" --arg p "$pane" --arg c "$PWD" '{id:$id,name:$n,ticket:$t,role:$r,pane:$p,cwd:$c}' > "$f"
   fi
   [ -n "$f" ] && [ -f "$f" ] || { jq -n --arg c "$PWD" --arg t "$(ticket)" '{id:"",name:"",ticket:$t,role:"session",pane:"",cwd:$c}'; return; }
   cat "$f"
