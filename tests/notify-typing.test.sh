@@ -94,3 +94,13 @@ out=$(HERDR_PANE_ID=w1:p2 orca-lc inbox read 2>&1); assert_status $? 0
 assert_contains "$out" "--- inbox: $(basename "$f")"; assert_contains "$out" "stuck send"
 [ ! -e "$f.sending" ] || fail "the stale .sending is still in the queue"
 [ -f "$q/archive/$(basename "$f")" ] || fail "the stale .sending is not archived under its .md name"
+
+# with leakCheck on, a denylisted term in the text queues nothing, as inbox send refuses it
+cp .orca/config.json "$TMPDIR/config.json"; jq '.leakCheck = true' "$TMPDIR/config.json" > .orca/config.json
+echo zebra > .orca/denylist; screen draft; : > "$HERDR_STUB/calls"
+out=$(orca-lc notify abc1-orchestrator "a zebra here" 2>&1); st=$?
+assert_eq "$st" 1 "a denylisted queued text did not refuse with 1: $out"
+assert_contains "$out" "refused, nothing written"; assert_not_contains "$out" "queued for"
+assert_eq "$(queued)" "" "a denylisted text was queued"
+assert_eq "$(prompts)" 0 "a denylisted text was sent"
+cp "$TMPDIR/config.json" .orca/config.json; rm -f .orca/denylist
