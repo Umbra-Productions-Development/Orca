@@ -113,7 +113,7 @@ for _s in $_anchor_sigs; do trap 'kill -KILL 0' "$_s"; done
     kill -KILL 0
   } | {
     read -r _ || { echo "run.sh: $_anchor_file: its watcher ended before the test started; not run" >&4; exit 1; }
-    ( trap : EXIT; . "$_anchor_lib"; cd "$TMPDIR" || exit 1; . "$_anchor_file"; [ "$fails" = 0 ] && : > "$_anchor_ok" ) </dev/null >&3 2>&4 3>&- 4>&-
+    ( trap : EXIT; . "$_anchor_lib"; cd "$TMPDIR" || exit 1; . "$_anchor_file"; cases_done; [ "$fails" = 0 ] && : > "$_anchor_ok" ) </dev/null >&3 2>&4 3>&- 4>&-
     exit
   }
 } 3>&1 4>&2 2>/dev/null
