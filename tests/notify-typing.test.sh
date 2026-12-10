@@ -1,0 +1,85 @@
+# orca-lc notify reads the target's input box: a draft there queues the message for a deliverer instead of
+# pasting it into the draft; an empty box, a dim suggestion or an unrecognized screen sends at once.
+r=$(new_repo); cd "$r" || exit 1
+export HERDR_STUB; HERDR_STUB=$(mktemp -d)
+export PATH="$ORCA_SRC/tests/stub:$PATH" HERDR_ENV=1 ORCA_NOTIFY_DELIVERER=off
+fx="$ORCA_SRC/tests/fixtures/notify-typing"
+q="$r/.orca/inbox/session/aaaabbbb"
+agents() { jq -n --arg c "$(native "$r")" '{result:{agents:[{agent_name:"abc1-orchestrator",agent_status:"idle",cwd:$c,
+  tab_id:"t1",pane_id:"w1:p2",agent_session:{value:"aaaabbbbccccdddd"}}]}}' > "$HERDR_STUB/agents.json"; }
+agents
+screen() { cp "$fx/$1.ansi" "$HERDR_STUB/screen"; }
+prompts() { grep -c '^agent prompt' "$HERDR_STUB/calls" 2>/dev/null || true; }
+deliver() { if command -v timeout >/dev/null; then timeout 30 orca-lc notify --deliver "$1"; else orca-lc notify --deliver "$1"; fi; }
+queued() { ls "$q"/*.md 2>/dev/null; }
+
+# 1. a draft in the box: nothing typed into the pane, one queue file holds the text
+screen draft; : > "$HERDR_STUB/calls"
+out=$(orca-lc notify abc1-orchestrator "report ready" 2>&1); assert_status $? 0
+assert_contains "$out" "queued for aaaabbbb abc1-orchestrator: the user is typing; delivers when the input clears ("
+assert_eq "$(prompts)" 0 "a draft got a prompt pasted over it"
+assert_eq "$(queued | wc -l | tr -d ' ')" 1 "not one queue file"
+f=$(queued); assert_contains "$(cat "$f")" "report ready"
+assert_contains "$(cat "$f")" "to-pane: w1:p2"
+cmp -s "$fx/draft.ansi" "$HERDR_STUB/screen" || fail "the screen fixture changed"
+
+# 2. the input clears: the deliverer sends it once, as its own prompt, and archives it
+screen empty; : > "$HERDR_STUB/calls"
+deliver "$f"; assert_status $? 0
+assert_eq "$(prompts)" 1 "the deliverer did not send exactly one prompt"
+assert_contains "$(cat "$HERDR_STUB/calls")" "[orca from "
+assert_contains "$(cat "$HERDR_STUB/calls")" "report ready"
+[ ! -e "$f" ] || fail "the delivered file is still queued"
+assert_eq "$(ls "$q/archive" 2>/dev/null | wc -l | tr -d ' ')" 1 "the delivered file is not in archive/"
+
+# a multi-line draft, and a draft read with CRLF line ends, queue too
+for s in draft-multiline draft; do
+  screen "$s"; [ "$s" = draft ] && sed -i 's/$/\r/' "$HERDR_STUB/screen"; : > "$HERDR_STUB/calls"
+  out=$(orca-lc notify abc1-orchestrator "again" 2>&1); assert_contains "$out" "queued for " "$s: $out"
+  assert_eq "$(prompts)" 0 "$s: a draft got a prompt"
+done
+rm -f "$q"/*.md
+
+# 3. a dim suggestion, a working session's grey prompt, an empty box read with CRLF: sent at once
+for s in suggestion empty-working empty; do
+  screen "$s"; [ "$s" = empty ] && sed -i 's/$/\r/' "$HERDR_STUB/screen"; : > "$HERDR_STUB/calls"
+  out=$(orca-lc notify abc1-orchestrator "hello" 2>&1); assert_status $? 0
+  assert_contains "$out" "sent to aaaabbbb abc1-orchestrator" "$s: $out"
+  assert_not_contains "$out" "input box not recognized" "$s: $out"
+  assert_eq "$(prompts)" 1 "$s: not one prompt"
+done
+assert_eq "$(queued)" "" "a send left a queue file"
+
+# 4. no input box on the screen, or nothing read at all: sent, and says so
+for s in no-box none; do
+  if [ "$s" = none ]; then rm -f "$HERDR_STUB/screen"; else screen "$s"; fi; : > "$HERDR_STUB/calls"
+  out=$(orca-lc notify abc1-orchestrator "hello" 2>&1); assert_status $? 0
+  assert_contains "$out" "sent to aaaabbbb abc1-orchestrator" "$s: $out"
+  assert_contains "$out" "(input box not recognized)" "$s: $out"
+  assert_eq "$(prompts)" 1 "$s: not one prompt"
+done
+
+# 5. the recipient drains its session queue first: the deliverer finds it gone and sends nothing
+screen draft; orca-lc notify abc1-orchestrator "drain me" >/dev/null 2>&1; f=$(queued)
+(HERDR_ENV= HERDR_PANE_ID=w1:p2 CLAUDE_SESSION_ID=aaaabbbbccccdddd orca-lc name --set >/dev/null)
+out=$(HERDR_PANE_ID=w1:p2 orca-lc inbox read 2>&1); assert_status $? 0
+assert_contains "$out" "--- inbox: "; assert_contains "$out" "drain me"
+assert_eq "$(queued)" "" "inbox read left the session queue"
+screen empty; : > "$HERDR_STUB/calls"
+deliver "$f"; assert_status $? 0
+assert_eq "$(prompts)" 0 "the deliverer sent a drained message"
+
+# 6. the target is gone: the deliverer exits and the message stays queued
+screen draft; orca-lc notify abc1-orchestrator "keep me" >/dev/null 2>&1; f=$(queued)
+echo '{"result":{"agents":[]}}' > "$HERDR_STUB/agents.json"; screen empty; : > "$HERDR_STUB/calls"
+deliver "$f"; assert_status $? 0
+assert_eq "$(prompts)" 0 "the deliverer sent to a gone target"
+[ -f "$f" ] || fail "the message left the queue when the target went away"
+rm -f "$q"/*.md; agents
+
+# past notifyQueueTimeoutMin the deliverer gives up and leaves the message queued
+screen draft; orca-lc notify abc1-orchestrator "too late" >/dev/null 2>&1; f=$(queued)
+old="$q/1-$(basename "$f" | cut -d- -f2-)"; mv "$f" "$old"; : > "$HERDR_STUB/calls"
+deliver "$old"; assert_status $? 0
+assert_eq "$(prompts)" 0 "the deliverer sent past its timeout"
+[ -f "$old" ] || fail "the message left the queue on timeout"
