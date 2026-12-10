@@ -13,7 +13,7 @@
 ## 3. Deliverer
 
 - [x] 3.1 `orca-lc notify --deliver <file>`: the loop, claim by `mv`, archive, timeout (design.md "Deliverer").
-- [ ] 3.2 `notifyQueueTimeoutMin` read with default 60, `0` no limit.
+- [x] 3.2 `notifyQueueTimeoutMin` read with default 60, `0` no limit.
 
 ## 4. Draining
 
