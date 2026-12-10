@@ -474,15 +474,14 @@ pane_draft() {
 # Windows paths cannot hold one.
 squeue() { if [ -n "$1" ]; then echo "$(shared)/inbox/session/$(echo "$1" | cut -c1-8)"; else echo "$(shared)/inbox/session/pane-${2//:/-}"; fi; }
 # <agent json> <text> -> path of a new file in the recipient's session queue, <shared>/inbox/session/<sid8>/.
-# An inbox file (from:, at:, text) plus the to-pane:, to-name: and to-sid: lines the deliverer reads back.
+# An inbox file (from:, at:, text) plus the to-pane: line the deliverer reads back.
 # The text passes leak_guard first, as inbox send does: a hit writes nothing.
 notify_queue() {
   local a="$1" d f i; leak_guard "notify text" "$2" || return $?
   d=$(squeue "$(jq -r .sid <<<"$a")" "$(jq -r .pane <<<"$a")")
   mkdir -p "$d"; i=$(me id | cut -c1-8)
   f=$(free_path "$d" "$(date +%s)-${i:-anon}.md")
-  printf 'from: %s\nat: %s\nto-pane: %s\nto-name: %s\nto-sid: %s\n\n%s\n' "$(me_tag)" "$(date -Is)" \
-    "$(jq -r .pane <<<"$a")" "$(jq -r .name <<<"$a")" "$(jq -r .sid <<<"$a")" "$2" > "$f"; echo "$f"
+  printf 'from: %s\nat: %s\nto-pane: %s\n\n%s\n' "$(me_tag)" "$(date -Is)" "$(jq -r .pane <<<"$a")" "$2" > "$f"; echo "$f"
 }
 # notify --deliver <file>: sends a queued message as its own prompt once the recipient's input box holds no draft.
 # Checks every 3 seconds. Exits 0, leaving the file queued for the recipient's inbox read, when the target pane is
