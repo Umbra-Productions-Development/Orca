@@ -192,9 +192,9 @@ rm -f "$H/start-fails"; BODY="propose after a failed start" run role start ABC-1
 check 'its rerun starts the session and resumes the same handoff' '[ "$(sed -n "s/^handoff //p" "$H/out")" = "$P" ] && jq -e "any(.name==\"abc1-propose\")" "$H/agents" >/dev/null'
 # A different body on that rerun replaces the unsent handoff, whoever reruns: another session, or a shell with no session id.
 # Checked by content: in the same second the new handoff may take the archived one's file name.
-for who in other shell; do
+for who in other shell; do sid=""; [ "$who" = other ] && sid=other-sid   # the shell has no session id
   run role retire ABC-1 propose; touch "$H/start-fails"; BODY="propose $who first" run role start ABC-1 propose; P=$(proposes)
-  rm -f "$H/start-fails"; BODY="propose $who second" HERDR_PANE_ID=$who run role start ABC-1 propose; N=$(sed -n "s/^handoff //p" "$H/out")
+  rm -f "$H/start-fails"; BODY="propose $who second" HERDR_PANE_ID=$who CLAUDE_SESSION_ID=$sid run role start ABC-1 propose; N=$(sed -n "s/^handoff //p" "$H/out")
   check "a different body after a failed start, from $who, replaces the unsent handoff" '[ "$(cat "$H/rc")" = 0 ] && [ "$(proposes)" = "$N" ] && grep -q "propose $who second" "$N" && ! grep -q "propose $who first" "$N" && grep -lq "propose $who first" "$main/.orca/handoffs/abc-1/archive/"propose-*.md'
 done
 run role retire ABC-1 review
@@ -242,7 +242,7 @@ check 'a changed owner is printed' 'grep -qx "owner: propose -> apply" "$H/out"'
 
 BODY="apply job A" run role start ABC-1 apply
 check 'a same-body rerun after a full start says already sent and exits 0' '[ "$(cat "$H/rc")" = 0 ] && grep -qx "already sent: $A" "$H/out" && [ "$(prompts)" = 1 ] && [ "$(live_apply)" = "$A" ]'
-(cd "$main" && HERDR_ENV= HERDR_PANE_ID=apane "$lc" handoff read ABC-1 apply >/dev/null)
+(cd "$main" && HERDR_ENV= HERDR_PANE_ID=apane CLAUDE_SESSION_ID=sidA "$lc" handoff read ABC-1 apply >/dev/null)
 BODY="apply job A" run role start ABC-1 apply
 check 'after the session read its handoff, a same-body rerun still says already sent' '[ "$(cat "$H/rc")" = 0 ] && [ "$(prompts)" = 1 ] && [ -z "$(live_apply)" ]'
 check 'a read ledger handoff is named as read and archived' 'grep -q "^already sent: $A (read and archived; written 20" "$H/out"'
@@ -324,7 +324,7 @@ rm "$H/starts-blocked"; set_status abc1-apply idle
 # A sent, unread handoff and a rerun with --new from another session (the orchestrator after its own /clear or a restart):
 # --new alone replaces it, with no --as.
 BODY="apply job J" run role start ABC-1 apply; p0=$(prompts); clears=$(grep -c /clear "$H/log")
-BODY="apply job K" HERDR_PANE_ID=other run role start ABC-1 apply --new; K=$(sent_path)
+BODY="apply job K" HERDR_PANE_ID=other CLAUDE_SESSION_ID=other-sid run role start ABC-1 apply --new; K=$(sent_path)
 check '--new from another session replaces a sent, unread handoff' '[ "$(cat "$H/rc")" = 0 ] && [ -n "$K" ] && [ "$(live_apply)" = "$K" ] && grep -qx "apply job K" "$K" && [ "$(fmv sent-to "$K")" = "$(apsid)" ] && [ "$(find "$hd/archive" -name "apply-*" -exec grep -lx "apply job J" {} + | wc -l)" = 1 ] && [ "$(prompts)" = $((p0+1)) ] && [ "$(grep -c /clear "$H/log")" = $((clears+1)) ]'
 
 # ---- claude.mcp.<role> (#104): a new session gets the role's whole MCP set after --, as --strict-mcp-config --mcp-config <json>.

@@ -2,7 +2,7 @@
 hook="$ORCA_SRC/hooks/post-read.sh"
 r=$(new_repo); cd "$r" || exit 1
 HERDR_PANE_ID=pane-w CLAUDE_SESSION_ID=writer orca-lc name --set >/dev/null
-write() { HERDR_PANE_ID=pane-w orca-lc handoff write "$1" apply; }
+write() { HERDR_PANE_ID=pane-w CLAUDE_SESSION_ID=writer orca-lc handoff write "$1" apply; }
 # read_as <file> <session_id> [agent_id]: a Read by that session, or by its subagent when agent_id is given
 read_as() { F=$1 payload PostToolUse "$r" '{tool_input: {file_path: $ENV.F}}' "{session_id: \"$2\"${3:+, agent_id: \"$3\"}}" | HERDR_PANE_ID=pane-r bash "$hook"; }
 
