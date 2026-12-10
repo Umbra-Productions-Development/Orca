@@ -1,2 +1,4 @@
 # Orca is bash; keep LF everywhere so scripts run on Linux regardless of the cloning OS.
 * text=auto eol=lf
+# Screen captures keep their bytes, CRLF line ends included.
+tests/fixtures/notify-typing/*.ansi -text
