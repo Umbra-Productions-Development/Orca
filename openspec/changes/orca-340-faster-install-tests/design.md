@@ -1,0 +1,98 @@
+## Context
+
+`tests/run.sh` runs each `tests/*.test.sh` as `bash -c '. lib.sh; cd "$TMPDIR"; . <file>; [ "$fails" = 0 ] && : > <marker>'`, giving file N its own `$root/N` as `TMPDIR` and removing it afterwards. In `tests/install.test.sh`, `one <case> <mode>` runs a case function in a subshell that builds its own sandbox (`mktemp -d` under `TMPDIR`, a `git clone` of `$ORCA_SRC` into `$d/src`, a stubbed `PATH`, `HOME=$d/home`) and exits with its failure count (capped at 99). `both` runs a case in copy mode and then in link mode. The `one`/`both` calls sit at the top level of the file, between the case definitions, so each case starts from the shell state at that point.
+
+The repo supports macOS bash 3.2 (`bin/orca-lc`'s while-read loop instead of `mapfile`; `tests/leak-check.test.sh`'s bash-3 checks), so `wait -n`, `mapfile` and associative arrays are off the table. Shell stays portable to Git Bash and BSD userland: no `find -printf`, no `stat` format flags.
+
+## 1. `snapshot` skips `.git/objects`
+
+`snapshot <dir>` lists every path with `find . -path '*/.git/objects' -prune -o -print` (equivalent wording is fine). In a fresh clone of this repo that removes 2,966 of the clone's 3,211 entries. The roughly 40 other `.git` entries (`config`, `HEAD`, `index`, `refs/`, `hooks/`, `packed-refs`) stay in the snapshot. A commit always moves a ref, and a config edit changes `config`, so "install left the checkout's git state alone" can still be shown with `snapshot`. The pruned directory itself is left out too, not listed as an empty `D` line.
+
+No case today snapshots a directory where objects matter. `$HOME` never holds a `.git`, and `t_checkout_legacy_link`'s `$d/src` is the clone this targets.
+
+## 2. Batched hashing in `snapshot`
+
+The output format stays the same: one line per path, sorted with `LC_ALL=C sort` on the path:
+
+- `L <path> -> <target>` for a symlink,
+- `D <path>[ <mode>]` for a directory,
+- `F <path> <sha256>[ <mode>]` for anything else,
+
+where `<mode>` is the 10-character `ls -ld` permissions string, present only when `links_ok=1` and the path is not a link (as today).
+
+How:
+
+- One `find … -type f -exec "${hcmd[@]}" {} +` pass gives `<hash>  <path>` for every regular file. `hcmd` is set once at the top of the file: `sha256sum` when `command -v sha256sum` finds it, else `shasum -a 256` (the same test `install.sh` uses). `h` uses `hcmd` too, so the test file itself also runs where only `shasum` exists. `t_shasum` keeps covering `install.sh`'s own fallback inside the sandbox; nothing changes there.
+- When `links_ok=1`, one `LC_ALL=C find … ! -type l -exec ls -ld {} +` pass gives the modes. The path is everything after the eighth field.
+- Symlinks are few. `readlink` per link is fine.
+- `awk` (or a `join`-free shell merge) puts the three sources together by path and prints the lines above. Paths containing a newline or a backslash are not supported, which matches today's `while read -r` loop, which already breaks on a newline.
+
+Done when `snapshot` of the same tree gives byte-identical output before and after the change. Apply checks this once on a sandbox `$HOME` and on a clone with `.git/objects` taken out of the old output.
+
+## 3. The case runner in `tests/lib.sh`
+
+```
+run_case <label> <cmd> [args…]   # start <cmd args…> as a job; its output prints later, whole, after <label>
+cases_done                       # wait for every started job, print what is left, fold failures into fails
+```
+
+- `run_case` runs `( fails=0; "$@"; exit $(( fails > 99 ? 99 : fails )) )` in the background, with stdout and stderr going to `$TMPDIR/.cases/<n>.out`. An early `exit <s>` inside the job counts `s`. The job's exit status is added to the caller's `fails`, exactly as `one` does today.
+- Throttle: when `ORCA_TEST_JOBS` jobs are running, `run_case` waits for the oldest job (`wait <pid>`), prints `<label>` and that job's buffered output, and adds its status. It then prints every later job that has already finished, up to the first one still running, in order. No polling and no `wait -n` (bash 3.2).
+- `cases_done` waits for every remaining job in order and prints each one. With no jobs started it does nothing.
+- `ORCA_TEST_JOBS=1` uses the same code path, starting a job and then waiting for it. Cases then run one after another, as today, with each case's output printed whole.
+- Private state: each job is a subshell with its own sandbox. The buffer directory is under the file's private `TMPDIR`. Nothing is shared between jobs except reads of `$ORCA_SRC`. `git clone` from a checkout is safe to run concurrently.
+- `install.test.sh`'s `one` becomes a thin wrapper: `run_case "-- $c ($m)" <body> "$c" "$m" "$@"`, where the body is today's subshell content (`sandbox "$m" || exit 0; trap 'rm -rf "$d"' EXIT; "$c" "$@"`). `both` is unchanged. Cases that read stdin get it from their own process substitution (`IN=- inst < <(…)`), so being in the background does not change them.
+
+## 4. `tests/run.sh`
+
+- **Job count.** If `ORCA_TEST_JOBS` is set, it must be a positive integer (`^[1-9][0-9]*$`). Otherwise `run.sh` prints `run.sh: ORCA_TEST_JOBS must be a positive integer, got '<v>'` to stderr and exits 1 before running any file. If it is unset or empty, the count is the first of `nproc`, `getconf _NPROCESSORS_ONLN`, `sysctl -n hw.ncpu` that prints a positive integer, else 1. The result is exported as `ORCA_TEST_JOBS`, so every file and its case runner see the same number. No core count appears anywhere in the code.
+- **Files in parallel.** Each file's current block (the missing-file check, the `bash -n` check, the sourced run, the `.ok` marker, removing `$root/N`) runs as a background job with its output going to `$root/N.log`. The parent throttles and prints exactly as in section 3: wait for the oldest, print its log whole, then every later finished one up to the first still running. Each file's printed output is identical to today's, starting with `== <file>`, followed by the same `FAIL:` lines. The `N/M test files passed` summary and the exit status do not change.
+- **`cases_done`.** The sourced run becomes `. lib.sh; cd "$TMPDIR"; . <file>; cases_done; [ "$fails" = 0 ] && : > <marker>`, so no file can forget to collect its cases.
+- **Early exit.** A file that `exit`s before its end never writes `.ok`, so it fails as today. Case jobs it left running finish on their own against a `TMPDIR` that `run.sh` then removes. They can no longer change the result, which is already a failure.
+- **Two levels of parallelism.** With J jobs, up to J files run at once, and `install.test.sh` runs up to J cases inside its own slot. Up to J² processes at once is accepted (decision Q6): the other files are short and finish early. The before/after measurement shows whether this needs revisiting.
+
+## 5. `tests/run.test.sh`
+
+It writes small fake test files under its own `TMPDIR` and runs `"$ORCA_SRC/tests/run.sh"` on them, as a child process. It checks that:
+
+- a slow file named first still prints first, ahead of a fast second file, and each file's output is whole (no interleaving);
+- a file whose `run_case` job records a failure fails, and the run exits non-zero with `N-1/N test files passed`;
+- inside one file, three `run_case` jobs (slow, fast, fast) print in order, each with its label, and `fails` equals the sum of their failures;
+- `ORCA_TEST_JOBS=1` runs jobs one after another: a marker each job writes on start and on end never overlaps;
+- `ORCA_TEST_JOBS=0` and `ORCA_TEST_JOBS=abc` exit 1 with the message, running no file;
+- a file that starts cases and never calls `cases_done` still has its failures counted, because `run.sh` calls `cases_done` for it.
+
+The fake files load `lib.sh` the way `run.sh` loads it for any test file, so the runner tested is the real one.
+
+## 6. README
+
+`README.md` line 173, after "Run the tests with `bash tests/run.sh`, or name files to run only those.", gets one sentence: files, and the cases inside `install.test.sh`, run in parallel, one job per CPU by default; set `ORCA_TEST_JOBS=N` to change that, and `ORCA_TEST_JOBS=1` to run them one at a time.
+
+## Verification
+
+Native Linux only.
+
+- Before any change, on the base: `time tests/run.sh tests/install.test.sh`, and the gate's total time. After: the same commands on the same machine, with the default job count and with `ORCA_TEST_JOBS=1`. All four figures go in the PR description.
+- `t_checkout_legacy_link` takes seconds, not minutes (its time appears in its case output when measured with `time`, or by timing that case alone).
+- Every existing install case passes, with link cases running.
+- Temporarily break one install case (flip one expectation): `run.sh` reports `install.test.sh` as failed and exits non-zero. Then revert.
+- `orca-lc gate` passes.
+
+Never run a test file directly (`bash tests/x.test.sh`). Use only `tests/run.sh`, `orca-lc test-affected`, or the gate.
+
+## Decisions
+
+- All three fixes are in scope: skip `.git` content in snapshots, hash in batches, run in parallel — user (via orchestrator handoff).
+- The parallel job count comes from the machine at run time (`nproc` / `getconf` / `sysctl`, then 1); no core count is ever hard-coded — user (via orchestrator handoff).
+- Q1: `snapshot` skips only `.git/objects` at any depth. The rest of `.git` stays, so git-state changes stay provable — user (chose option c over skipping all of `.git` or narrowing one case).
+- Q2: The case runner (`run_case`, `cases_done`) lives in `tests/lib.sh`, for reuse and so `run.test.sh` can test it — user.
+- Q3: `run.sh` calls `cases_done` after loading each file and before checking `fails`; a file may call it earlier as a barrier — user (recommended, accepted).
+- Q4: `run.sh` works out the job count once (`ORCA_TEST_JOBS` or the machine) and exports it as `ORCA_TEST_JOBS` to every file — user (recommended, accepted).
+- Q5: An invalid `ORCA_TEST_JOBS` makes `run.sh` exit 1 with a message before running anything — user (recommended, accepted).
+- Q6: Two levels of parallelism are accepted (up to J² processes), with no shared job pool — user (recommended, accepted).
+- Q7: The throttle waits for the oldest running job (no `wait -n`, no polling; bash 3.2), at both levels; `run.sh` has its own short loop because it cannot load `lib.sh` — user (recommended, accepted).
+- Q8: Output is printed as each case or file finishes along with every earlier one, whole and in the original order — user (recommended, accepted).
+- Q9: New `tests/run.test.sh` proves ordering, failure propagation, `ORCA_TEST_JOBS=1` and invalid-value rejection — user (recommended, accepted).
+- Q10: Batched `find -exec <hash> {} +` and `find -exec ls -ld {} +` under `LC_ALL=C`, matched by path, with an unchanged output format; `sha256sum`, else `shasum -a 256` — user (recommended, accepted).
+- Q11: `README.md` gets one sentence on `ORCA_TEST_JOBS` — user (recommended, accepted).
+- Q12: No spec delta; this design is the record — user (recommended, accepted).
