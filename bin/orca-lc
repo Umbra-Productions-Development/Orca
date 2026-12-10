@@ -488,7 +488,8 @@ notify_queue() {
 # Checks every 3 seconds. Exits 0, leaving the file queued for the recipient's inbox read, when the target pane is
 # gone or the message is older than notifyQueueTimeoutMin (default 60, 0 no limit; its age from the epoch the file
 # name starts with), and exits 0
-# when the file is gone (the recipient drained it). The atomic mv claims the file against a concurrent drain.
+# when the file is gone (the recipient drained it). The atomic mv claims the file against a concurrent drain, which
+# claims each file the same way before it prints it.
 notify_deliver() {
   local f="$1" pane at min a st from text; [ -f "$f" ] || return 0
   pane=$(sed -n 's/^to-pane: //p' "$f" | head -1); at=$(basename "$f"); at=${at%%-*}
@@ -543,9 +544,11 @@ cmd_notify() {
   echo "no live session for the ticket, queued: $q"
 }
 
-# Prints each message in a queue folder once and moves it to the folder's archive/.
+# Prints each message in a queue folder once, from the folder's archive/. Each file is claimed (moved to archive/)
+# before it is printed: when a notify deliverer claims it first, the deliverer sends it and this skips it.
 inbox_drain() { local f; [ -d "$1" ] || return 0
-  for f in "$1"/*.md; do [ -f "$f" ] || continue; echo "--- inbox: $(basename "$f")"; cat "$f"; mv_free "$f" "$1/archive" >/dev/null; done; }
+  for f in "$1"/*.md; do [ -f "$f" ] || continue; inbox_claim "$1" "$f"; done; }
+inbox_claim() { local t; t=$(mv_free "$2" "$1/archive" 2>/dev/null) || return 0; echo "--- inbox: $(basename "$2")"; cat "$t"; }
 cmd_inbox() {
   local d; d="$(shared)/inbox"
   case "${1:-}" in
