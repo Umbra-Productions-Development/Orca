@@ -16,4 +16,4 @@
 
 - [x] 3.1 Existing tests that act as a session by pane alone get a session id (design.md "Tests"): `handoff`, `hook-post-read`, `role-sessions`, `hook-commit`, `hook-session-start` (test-lock on/off, reason in the commit body).
 - [x] 3.2 `skills/orca/SKILL.md`: identity is keyed by the session id and survives a pane move.
-- [ ] 3.3 Run `orca-lc gate`; it passes.
+- [x] 3.3 Run `orca-lc gate`; it passes.
