@@ -71,3 +71,15 @@ touch "$gd/orca-session-pane-x.json" "$gd/orca-id-s-keep.json"
 orca-lc tidy >/dev/null 2>&1
 [ ! -e "$gd/orca-session-pane-x.json" ] || fail "tidy: old pane-keyed file left"
 [ -e "$gd/orca-id-s-keep.json" ] || fail "tidy: session-keyed file removed"
+
+# 9. peers marks this session's row by session id; a row without a sid, by the session's current pane
+wd=$(git worktree list --porcelain | awk '/^worktree /{print $2; exit}')
+row() { jq -n --arg p "$1" --arg s "$2" --arg n "$3" --arg c "$wd" '{pane_id:$p, agent_name:$n, agent_status:"idle", cwd:$c} + (if $s == "" then {} else {agent_session:{value:$s}} end)'; }
+agents "[$(row pane-new s-one one),$(row pane-old s-else else),$(row pane-x "" bare)]"
+out=$(CLAUDE_SESSION_ID=s-one HERDR_PANE_ID=pane-old in_herdr orca-lc peers)
+assert_contains "$out" "* s-one  one" "peers: this session's row is marked by session id"
+assert_not_contains "$out" "* s-else" "peers: the row on the stale pane id is not marked"
+assert_eq "$(grep -c '^\*' <<<"$out")" 1 "peers: one row marked"
+out=$(CLAUDE_SESSION_ID=s-none HERDR_PANE_ID=pane-x in_herdr orca-lc peers)
+assert_contains "$out" "* pane:pane-x  bare" "peers: a row without a sid is marked by the current pane"
+assert_eq "$(grep -c '^\*' <<<"$out")" 1 "peers: one row marked, by pane"
