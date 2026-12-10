@@ -2,6 +2,7 @@
 
 - [x] 1.1 `tests/lib.sh`: unset `CLAUDE_CODE_SESSION_ID`. New `tests/session-identity.test.sh` with cases 1–8 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
   Note (apply): `tests/lib.sh` also unsets `ORCA_TICKET`. A role session's `ORCA_TICKET` leaked into the tests and renamed the identity `name --set` writes, failing `hook-session-start`'s herdr startup case when the gate runs from such a session.
+  Note (apply): case 9 in `tests/session-identity.test.sh`, added from review round 1, covers the `peers` `*` mark (task 2.4): the row with this session's id is marked, not the row on the stale `$HERDR_PANE_ID`, and a row without a sid is marked by the session's current pane.
 - [x] 1.2 Confirm cases 1 and 2 fail before 2.x; say so in the commit body.
 
 ## 2. Identity by session id
