@@ -8,7 +8,7 @@ Test files are locked by default. For every task that edits `tests/`, run `orca-
 
 - [x] 1.1 `snapshot` skips `.git/objects` at any depth (design §1).
 - [x] 1.2 `snapshot` hashes and reads modes in batches with an unchanged output format; `hcmd` falls back from `sha256sum` to `shasum -a 256`, and `h` uses it (design §2). Show once that the old and new `snapshot` give byte-identical output on a sandbox `$HOME` (and on a clone, once `.git/objects` lines are removed from the old output).
-- [ ] 1.3 `tests/run.sh tests/install.test.sh` passes, still in sequence; `t_checkout_legacy_link` takes seconds.
+- [x] 1.3 `tests/run.sh tests/install.test.sh` passes, still in sequence; `t_checkout_legacy_link` takes seconds.
 
 ## 2. Case runner
 
