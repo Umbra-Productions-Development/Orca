@@ -33,7 +33,8 @@ assert_contains "$(cat "$HERDR_STUB/calls")" "report ready"
 [ ! -e "$f" ] || fail "the delivered file is still queued"
 assert_eq "$(ls "$q/archive" 2>/dev/null | wc -l | tr -d ' ')" 1 "the delivered file is not in archive/"
 
-# a multi-line draft, and a draft read with CRLF line ends, queue too
+# a multi-line draft in the live Claude Code shape (CRLF lines, the last unterminated, three draft lines), and a
+# one-line draft read with CRLF line ends, queue too
 for s in draft-multiline draft; do
   screen "$s"; [ "$s" = draft ] && crlf "$HERDR_STUB/screen"; : > "$HERDR_STUB/calls"
   out=$(orca-lc notify abc1-orchestrator "again" 2>&1); assert_contains "$out" "queued for " "$s: $out"
