@@ -22,6 +22,6 @@
 
 ## 5. Docs and gate
 
-- [ ] 5.1 `docs/daily-use.md` (notify line), `skills/orca/SKILL.md` (Identity, peers, messages), `orca-lc help`: notify queues while the user is typing and prints which path it took.
+- [x] 5.1 `docs/daily-use.md` (notify line), `skills/orca/SKILL.md` (Identity, peers, messages), `orca-lc help`: notify queues while the user is typing and prints which path it took.
 - [ ] 5.2 `README.md` config table and `orca.example.json`: `notifyQueueTimeoutMin`.
 - [ ] 5.3 Run `orca-lc gate`; it passes.

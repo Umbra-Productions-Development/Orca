@@ -15,7 +15,9 @@ USAGE='usage: orca-lc <command> [args]
   name [--set]                     this session identity (--set writes it once)
   ticket                           ticket of this directory or its branch, empty when none
   notify <target> <text>           message a peer: session id/prefix, name, pane id, or ticket [--role r]
-  inbox send <ticket> <text>|read  queue for a ticket with no live session / drain
+                                   queued while the user is typing in the peer input box, sent once it clears
+  notify --deliver <file>          send a queued message once the input clears (notify starts it detached)
+  inbox send <ticket> <text>|read  queue for a ticket with no live session / drain (read: also the own session queue)
   handoff write <t> <role> [--as <name>]|read <t> [role]|list|consume <file>
   discover <slug> "<rule>" [hook|skill|memory|reference|none]
   discover set <slug> <enforced-by> | archive <slug>
