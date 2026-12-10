@@ -87,7 +87,16 @@ tree_sig() { ( cd "$(git rev-parse --show-toplevel)" && printf '%s %s\n' "$(git 
     printf '%s\n' "$f"; if [ -L "$f" ]; then readlink -- "$f"; elif [ -f "$f" ]; then git hash-object -- "$f"; fi; done
   } | sha1sum | cut -c1-12)" ); }
 marker() { echo "$(gitdir)/orca-gate-ok"; }
-idfile() { echo "$(gitdir)/orca-session-${HERDR_PANE_ID:-nopane}.json"; }
+# The running session's id: a hook's payload, else Claude Code's environment, else herdr's record for this
+# pane. Each belongs to the process, so it survives `herdr pane move`; only a file-name-safe value counts.
+sid_ok() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]]; }
+my_sid() { local v
+  for v in "${CLAUDE_SESSION_ID:-}" "${CLAUDE_CODE_SESSION_ID:-}"; do sid_ok "$v" && { echo "$v"; return; }; done
+  inherdr && [ -n "${HERDR_PANE_ID:-}" ] || return 0
+  v=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.agent_session.value // empty' 2>/dev/null)
+  if sid_ok "$v"; then echo "$v"; fi; }
+# Identity is keyed by session id (#70): a reused pane id finds nothing. No session id, no identity file.
+idfile() { local s; s=$(my_sid); if [ -n "$s" ]; then echo "$(gitdir)/orca-id-$s.json"; fi; }
 
 # ---- identity: written once by `name --set` (SessionStart), read everywhere else
 role_from_tab() {

@@ -5,7 +5,7 @@
 
 ## 2. Identity by session id
 
-- [ ] 2.1 `bin/orca-lc`: `my_sid` (design.md "Session id"); `idfile` → `<gitdir>/orca-id-<sid>.json`, none without a session id.
+- [x] 2.1 `bin/orca-lc`: `my_sid` (design.md "Session id"); `idfile` → `<gitdir>/orca-id-<sid>.json`, none without a session id.
 - [ ] 2.2 `cmd_name`: no session id → `--set` writes and renames nothing, `name` prints the default (design.md "Identity file").
 - [ ] 2.3 `my_pane` (design.md "Current pane"); `cmd_name --set` renames `my_pane` and its duplicate-name check skips this session's agent.
 - [ ] 2.4 `cmd_peers`: `*` on this session's row by `sid`, by `my_pane` when the row has no `sid`.
