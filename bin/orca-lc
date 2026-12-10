@@ -477,11 +477,16 @@ squeue() { if [ -n "$1" ]; then echo "$(shared)/inbox/session/$(echo "$1" | cut 
 # An inbox file (from:, at:, text) plus the to-pane: line the deliverer reads back.
 # The text passes leak_guard first, as inbox send does: a hit writes nothing.
 notify_queue() {
-  local a="$1" d f i; leak_guard "notify text" "$2" || return $?
+  local a="$1" d; leak_guard "notify text" "$2" || return $?
   d=$(squeue "$(jq -r .sid <<<"$a")" "$(jq -r .pane <<<"$a")")
-  mkdir -p "$d"; i=$(me id | cut -c1-8)
+  inbox_write "$d" "$2" "to-pane: $(jq -r .pane <<<"$a")"
+}
+# <dir> <text> [<header line>]... -> path of a new inbox file in dir, named <epoch>-<own sid8>.md: from:, at:, the
+# extra header lines, a blank line, the text. The one writer of the format inbox read and the deliverer read back.
+inbox_write() {
+  local d="$1" t="$2" i f; shift 2; mkdir -p "$d"; i=$(me id | cut -c1-8)
   f=$(free_path "$d" "$(date +%s)-${i:-anon}.md")
-  printf 'from: %s\nat: %s\nto-pane: %s\n\n%s\n' "$(me_tag)" "$(date -Is)" "$(jq -r .pane <<<"$a")" "$2" > "$f"; echo "$f"
+  { printf 'from: %s\nat: %s\n' "$(me_tag)" "$(date -Is)"; [ $# -gt 0 ] && printf '%s\n' "$@"; printf '\n%s\n' "$t"; } > "$f"; echo "$f"
 }
 # notify --deliver <file>: sends a queued message as its own prompt once the recipient's input box holds no draft.
 # Checks every 3 seconds. Exits 0, leaving the file queued for the recipient's inbox read, when the target pane is
@@ -551,9 +556,8 @@ inbox_claim() { local t; t=$(mv_free "$2" "$1/archive" 2>/dev/null) || return 0;
 cmd_inbox() {
   local d; d="$(shared)/inbox"
   case "${1:-}" in
-    send) need ticket "${2:-}"; need text "${3:-}"; local tk="$2" td; shift 2; leak_guard "inbox send text" "$*" || exit $?; td=$(tdir "$d" "$tk"); mkdir -p "$td"; local i; i=$(me id | cut -c1-8)
-          local f; f=$(free_path "$td" "$(date +%s)-${i:-anon}.md")
-          printf 'from: %s\nat: %s\n\n%s\n' "$(me_tag)" "$(date -Is)" "$*" > "$f"; basename "$f";; # the file name only: the ticket is an unscanned argument
+    send) need ticket "${2:-}"; need text "${3:-}"; local tk="$2" f; shift 2; leak_guard "inbox send text" "$*" || exit $?
+          f=$(inbox_write "$(tdir "$d" "$tk")" "$*") || exit 1; basename "$f";; # the file name only: the ticket is an unscanned argument
     read) local t="${2:-}" i
           if [ -z "$t" ]; then  # also this session's own queue: notify messages whose deliverer gave up
             t=$(ticket); i=$(me id)
