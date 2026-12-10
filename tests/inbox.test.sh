@@ -26,3 +26,15 @@ assert_eq "$(orca-lc inbox read abc-5 2>&1)" "" "second read printed again"
 
 out=$(orca-lc inbox read abc-6 2>&1); assert_status $? 0
 assert_eq "$out" "" "read of an empty inbox printed"
+
+# tidy prunes old files under the session queues' archive/, as under a ticket's; queued files and new archives stay
+sq="$ib/session/aaaabbbb"; mkdir -p "$sq/archive" "$ib/session/pane-w1-p2/archive"
+for p in "$sq/archive/old.md" "$ib/session/pane-w1-p2/archive/old.md" "$sq/queued-old.md" "$ib/abc-5/archive/old.md"; do
+  echo x > "$p"; touch -t 202001010000 "$p"; done
+echo x > "$sq/archive/new.md"
+orca-lc tidy >/dev/null 2>&1
+[ ! -e "$sq/archive/old.md" ] || fail "tidy kept an old file in a session queue's archive/"
+[ ! -e "$ib/session/pane-w1-p2/archive/old.md" ] || fail "tidy kept an old file in a pane queue's archive/"
+[ ! -e "$ib/abc-5/archive/old.md" ] || fail "tidy kept an old file in a ticket's archive/"
+[ -f "$sq/archive/new.md" ] || fail "tidy pruned a new archive file"
+[ -f "$sq/queued-old.md" ] || fail "tidy pruned a queued message, not an archived one"

@@ -15,7 +15,9 @@ USAGE='usage: orca-lc <command> [args]
   name [--set]                     this session identity (--set writes it once)
   ticket                           ticket of this directory or its branch, empty when none
   notify <target> <text>           message a peer: session id/prefix, name, pane id, or ticket [--role r]
-  inbox send <ticket> <text>|read  queue for a ticket with no live session / drain
+                                   queued while the user is typing in the peer input box, sent once it clears
+  notify --deliver <file>          send a queued message once the input clears (notify starts it detached)
+  inbox send <ticket> <text>|read  queue for a ticket with no live session / drain (read: also the own session queue)
   handoff write <t> <role> [--as <name>]|read <t> [role]|list|consume <file>
   discover <slug> "<rule>" [hook|skill|memory|reference|none]
   discover set <slug> <enforced-by> | archive <slug>
@@ -409,11 +411,13 @@ cmd_evidence() {
   } > "$out"; echo "$out"
 }
 
+# jq: a session's label as peers prints it, its session id prefix, or pane:<id> when herdr reports none.
+JQ_LABEL='def peer_label: if .sid=="" then "pane:"+.pane else .sid[0:8] end;'
 repo_wts() { git worktree list --porcelain | awk '/^worktree /{print $2}' | jq -R . | jq -s .; }
 agents_json() { herdr agent list 2>/dev/null | jq -c --argjson wts "$(repo_wts)" '[.result.agents[] | select(.cwd as $c | $wts | index($c)) | {name:(.agent_name // .name // ""), status:.agent_status, cwd:.cwd, dir:(.cwd|split("/")|last), tab:.tab_id, pane:.pane_id, sid:(.agent_session.value // ""), title:(.terminal_title_stripped // "")}]'; }
 cmd_peers() {
   inherdr || { echo "orca-lc: not inside herdr"; return 0; }
-  agents_json | jq -r --arg me "${HERDR_PANE_ID:-}" '.[] | (if .pane==$me then "*" else " " end) + " " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
+  agents_json | jq -r --arg me "${HERDR_PANE_ID:-}" "$JQ_LABEL"' .[] | (if .pane==$me then "*" else " " end) + " " + peer_label + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
 }
 resolve_target() { # -> one agent json or list on stderr
   local t="$1" role="${2:-}" a; a=$(agents_json)
@@ -428,21 +432,128 @@ resolve_target() { # -> one agent json or list on stderr
     *) # a ticket with several sessions goes to its owner
        local o; [ -z "$role" ] && o=$(cat "$(owner_file "$t")" 2>/dev/null)
        if [ -n "${o:-}" ]; then local oh; oh=$(jq -c --arg r "$o" '[.[] | select(.name|endswith("-"+$r))]' <<<"$hit"); [ "$(jq length <<<"$oh")" = 1 ] && { jq -c '.[0]' <<<"$oh"; return 0; }; fi
-       echo "orca-lc: '$t' matches several sessions, use a session id or --role:" >&2; jq -r '.[] | "  " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + .name + "  " + .dir + "  " + .title' <<<"$hit" >&2; return 2;;
+       echo "orca-lc: '$t' matches several sessions, use a session id or --role:" >&2; jq -r "$JQ_LABEL"' .[] | "  " + peer_label + "  " + .name + "  " + .dir + "  " + .title' <<<"$hit" >&2; return 2;;
   esac
 }
+# <pane> -> draft | empty | unrecognized: what Claude Code's input box holds. herdr has no API for a pane's input,
+# so the screen is read: the box is the lines between the last two rules of ─, the first starting with ❯. Text drawn
+# dim (SGR 2, a prompt suggestion) or in the grey 38;2;153;153;153 (a working session's prompt, hints) is not a draft.
+# A failed read, or no such box, is unrecognized. Bytes, not characters: LC_ALL=C, the glyphs passed in as UTF-8.
+pane_draft() {
+  local s; s=$(herdr pane read "$1" --source visible --ansi 2>/dev/null) || { echo unrecognized; return 0; }
+  printf '%s\n' "$s" | LC_ALL=C awk -v rule="$(printf '\342\224\200')" -v pr="$(printf '\342\235\257')" -v nb="$(printf '\302\240')" '
+    function plain(l) { gsub(/\033\[[0-9;]*m/, "", l); return l }
+    # The text of line l outside dim and grey runs. Walks each SGR code: 0 (or empty) resets both, 2 and 22 set and
+    # clear dim, 39 and any other foreground clear grey; 38;2;r;g;b is grey only at 153;153;153. 48 is a background,
+    # skipped with its arguments.
+    function visible(l,   o, dim, grey, s, n, j, a, v, fg) {
+      o = ""; dim = 0; grey = 0
+      while (match(l, /\033\[[0-9;]*m/)) {
+        if (!dim && !grey) o = o substr(l, 1, RSTART - 1)
+        s = substr(l, RSTART + 2, RLENGTH - 3); l = substr(l, RSTART + RLENGTH)
+        n = split(s, a, ";"); if (n == 0) { dim = 0; grey = 0 }
+        for (j = 1; j <= n; j++) {
+          v = a[j] + 0
+          if (a[j] == "" || v == 0) { dim = 0; grey = 0 }
+          else if (v == 2) dim = 1
+          else if (v == 22) dim = 0
+          else if (v == 39) grey = 0
+          else if (v == 38 || v == 48) {
+            fg = (v == 38)
+            if (a[j+1] + 0 == 2) { if (fg) grey = (a[j+2] + 0 == 153 && a[j+3] + 0 == 153 && a[j+4] + 0 == 153); j += 4 }
+            else if (a[j+1] + 0 == 5) { if (fg) grey = 0; j += 2 }
+          } else if ((v >= 30 && v <= 37) || (v >= 90 && v <= 97)) grey = 0
+        }
+      }
+      if (!dim && !grey) o = o l
+      return o
+    }
+    { sub(/\r$/, ""); raw[NR] = $0; p = plain($0); sub(/[ \t]+$/, "", p); q = p; gsub(rule, "", q)
+      if (p != "" && q == "") { r1 = r2; r2 = NR } }
+    END {
+      if (!r1 || r2 - r1 < 2 || index(plain(raw[r1 + 1]), pr) != 1) { print "unrecognized"; exit }
+      t = ""; for (i = r1 + 1; i < r2; i++) t = t visible(raw[i])
+      gsub(pr, "", t); gsub(nb, "", t); gsub(/[ \t]/, "", t)
+      print (t == "" ? "empty" : "draft")
+    }'
+}
+# sid <session id> | pane <pane id> -> that session queue folder: <sid8>, or pane-<pane id> for a session herdr
+# reports no id for. A pane id's colon becomes a dash: Windows paths cannot hold one.
+squeue() { case "$1" in sid) echo "$(shared)/inbox/session/$(echo "$2" | cut -c1-8)";; pane) echo "$(shared)/inbox/session/pane-${2//:/-}";; esac; }
+# <agent json> <text> -> path of a new file in the recipient's session queue, <shared>/inbox/session/<sid8>/.
+# An inbox file (from:, at:, text) plus the to-pane: line the deliverer reads back.
+# The text passes leak_guard first, as inbox send does: a hit writes nothing.
+notify_queue() {
+  local a="$1" d sid; leak_guard "notify text" "$2" || return $?
+  sid=$(jq -r .sid <<<"$a"); if [ -n "$sid" ]; then d=$(squeue sid "$sid"); else d=$(squeue pane "$(jq -r .pane <<<"$a")"); fi
+  inbox_write "$d" "$2" "to-pane: $(jq -r .pane <<<"$a")"
+}
+# <dir> <text> [<header line>]... -> path of a new inbox file in dir, named <epoch>-<own sid8>.md: from:, at:, the
+# extra header lines, a blank line, the text. The one writer of the format inbox read and the deliverer read back.
+inbox_write() {
+  local d="$1" t="$2" i f; shift 2; mkdir -p "$d"; i=$(me id | cut -c1-8)
+  f=$(free_path "$d" "$(date +%s)-${i:-anon}.md")
+  { printf 'from: %s\nat: %s\n' "$(me_tag)" "$(date -Is)"; [ $# -gt 0 ] && printf '%s\n' "$@"; printf '\n%s\n' "$t"; } > "$f"; echo "$f"
+}
+# <sender tag> -> the header every cross-session message opens with.
+orca_hdr() { echo "[orca from $1]"; }
+# notify --deliver <file>: sends a queued message as its own prompt once the recipient's input box holds no draft,
+# checking every 3 seconds. It exits 0, sending nothing, when the file is gone (the recipient drained it), and exits 0
+# leaving the file queued for the recipient's inbox read when the target pane is gone or the message is older than
+# notifyQueueTimeoutMin (default 60, 0 no limit), its age counted from the epoch the file name starts with.
+# The atomic mv to <file>.sending claims the file against a concurrent drain, which claims each file the same way.
+# A file with no text is archived unsent: an empty prompt would carry only the header.
+notify_deliver() {
+  local f="$1" pane at min a st from text; [ -f "$f" ] || return 0
+  pane=$(sed -n 's/^to-pane: //p' "$f" | head -1); at=$(basename "$f"); at=${at%%-*}
+  case "$at" in ''|*[!0-9]*) at=$(date +%s);; esac
+  min=$(cfg '.notifyQueueTimeoutMin' 60); case "$min" in ''|*[!0-9]*) min=60;; esac
+  while :; do
+    [ -f "$f" ] || return 0
+    a=$(agents_json | jq -c --arg p "$pane" 'map(select(.pane==$p))[0] // empty')
+    [ -n "$a" ] || return 0
+    [ "$min" -gt 0 ] && [ $(( $(date +%s) - at )) -ge $(( min * 60 )) ] && return 0
+    st=$(jq -r .status <<<"$a")
+    if [ "$st" != blocked ] && [ "$(pane_draft "$pane")" != draft ]; then
+      # Touched before the mv, which keeps the mtime: a .sending never looks stale to a drain, even for an instant.
+      touch -c "$f"; mv "$f" "$f.sending" 2>/dev/null || return 0
+      from=$(sed -n 's/^from: //p' "$f.sending" | head -1); text=$(awk 'b; !b && /^$/ { b = 1 }' "$f.sending")
+      [ -n "$text" ] || { mv_free "$f.sending" "$(dirname "$f")/archive" "$(basename "$f")" >/dev/null 2>&1; return 0; }
+      # To the pane, not the name cmd_notify used: the pane is what the file records, and a name can move.
+      if herdr agent prompt "$pane" "$(orca_hdr "$from") $text" >/dev/null; then
+        mv_free "$f.sending" "$(dirname "$f")/archive" "$(basename "$f")" >/dev/null; return 0
+      fi
+      mv "$f.sending" "$f"; die "herdr refused the prompt to $pane, left queued: $f"
+    fi
+    sleep 3
+  done
+}
+# <agent json> <text>: queues the message for a target whose input box holds a draft and starts a detached deliverer
+# for it, setsid where there is one. ORCA_NOTIFY_DELIVERER=off starts none: the tests run the deliverer themselves.
+notify_hold() {
+  local qf pre=(); qf=$(notify_queue "$1" "$2") || return $?
+  if [ "${ORCA_NOTIFY_DELIVERER:-}" != off ]; then
+    has setsid && pre=(setsid)
+    ${pre[@]+"${pre[@]}"} nohup "$0" notify --deliver "$qf" </dev/null >/dev/null 2>&1 &
+  fi
+  echo "queued for $(jq -r "$JQ_LABEL"' peer_label+" "+.name' <<<"$1"): the user is typing; delivers when the input clears ($(basename "$qf"))"
+}
 cmd_notify() {
+  [ "${1:-}" = --deliver ] && { need file "${2:-}"; notify_deliver "$2"; return $?; }
   need target "${1:-}"; local target="$1"; shift; local role=""
   [ "${1:-}" = "--role" ] && { role="$2"; shift 2; }
   need text "${1:-}"; local text="$*"
-  local hdr; hdr="[orca from $(me_tag)]"
+  local hdr; hdr=$(orca_hdr "$(me_tag)")
   if inherdr; then
     local hit rc; hit=$(resolve_target "$target" "$role"); rc=$?
     [ $rc = 2 ] && exit 2
     if [ $rc = 0 ]; then
       [ "$(jq -r .status <<<"$hit")" = blocked ] && die "peer is blocked at a prompt, not sending: $(jq -r '.name+" "+.dir' <<<"$hit")"
-      local dest; dest=$(jq -r 'if .name!="" then .name else .pane end' <<<"$hit")
-      herdr agent prompt "$dest" "$hdr $text" >/dev/null && { echo "sent to $(jq -r '(if .sid=="" then "pane:"+.pane else .sid[0:8] end)+" "+.name+" "+.cwd' <<<"$hit")"; return 0; }
+      local dest box note=""; dest=$(jq -r 'if .name!="" then .name else .pane end' <<<"$hit"); box=$(pane_draft "$(jq -r .pane <<<"$hit")")
+      # The user is typing there: pasting now would submit their draft glued to this.
+      if [ "$box" = draft ]; then notify_hold "$hit" "$text"; return $?; fi
+      [ "$box" = unrecognized ] && note=" (input box not recognized)"
+      herdr agent prompt "$dest" "$hdr $text" >/dev/null && { echo "sent to $(jq -r "$JQ_LABEL"' peer_label+" "+.name+" "+.cwd' <<<"$hit")$note"; return 0; }
       die "herdr refused the prompt to $dest"
     fi
   fi
@@ -452,14 +563,27 @@ cmd_notify() {
   echo "no live session for the ticket, queued: $q"
 }
 
+# Prints each message in a queue folder once, from the folder's archive/. Each file is claimed (moved to archive/)
+# before it is printed: when a notify deliverer claims it first, the deliverer sends it and this skips it.
+# A <file>.sending untouched for over 5 minutes is a deliverer killed mid-send (a send is one herdr call), so it is
+# drained too; a live deliverer touches it when it claims it.
+inbox_drain() { local f; [ -d "$1" ] || return 0
+  for f in "$1"/*.md; do [ -f "$f" ] || continue; inbox_claim "$1" "$f"; done
+  find "$1" -maxdepth 1 -name '*.md.sending' -mmin +5 2>/dev/null | while IFS= read -r f; do inbox_claim "$1" "$f"; done; }
+inbox_claim() { local n t; n=$(basename "${2%.sending}"); t=$(mv_free "$2" "$1/archive" "$n" 2>/dev/null) || return 0
+  echo "--- inbox: $n"; cat "$t"; }
 cmd_inbox() {
   local d; d="$(shared)/inbox"
   case "${1:-}" in
-    send) need ticket "${2:-}"; need text "${3:-}"; local tk="$2" td; shift 2; leak_guard "inbox send text" "$*" || exit $?; td=$(tdir "$d" "$tk"); mkdir -p "$td"; local i; i=$(me id | cut -c1-8)
-          local f; f=$(free_path "$td" "$(date +%s)-${i:-anon}.md")
-          printf 'from: %s\nat: %s\n\n%s\n' "$(me_tag)" "$(date -Is)" "$*" > "$f"; basename "$f";; # the file name only: the ticket is an unscanned argument
-    read) local t="${2:-$(ticket)}"; [ -n "$t" ] || return 0; local td; td=$(tdir "$d" "$t"); [ -d "$td" ] || return 0
-          for f in "$td"/*.md; do [ -f "$f" ] || continue; echo "--- inbox: $(basename "$f")"; cat "$f"; mv_free "$f" "$td/archive" >/dev/null; done;;
+    send) need ticket "${2:-}"; need text "${3:-}"; local tk="$2" f; shift 2; leak_guard "inbox send text" "$*" || exit $?
+          f=$(inbox_write "$(tdir "$d" "$tk")" "$*") || exit 1; basename "$f";; # the file name only: the ticket is an unscanned argument
+    read) local t="${2:-}" i
+          if [ -z "$t" ]; then  # also this session's own queue: notify messages whose deliverer gave up
+            t=$(ticket); i=$(me id)
+            if [ -n "$i" ]; then inbox_drain "$(squeue sid "$i")"; fi
+            if [ -n "${HERDR_PANE_ID:-}" ]; then inbox_drain "$(squeue pane "$HERDR_PANE_ID")"; fi
+          fi
+          [ -n "$t" ] || return 0; inbox_drain "$(tdir "$d" "$t")";;
     *) usage "inbox send|read";;
   esac
 }
@@ -527,6 +651,7 @@ cmd_triage() { local d; d=$(disc_dir); for f in "$d"/*.md; do [ -f "$f" ] || con
   if ! head -1 "$f" | grep -q '^---$'; then echo "untagged  $(basename "$f")"
   elif grep -q '^enforced-by: none' "$f"; then echo "none      $(basename "$f")  $(grep -m1 '^rule:' "$f" | cut -c7-)"; fi; done; }
 
+# Old archives go under handoffs/ and inbox/ at any depth: ticket inboxes and the session queues, inbox/session/*/archive.
 cmd_tidy() { local days; days=$(cfg '.handoffArchiveDays' 7); local d; d="$(shared)"
   find "$d/handoffs" "$d/inbox" -path '*/archive/*' -name '*.md' -mtime +"$days" -print -delete 2>/dev/null
   find "$d/handoffs" -name '*.md' -not -path '*/archive/*' 2>/dev/null | while read -r f; do if [ -n "$(fm consumed-by "$f")" ]; then cmd_handoff consume "$f"; fi; done; }
@@ -1038,7 +1163,7 @@ init_defaults() { jq -n --arg p "$(basename "$1")" --arg s "$1/.orca" --argjson 
   reviewPasses: ["security-review"], applyChecks: [], reviewChecks: [],
   standardsFile: "", reviewExcludes: "", skipDefaultPasses: [], envFiles: [".env"], linkPaths: [], claude: {mcp: {}},
   envCommand: "", ports: [], portScheme: {base: 3000, slots: 100, step: 10}, stackUp: "", stackDown: "",
-  migrateCommand: "", prShareLimit: 1500, stackTool: "auto", discoveriesDir: "discoveries", handoffArchiveDays: 7, minFreeMemMb: 3000, roleStartTimeoutMs: 60000}'; }
+  migrateCommand: "", prShareLimit: 1500, stackTool: "auto", discoveriesDir: "discoveries", handoffArchiveDays: 7, minFreeMemMb: 3000, roleStartTimeoutMs: 60000, notifyQueueTimeoutMin: 60}'; }
 # testGlob/sourceGlob: the pair of each language found, joined with | in this order; [/\\] matches Windows separators too.
 init_langs() { local m="$1" t=() s=() IFS='|'
   [ -f "$m/tsconfig.json" ] && { t+=('\.test\.tsx?$'); s+=('src/|\.tsx?\b'); }
