@@ -15,27 +15,27 @@ A read that fails (herdr refuses, the pane is gone) counts as unrecognized.
 
 - **empty** → `herdr agent prompt` as today; `sent to <sid8> <name> <cwd>`.
 - **unrecognized** → `herdr agent prompt` as today; `sent to … (input box not recognized)`. A pane we cannot parse keeps working instead of silently holding messages.
-- **draft** → queue (below), start the deliverer detached (`setsid nohup orca-lc notify --deliver <file> >/dev/null 2>&1 &`, plain `nohup … &` where `setsid` is missing), print `queued for <sid8> <name>: the user is typing; delivers when the input clears (<file name>)`. Exit 0.
+- **draft** → queue (below), start the deliverer detached (`setsid nohup orca-lc notify --deliver <file> >/dev/null 2>&1 &`, plain `nohup … &` where `setsid` is missing; `ORCA_NOTIFY_DELIVERER=off` starts none, so the tests run the deliverer in the foreground themselves), print `queued for <sid8> <name>: the user is typing; delivers when the input clears (<file name>)`. Exit 0.
 
 The no-live-session path (ticket inbox) is unchanged.
 
 ## Session queue
 
-`<shared>/inbox/session/<key>/`, where `<key>` is the recipient's session id (`.sid` from `agents_json`, the first 8 characters, as `peers` prints it), or `pane-<pane id>` when herdr reports no session id. This is the same key #341 (ORCA-70) moves session identity to. Each file is written like an inbox file (`from:`, `at:`, blank line, text) plus the `to-pane:` line the deliverer reads back (the pane it watches and sends to). The text passes `leak_guard` first, as `inbox send` does; a hit queues nothing and exits as `inbox send` does.
+`<shared>/inbox/session/<key>/`, where `<key>` is the recipient's session id (`.sid` from `agents_json`, the first 8 characters, as `peers` prints it), or `pane-<pane id>` when herdr reports no session id, the pane id's `:` written as `-` since Windows paths cannot hold a colon. This is the same key #341 (ORCA-70) moves session identity to. Each file is written like an inbox file (`from:`, `at:`, blank line, text) plus the `to-pane:` line the deliverer reads back (the pane it watches and sends to). The text passes `leak_guard` first, as `inbox send` does; a hit queues nothing and exits as `inbox send` does.
 
 ## Deliverer
 
 `orca-lc notify --deliver <file>` loops every 3 seconds:
 
 1. the file is gone → exit 0 (the recipient drained it);
-2. the target pane is no longer in `agents_json`, or `notifyQueueTimeoutMin` (default 60; `0` means no limit) has passed since `at:` → exit 0, file left in the queue;
+2. the target pane is no longer in `agents_json`, or `notifyQueueTimeoutMin` (default 60; `0` means no limit) has passed since the epoch the file name starts with (the second the message was queued; `at:` is ISO 8601, which `date` cannot parse portably) → exit 0, file left in the queue;
 3. status `blocked` → wait;
 4. `pane_draft` is **draft** → wait;
-5. otherwise claim the file with an atomic `mv` to `<file>.sending` (a failed `mv` means the recipient drained it: exit 0), `herdr agent prompt` with the header and text, then move it to the queue's `archive/`. A refused prompt moves it back and exits 1.
+5. otherwise claim the file with an atomic `mv` to `<file>.sending` and touch it (a failed `mv` means the recipient drained it: exit 0), `herdr agent prompt` to the pane with the header and text, then move it to the queue's `archive/`. A refused prompt moves it back and exits 1.
 
 ## Draining
 
-`cmd_inbox read` with no ticket argument also drains `inbox/session/<own sid8>/` (`me id`), printing `--- inbox: <file>` as for the ticket inbox, so `orca-lc context` shows a message whose deliverer gave up at the next session start. `orca-lc tidy` prunes the session queues' `archive/` with the same age rule as the ticket inbox.
+`cmd_inbox read` with no ticket argument also drains `inbox/session/<own sid8>/` (`me id`) and, inside herdr, `inbox/session/pane-<own pane id>/`, printing `--- inbox: <file>` as for the ticket inbox, so `orca-lc context` shows a message whose deliverer gave up at the next session start. The pane queue is drained because the sender keys the queue by pane whenever herdr reports no session id for the target; nothing else would ever read it. Each file is claimed by moving it into `archive/` before it is printed, so a drain and a deliverer never both hand it on. A `<file>.sending` untouched for over 5 minutes is a deliverer killed mid-send (a send is one herdr call) and is drained the same way. `orca-lc tidy` prunes the session queues' `archive/` with the same age rule as the ticket inbox.
 
 ## The race
 
@@ -63,8 +63,13 @@ The no-live-session path (ticket inbox) is unchanged.
 - Tests through herdr stub fixtures for `pane read` and `agent list`, covering draft, clear-then-deliver, dim suggestion and unrecognized screen — user (recommended, accepted).
 - Delivery through `SendMessage` is out of scope — user (recommended, accepted).
 - Proceed after confirming the bug is still present on main and in herdr 0.9.5 — user.
+- `inbox read` drains the own pane queue as well as the session-id one, since a queue keyed by pane has no other reader; the pane-reuse risk is recorded under Risks — apply (review finding on draining).
+- The timeout counts from the epoch in the file name, not `at:` — apply (review finding on the deliverer timeout).
+- A `.sending` file older than 5 minutes is drained by `inbox read` — apply (review finding on deliverer crash recovery).
 
 ## Risks
+
+- herdr reuses pane ids: a message queued by pane for a session that has since gone is drained by the next session in that pane. This only happens when herdr reported no session id for the target.
 
 - Claude Code may change its input box drawing; the unrecognized path then sends as today, so the failure mode is the current bug, not lost messages.
 - A deliverer outlives the sender's session by design; it is bounded by the timeout and exits when the target goes away.
