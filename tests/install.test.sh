@@ -54,9 +54,10 @@ inst() {
 }
 
 # snapshot <dir>: every path under it with type, link target, content hash, and the mode where modes are reliable.
+# A .git/objects dir, at any depth, is left out with its content; the rest of .git stays (refs, config, index).
 snapshot() {
   [ -e "$1" ] || { echo "(absent)"; return; }
-  (cd "$1" && find . | LC_ALL=C sort | while IFS= read -r p; do
+  (cd "$1" && find . -path '*/.git/objects' -prune -o -print | LC_ALL=C sort | while IFS= read -r p; do
     m=; [ $links_ok = 0 ] || [ -L "$p" ] || m=" $(ls -ld "$p" | cut -c1-10)"
     if [ -L "$p" ]; then echo "L $p -> $(readlink "$p")"
     elif [ -d "$p" ]; then echo "D $p$m"
