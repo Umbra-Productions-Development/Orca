@@ -23,7 +23,7 @@ Test files are locked by default. For every task that edits `tests/`, run `orca-
 ## 4. Tests and docs
 
 - [x] 4.1 Add `tests/run.test.sh` covering every point in design §5.
-- [ ] 4.2 `README.md`: the `ORCA_TEST_JOBS` sentence (design §6).
+- [x] 4.2 `README.md`: the `ORCA_TEST_JOBS` sentence (design §6).
 
 ## 5. Verify
 
