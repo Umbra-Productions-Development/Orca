@@ -3,6 +3,18 @@
 # A file passes only when it parses, runs to its end, and records no failed assert.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
+# The job count is worked out once and exported, so every file and its case runner (lib.sh) see the same one:
+# ORCA_TEST_JOBS when set, else the machine's CPU count, else 1.
+if [ -n "${ORCA_TEST_JOBS:-}" ]; then
+  [[ $ORCA_TEST_JOBS =~ ^[1-9][0-9]*$ ]] || { echo "run.sh: ORCA_TEST_JOBS must be a positive integer, got '$ORCA_TEST_JOBS'" >&2; exit 1; }
+else
+  ORCA_TEST_JOBS=1
+  for c in "nproc" "getconf _NPROCESSORS_ONLN" "sysctl -n hw.ncpu"; do
+    # $c is unquoted on purpose: a command and its arguments.
+    v=$($c 2>/dev/null) && [[ $v =~ ^[1-9][0-9]*$ ]] && { ORCA_TEST_JOBS=$v; break; }
+  done
+fi
+export ORCA_TEST_JOBS
 # A run.sh that ignores TERM cannot be stopped the way tools stop a command (#347), so it does not start. The probe
 # inherits this shell's dispositions and prints "ignored" only when TERM is ignored. It is captured: run as a plain
 # command it makes bash print a "Terminated" job-status line on every run. trap -p cannot tell, since bash 3.2 prints
