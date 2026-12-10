@@ -521,6 +521,16 @@ notify_deliver() {
     sleep 3
   done
 }
+# <agent json> <text>: queues the message for a target whose input box holds a draft and starts a detached deliverer
+# for it, setsid where there is one. ORCA_NOTIFY_DELIVERER=off starts none: the tests run the deliverer themselves.
+notify_hold() {
+  local qf pre=(); qf=$(notify_queue "$1" "$2") || return $?
+  if [ "${ORCA_NOTIFY_DELIVERER:-}" != off ]; then
+    has setsid && pre=(setsid)
+    ${pre[@]+"${pre[@]}"} nohup "$0" notify --deliver "$qf" </dev/null >/dev/null 2>&1 &
+  fi
+  echo "queued for $(jq -r "$JQ_LABEL"' peer_label+" "+.name' <<<"$1"): the user is typing; delivers when the input clears ($(basename "$qf"))"
+}
 cmd_notify() {
   [ "${1:-}" = --deliver ] && { need file "${2:-}"; notify_deliver "$2"; return $?; }
   need target "${1:-}"; local target="$1"; shift; local role=""
@@ -533,15 +543,8 @@ cmd_notify() {
     if [ $rc = 0 ]; then
       [ "$(jq -r .status <<<"$hit")" = blocked ] && die "peer is blocked at a prompt, not sending: $(jq -r '.name+" "+.dir' <<<"$hit")"
       local dest box note=""; dest=$(jq -r 'if .name!="" then .name else .pane end' <<<"$hit"); box=$(pane_draft "$(jq -r .pane <<<"$hit")")
-      if [ "$box" = draft ]; then  # the user is typing there: pasting now would submit their draft glued to this
-        local qf; qf=$(notify_queue "$hit" "$text") || exit $?
-        if [ "${ORCA_NOTIFY_DELIVERER:-}" != off ]; then  # tests set off and run the deliverer themselves
-          if has setsid; then setsid nohup "$0" notify --deliver "$qf" </dev/null >/dev/null 2>&1 &
-          else nohup "$0" notify --deliver "$qf" </dev/null >/dev/null 2>&1 & fi
-        fi
-        echo "queued for $(jq -r "$JQ_LABEL"' peer_label+" "+.name' <<<"$hit"): the user is typing; delivers when the input clears ($(basename "$qf"))"
-        return 0
-      fi
+      # The user is typing there: pasting now would submit their draft glued to this.
+      if [ "$box" = draft ]; then notify_hold "$hit" "$text"; return $?; fi
       [ "$box" = unrecognized ] && note=" (input box not recognized)"
       herdr agent prompt "$dest" "$hdr $text" >/dev/null && { echo "sent to $(jq -r "$JQ_LABEL"' peer_label+" "+.name+" "+.cwd' <<<"$hit")$note"; return 0; }
       die "herdr refused the prompt to $dest"
