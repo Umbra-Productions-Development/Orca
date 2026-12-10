@@ -124,3 +124,28 @@ fi
 out=$(HERDR_PANE_ID=w1:p2 orca-lc context 2>&1)
 assert_contains "$out" "--- inbox: $(basename "$f")"; assert_contains "$out" "refused once"
 assert_eq "$(queued)" "" "context left the session queue"
+
+# a drain that runs between the deliverer's claim and its send: the message reaches the session once, by the drain
+# or by the prompt, and no prompt goes out empty. The queued file is old, as one whose deliverer waited past 5 minutes.
+rm -f "$q"/*.md "$q"/*.sending; screen draft; orca-lc notify abc1-orchestrator "raced once" >/dev/null 2>&1; f=$(queued)
+touch -t 202001010000 "$f"; screen empty; : > "$HERDR_STUB/calls"
+sh="$TMPDIR/race"; mkdir -p "$sh"
+cat > "$sh/touch" <<EOF
+#!/usr/bin/env bash
+# at the deliverer's first touch of a file in the queue, the recipient drains the queue, once
+for a; do case "\$a" in "$q"/*) [ -e "$sh/done" ] || { : > "$sh/done"; HERDR_PANE_ID=w1:p2 orca-lc inbox read > "$sh/drained" 2>&1; };; esac; done
+PATH="\${PATH#"$sh":}" exec touch "\$@"
+EOF
+chmod +x "$sh/touch"
+(PATH="$sh:$PATH"; deliver "$f"); assert_status $? 0
+[ -e "$sh/done" ] || fail "the deliverer never touched the queued file, the race did not run"
+n=$(( $(grep -c 'raced once' "$sh/drained" 2>/dev/null || true) + $(grep -c '^agent prompt.*raced once' "$HERDR_STUB/calls" || true) ))
+assert_eq "$n" 1 "the message reached the session $n times"
+assert_eq "$(grep '^agent prompt' "$HERDR_STUB/calls" | grep -vc 'raced once')" 0 "the deliverer sent a prompt without the text"
+assert_eq "$(ls "$q" | grep -c '\.sending$')" 0 "the race left a .sending in the queue"
+
+# a queued file with no text: the deliverer sends nothing and takes it out of the queue
+rm -f "$q"/*.md; e="$q/$(date +%s)-empty.md"; printf 'from: x\nat: y\nto-pane: w1:p2\n\n' > "$e"; : > "$HERDR_STUB/calls"
+deliver "$e"; assert_status $? 0
+assert_eq "$(prompts)" 0 "the deliverer sent an empty message"
+[ ! -e "$e" ] && [ ! -e "$e.sending" ] || fail "the empty message is still in the queue"
