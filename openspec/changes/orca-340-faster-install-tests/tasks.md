@@ -12,7 +12,7 @@ Test files are locked by default. For every task that edits `tests/`, run `orca-
 
 ## 2. Case runner
 
-- [ ] 2.1 Add `run_case` and `cases_done` to `tests/lib.sh` (design §3): `.done` marker written by an outer subshell and carrying the status, running = no `.done`, oldest-first throttle on `ORCA_TEST_JOBS`, output buffered under `TMPDIR` and printed whole with its label in order, failures added to `fails`, both always return 0.
+- [x] 2.1 Add `run_case` and `cases_done` to `tests/lib.sh` (design §3): `.done` marker written by an outer subshell and carrying the status, running = no `.done`, oldest-first throttle on `ORCA_TEST_JOBS`, output buffered under `TMPDIR` and printed whole with its label in order, failures added to `fails`, both always return 0.
 - [ ] 2.2 In one commit: `install.test.sh`'s `one` calls `run_case` (`both` unchanged); the line-603 SKIP goes through `run_case` (design §3); and `tests/run.sh`'s sourced run calls `cases_done` after loading each file and before checking `fails` (design §4). That way no commit leaves trailing jobs uncollected.
 
 ## 3. run.sh
