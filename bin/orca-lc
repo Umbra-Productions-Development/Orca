@@ -431,7 +431,9 @@ repo_wts() { git worktree list --porcelain | awk '/^worktree /{print $2}' | jq -
 agents_json() { herdr agent list 2>/dev/null | jq -c --argjson wts "$(repo_wts)" '[.result.agents[] | select(.cwd as $c | $wts | index($c)) | {name:(.agent_name // .name // ""), status:.agent_status, cwd:.cwd, dir:(.cwd|split("/")|last), tab:.tab_id, pane:.pane_id, sid:(.agent_session.value // ""), title:(.terminal_title_stripped // "")}]'; }
 cmd_peers() {
   inherdr || { echo "orca-lc: not inside herdr"; return 0; }
-  agents_json | jq -r --arg me "${HERDR_PANE_ID:-}" '.[] | (if .pane==$me then "*" else " " end) + " " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
+  local s p; s=$(my_sid); p=$(my_pane "$s")
+  # This session's row: by session id; a row herdr gives no session id, by the session's current pane.
+  agents_json | jq -r --arg s "$s" --arg me "$p" '.[] | (if (.sid!="" and .sid==$s) or (.sid=="" and .pane==$me) then "*" else " " end) + " " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
 }
 resolve_target() { # -> one agent json or list on stderr
   local t="$1" role="${2:-}" a; a=$(agents_json)
