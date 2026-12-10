@@ -29,5 +29,5 @@ Test files are locked by default. For every task that edits `tests/`, run `orca-
 
 - [x] 5.1 `tests/run.sh` passes on native Linux with link cases running: five times in a row with the default job count, once with `ORCA_TEST_JOBS` at twice the core count, and once with `ORCA_TEST_JOBS=1`. Any failure is a defect of this change. Fix it here, for a timed check by widening its margin (design §4, timed checks).
 - [x] 5.2 Temporarily flip one install case's expectation: `run.sh` reports `install.test.sh` failed and exits non-zero; revert.
-- [ ] 5.3 Record `time tests/run.sh tests/install.test.sh` (default jobs and `ORCA_TEST_JOBS=1`) and the gate's wall time on the same machine as 0.1; put the before/after table in the PR description.
+- [x] 5.3 Record `time tests/run.sh tests/install.test.sh` (default jobs and `ORCA_TEST_JOBS=1`) and the gate's wall time on the same machine as 0.1; put the before/after table in the PR description.
 - [ ] 5.4 `orca-lc gate` passes.
