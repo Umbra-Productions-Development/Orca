@@ -12,6 +12,7 @@ screen() { cp "$fx/$1.ansi" "$HERDR_STUB/screen"; }
 prompts() { grep -c '^agent prompt' "$HERDR_STUB/calls" 2>/dev/null || true; }
 deliver() { if command -v timeout >/dev/null; then timeout 30 orca-lc notify --deliver "$1"; else orca-lc notify --deliver "$1"; fi; }
 queued() { ls "$q"/*.md 2>/dev/null; }
+crlf() { awk '{ printf "%s\r\n", $0 }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }  # sed -i and \r in sed are GNU-only
 
 # 1. a draft in the box: nothing typed into the pane, one queue file holds the text
 screen draft; : > "$HERDR_STUB/calls"
@@ -34,7 +35,7 @@ assert_eq "$(ls "$q/archive" 2>/dev/null | wc -l | tr -d ' ')" 1 "the delivered 
 
 # a multi-line draft, and a draft read with CRLF line ends, queue too
 for s in draft-multiline draft; do
-  screen "$s"; [ "$s" = draft ] && sed -i 's/$/\r/' "$HERDR_STUB/screen"; : > "$HERDR_STUB/calls"
+  screen "$s"; [ "$s" = draft ] && crlf "$HERDR_STUB/screen"; : > "$HERDR_STUB/calls"
   out=$(orca-lc notify abc1-orchestrator "again" 2>&1); assert_contains "$out" "queued for " "$s: $out"
   assert_eq "$(prompts)" 0 "$s: a draft got a prompt"
 done
@@ -42,7 +43,7 @@ rm -f "$q"/*.md
 
 # 3. a dim suggestion, a working session's grey prompt, an empty box read with CRLF: sent at once
 for s in suggestion empty-working empty; do
-  screen "$s"; [ "$s" = empty ] && sed -i 's/$/\r/' "$HERDR_STUB/screen"; : > "$HERDR_STUB/calls"
+  screen "$s"; [ "$s" = empty ] && crlf "$HERDR_STUB/screen"; : > "$HERDR_STUB/calls"
   out=$(orca-lc notify abc1-orchestrator "hello" 2>&1); assert_status $? 0
   assert_contains "$out" "sent to aaaabbbb abc1-orchestrator" "$s: $out"
   assert_not_contains "$out" "input box not recognized" "$s: $out"
