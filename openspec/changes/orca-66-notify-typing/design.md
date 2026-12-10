@@ -21,7 +21,7 @@ The no-live-session path (ticket inbox) is unchanged.
 
 ## Session queue
 
-`<shared>/inbox/session/<key>/`, where `<key>` is the recipient's session id (`.sid` from `agents_json`, the first 8 characters, as `peers` prints it), or `pane-<pane id>` when herdr reports no session id. This is the same key #341 (ORCA-70) moves session identity to. Each file is written like an inbox file (`from:`, `at:`, blank line, text) plus `to-pane:`, `to-name:` and `to-sid:` lines the deliverer reads back. The text passes `leak_guard` first, as `inbox send` does; a hit queues nothing and exits as `inbox send` does.
+`<shared>/inbox/session/<key>/`, where `<key>` is the recipient's session id (`.sid` from `agents_json`, the first 8 characters, as `peers` prints it), or `pane-<pane id>` when herdr reports no session id. This is the same key #341 (ORCA-70) moves session identity to. Each file is written like an inbox file (`from:`, `at:`, blank line, text) plus the `to-pane:` line the deliverer reads back (the pane it watches and sends to). The text passes `leak_guard` first, as `inbox send` does; a hit queues nothing and exits as `inbox send` does.
 
 ## Deliverer
 
