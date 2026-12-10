@@ -2,7 +2,7 @@
 
 - [x] 1.1 `tests/stub/herdr`: `agent list` prints `$HERDR_STUB/agents.json` and `pane read` prints `$HERDR_STUB/screen` when present (design.md "Tests"; `orca-lc test-lock on`, reason in commit body, `test-lock off`).
 - [x] 1.2 Capture a live Claude Code input box (empty, with a draft, with a dim suggestion) through `herdr pane read --source visible --ansi` as fixtures; confirm which SGR marks the suggestion.
-- [ ] 1.3 New `tests/notify-typing.test.sh` with cases 1–6 of design.md "Tests"; confirm cases 1, 2, 5 and 6 fail before 2.x and say so in the commit body.
+- [x] 1.3 New `tests/notify-typing.test.sh` with cases 1–6 of design.md "Tests"; confirm cases 1, 2, 5 and 6 fail before 2.x and say so in the commit body.
 
 ## 2. Draft check and notify
 
