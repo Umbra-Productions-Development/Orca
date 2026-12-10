@@ -8,7 +8,7 @@
 
 - [x] 2.1 `bin/orca-lc` `pane_draft <pane>` → `draft` | `empty` | `unrecognized` (design.md "Detecting a draft").
 - [x] 2.2 `cmd_notify`: the three paths and their output lines (design.md "notify").
-- [ ] 2.3 Session queue write: key, file fields, `leak_guard` (design.md "Session queue").
+- [x] 2.3 Session queue write: key, file fields, `leak_guard` (design.md "Session queue").
 
 ## 3. Deliverer
 
