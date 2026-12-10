@@ -472,15 +472,15 @@ pane_draft() {
       print (t == "" ? "empty" : "draft")
     }'
 }
-# The session queue folder of a session id, or of a pane when herdr reports no id. A pane id's colon becomes a dash:
-# Windows paths cannot hold one.
-squeue() { if [ -n "$1" ]; then echo "$(shared)/inbox/session/$(echo "$1" | cut -c1-8)"; else echo "$(shared)/inbox/session/pane-${2//:/-}"; fi; }
+# sid <session id> | pane <pane id> -> that session queue folder: <sid8>, or pane-<pane id> for a session herdr
+# reports no id for. A pane id's colon becomes a dash: Windows paths cannot hold one.
+squeue() { case "$1" in sid) echo "$(shared)/inbox/session/$(echo "$2" | cut -c1-8)";; pane) echo "$(shared)/inbox/session/pane-${2//:/-}";; esac; }
 # <agent json> <text> -> path of a new file in the recipient's session queue, <shared>/inbox/session/<sid8>/.
 # An inbox file (from:, at:, text) plus the to-pane: line the deliverer reads back.
 # The text passes leak_guard first, as inbox send does: a hit writes nothing.
 notify_queue() {
-  local a="$1" d; leak_guard "notify text" "$2" || return $?
-  d=$(squeue "$(jq -r .sid <<<"$a")" "$(jq -r .pane <<<"$a")")
+  local a="$1" d sid; leak_guard "notify text" "$2" || return $?
+  sid=$(jq -r .sid <<<"$a"); if [ -n "$sid" ]; then d=$(squeue sid "$sid"); else d=$(squeue pane "$(jq -r .pane <<<"$a")"); fi
   inbox_write "$d" "$2" "to-pane: $(jq -r .pane <<<"$a")"
 }
 # <dir> <text> [<header line>]... -> path of a new inbox file in dir, named <epoch>-<own sid8>.md: from:, at:, the
@@ -566,8 +566,8 @@ cmd_inbox() {
     read) local t="${2:-}" i
           if [ -z "$t" ]; then  # also this session's own queue: notify messages whose deliverer gave up
             t=$(ticket); i=$(me id)
-            if [ -n "$i" ]; then inbox_drain "$(squeue "$i" "")"; fi
-            if [ -n "${HERDR_PANE_ID:-}" ]; then inbox_drain "$(squeue "" "$HERDR_PANE_ID")"; fi
+            if [ -n "$i" ]; then inbox_drain "$(squeue sid "$i")"; fi
+            if [ -n "${HERDR_PANE_ID:-}" ]; then inbox_drain "$(squeue pane "$HERDR_PANE_ID")"; fi
           fi
           [ -n "$t" ] || return 0; inbox_drain "$(tdir "$d" "$t")";;
     *) usage "inbox send|read";;
