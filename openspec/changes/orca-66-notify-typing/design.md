@@ -31,7 +31,7 @@ The no-live-session path (ticket inbox) is unchanged.
 2. the target pane is no longer in `agents_json`, or `notifyQueueTimeoutMin` (default 60; `0` means no limit) has passed since the epoch the file name starts with (the second the message was queued; `at:` is ISO 8601, which `date` cannot parse portably) → exit 0, file left in the queue;
 3. status `blocked` → wait;
 4. `pane_draft` is **draft** → wait;
-5. otherwise claim the file with an atomic `mv` to `<file>.sending` and touch it (a failed `mv` means the recipient drained it: exit 0), `herdr agent prompt` to the pane with the header and text, then move it to the queue's `archive/`. A refused prompt moves it back and exits 1.
+5. otherwise touch the file and claim it with an atomic `mv` to `<file>.sending`, which keeps the fresh mtime (a failed `mv` means the recipient drained it: exit 0); a file with no text is archived unsent; else `herdr agent prompt` to the pane with the header and text, then move it to the queue's `archive/`. A refused prompt moves it back and exits 1.
 
 ## Draining
 

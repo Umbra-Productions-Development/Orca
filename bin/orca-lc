@@ -502,6 +502,7 @@ orca_hdr() { echo "[orca from $1]"; }
 # leaving the file queued for the recipient's inbox read when the target pane is gone or the message is older than
 # notifyQueueTimeoutMin (default 60, 0 no limit), its age counted from the epoch the file name starts with.
 # The atomic mv to <file>.sending claims the file against a concurrent drain, which claims each file the same way.
+# A file with no text is archived unsent: an empty prompt would carry only the header.
 notify_deliver() {
   local f="$1" pane at min a st from text; [ -f "$f" ] || return 0
   pane=$(sed -n 's/^to-pane: //p' "$f" | head -1); at=$(basename "$f"); at=${at%%-*}
@@ -514,8 +515,10 @@ notify_deliver() {
     [ "$min" -gt 0 ] && [ $(( $(date +%s) - at )) -ge $(( min * 60 )) ] && return 0
     st=$(jq -r .status <<<"$a")
     if [ "$st" != blocked ] && [ "$(pane_draft "$pane")" != draft ]; then
-      mv "$f" "$f.sending" 2>/dev/null || return 0; touch "$f.sending"  # mv keeps the mtime; the drain reads this one
+      # Touched before the mv, which keeps the mtime: a .sending never looks stale to a drain, even for an instant.
+      touch -c "$f"; mv "$f" "$f.sending" 2>/dev/null || return 0
       from=$(sed -n 's/^from: //p' "$f.sending" | head -1); text=$(awk 'b; !b && /^$/ { b = 1 }' "$f.sending")
+      [ -n "$text" ] || { mv_free "$f.sending" "$(dirname "$f")/archive" "$(basename "$f")" >/dev/null 2>&1; return 0; }
       # To the pane, not the name cmd_notify used: the pane is what the file records, and a name can move.
       if herdr agent prompt "$pane" "$(orca_hdr "$from") $text" >/dev/null; then
         mv_free "$f.sending" "$(dirname "$f")/archive" "$(basename "$f")" >/dev/null; return 0
