@@ -95,8 +95,8 @@ my_sid() { local v
   inherdr && [ -n "${HERDR_PANE_ID:-}" ] || return 0
   v=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.agent_session.value // empty' 2>/dev/null)
   if sid_ok "$v"; then echo "$v"; fi; }
-# Identity is keyed by session id (#70): a reused pane id finds nothing. No session id, no identity file.
-idfile() { local s; s=$(my_sid); if [ -n "$s" ]; then echo "$(gitdir)/orca-id-$s.json"; fi; }
+# idfile <sid>: identity is keyed by session id (#70), so a reused pane id finds nothing. No session id, no file.
+idfile() { local s="$1"; if [ -n "$s" ]; then echo "$(gitdir)/orca-id-$s.json"; fi; }
 
 # ---- identity: written once by `name --set` (SessionStart), read everywhere else
 role_from_tab() {
@@ -127,9 +127,10 @@ nested_agent() {
   return 1
 }
 cmd_name() {
-  local f; f=$(idfile)
-  if [ "${1:-}" = "--set" ] && ! nested_agent; then
-    local sid="${CLAUDE_SESSION_ID:-}" t r n base i=1
+  local f sid; sid=$(my_sid); f=$(idfile "$sid")
+  # No session id: nothing to key an identity by, so --set writes and renames nothing.
+  if [ "${1:-}" = "--set" ] && [ -n "$f" ] && ! nested_agent; then
+    local t r n base i=1
     t=$(tkey "${ORCA_TICKET:-}"); [ -n "$t" ] || t=$(ticket); [ -n "$t" ] || t=$(cfg '.project' proj); r=$(role_from_tab); n="${t//-/}-$r"; base="$n"
     if inherdr; then
       while herdr agent list | jq -e --arg n "$n" --arg me "${HERDR_PANE_ID:-}" '.result.agents[] | select((.agent_name // .name)==$n and .pane_id!=$me)' >/dev/null 2>&1; do i=$((i+1)); n="$base$i"; done
@@ -137,7 +138,7 @@ cmd_name() {
     fi
     jq -n --arg id "$sid" --arg n "$n" --arg t "$t" --arg r "$r" --arg p "${HERDR_PANE_ID:-}" --arg c "$PWD" '{id:$id,name:$n,ticket:$t,role:$r,pane:$p,cwd:$c}' > "$f"
   fi
-  [ -f "$f" ] || { jq -n --arg c "$PWD" --arg t "$(ticket)" '{id:"",name:"",ticket:$t,role:"session",pane:"",cwd:$c}'; return; }
+  [ -n "$f" ] && [ -f "$f" ] || { jq -n --arg c "$PWD" --arg t "$(ticket)" '{id:"",name:"",ticket:$t,role:"session",pane:"",cwd:$c}'; return; }
   cat "$f"
 }
 me() { cmd_name | jq -r ".$1"; }
