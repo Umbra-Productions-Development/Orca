@@ -6,8 +6,8 @@ cd "$repo" || exit 1
 h="$repo/.orca/handoffs"
 
 check() { eval "$2" || fail "$1"; }
-# as <session> <orca-lc args>: run as a session with its own pane, so its identity file is its own
-as() { local s="$1"; shift; HERDR_PANE_ID="pane-$s" "$lc" "$@"; }
+# as <session> <orca-lc args>: run as a session with its own session id and pane, so its identity is its own
+as() { local s="$1"; shift; HERDR_PANE_ID="pane-$s" CLAUDE_SESSION_ID="$s" "$lc" "$@"; }
 for s in s1 s2 s3 s4; do HERDR_PANE_ID="pane-$s" CLAUDE_SESSION_ID="$s" "$lc" name --set >/dev/null; done
 
 # One ticket case

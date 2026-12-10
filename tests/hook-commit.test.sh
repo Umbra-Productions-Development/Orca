@@ -1,9 +1,9 @@
 # pretool.sh suggests notifying the committed tree's ticket, and nothing when it has none (#34)
-hook() { hook_json Bash "$1" "$2" | bash "$ORCA_SRC/hooks/pretool.sh" 2>/dev/null; }
+hook() { hook_json Bash "$1" "$2" s-commit | bash "$ORCA_SRC/hooks/pretool.sh" 2>/dev/null; }
 r=$(new_repo); d=$(dirname "$r")
 git -C "$r" worktree add -q -b feat/abc-12-thing "$d/wt"
 export ORCA_ROLE=apply
-for w in "$r" "$d/wt"; do (cd "$w" && orca-lc name --set >/dev/null); done   # main's identity ticket falls back to "proj"
+for w in "$r" "$d/wt"; do (cd "$w" && CLAUDE_SESSION_ID=s-commit orca-lc name --set >/dev/null); done   # main's identity ticket falls back to "proj"
 
 assert_eq "$(cd "$r" && orca-lc ticket)" "" "no ticket on main"
 assert_eq "$(cd "$d/wt" && orca-lc ticket)" abc-12

@@ -87,7 +87,23 @@ tree_sig() { ( cd "$(git rev-parse --show-toplevel)" && printf '%s %s\n' "$(git 
     printf '%s\n' "$f"; if [ -L "$f" ]; then readlink -- "$f"; elif [ -f "$f" ]; then git hash-object -- "$f"; fi; done
   } | sha1sum | cut -c1-12)" ); }
 marker() { echo "$(gitdir)/orca-gate-ok"; }
-idfile() { echo "$(gitdir)/orca-session-${HERDR_PANE_ID:-nopane}.json"; }
+sid_ok() { [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]]; }
+# The running session's id: a hook's payload, else Claude Code's environment, else herdr's record for this
+# pane. Each belongs to the process, so it survives `herdr pane move`; only a file-name-safe value counts.
+my_sid() { local v
+  for v in "${CLAUDE_SESSION_ID:-}" "${CLAUDE_CODE_SESSION_ID:-}"; do sid_ok "$v" && { echo "$v"; return; }; done
+  inherdr && [ -n "${HERDR_PANE_ID:-}" ] || return 0
+  v=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.agent_session.value // empty' 2>/dev/null)
+  if sid_ok "$v"; then echo "$v"; fi; }
+# my_pane <sid>: the session's current pane, the one herdr lists with this session id (callers pass my_sid's
+# value); $HERDR_PANE_ID when the sid is empty, herdr lists none yet (at SessionStart it may not have seen the
+# session) or outside herdr.
+my_pane() { local s="$1" p=""
+  if inherdr && [ -n "$s" ]; then
+    p=$(herdr agent list 2>/dev/null | jq -r --arg s "$s" '[.result.agents[] | select((.agent_session.value // "")==$s) | .pane_id // empty][0] // empty' 2>/dev/null); fi
+  echo "${p:-${HERDR_PANE_ID:-}}"; }
+# idfile <sid>: identity is keyed by session id (#70), so a reused pane id finds nothing. No session id, no file.
+idfile() { local s="$1"; if [ -n "$s" ]; then echo "$(gitdir)/orca-id-$s.json"; fi; }
 
 # ---- identity: written once by `name --set` (SessionStart), read everywhere else
 role_from_tab() {
@@ -118,17 +134,21 @@ nested_agent() {
   return 1
 }
 cmd_name() {
-  local f; f=$(idfile)
-  if [ "${1:-}" = "--set" ] && ! nested_agent; then
-    local sid="${CLAUDE_SESSION_ID:-}" t r n base i=1
+  local f sid; sid=$(my_sid); f=$(idfile "$sid")
+  # No session id: nothing to key an identity by, so --set writes and renames nothing.
+  if [ "${1:-}" = "--set" ] && [ -n "$f" ] && ! nested_agent; then
+    local t r n base i=1 pane="${HERDR_PANE_ID:-}"
     t=$(tkey "${ORCA_TICKET:-}"); [ -n "$t" ] || t=$(ticket); [ -n "$t" ] || t=$(cfg '.project' proj); r=$(role_from_tab); n="${t//-/}-$r"; base="$n"
     if inherdr; then
-      while herdr agent list | jq -e --arg n "$n" --arg me "${HERDR_PANE_ID:-}" '.result.agents[] | select((.agent_name // .name)==$n and .pane_id!=$me)' >/dev/null 2>&1; do i=$((i+1)); n="$base$i"; done
-      herdr agent rename "$HERDR_PANE_ID" "$n" >/dev/null 2>&1
+      pane=$(my_pane "$sid")
+      # This session's own agent never counts as a duplicate: found by session id, or by its pane. The pane
+      # check only matters when my_pane fell back to $HERDR_PANE_ID (herdr lists no agent with this sid).
+      while herdr agent list | jq -e --arg n "$n" --arg s "$sid" --arg me "$pane" '.result.agents[] | select((.agent_name // .name)==$n and (.agent_session.value // "")!=$s and .pane_id!=$me)' >/dev/null 2>&1; do i=$((i+1)); n="$base$i"; done
+      [ -n "$pane" ] && herdr agent rename "$pane" "$n" >/dev/null 2>&1
     fi
-    jq -n --arg id "$sid" --arg n "$n" --arg t "$t" --arg r "$r" --arg p "${HERDR_PANE_ID:-}" --arg c "$PWD" '{id:$id,name:$n,ticket:$t,role:$r,pane:$p,cwd:$c}' > "$f"
+    jq -n --arg id "$sid" --arg n "$n" --arg t "$t" --arg r "$r" --arg p "$pane" --arg c "$PWD" '{id:$id,name:$n,ticket:$t,role:$r,pane:$p,cwd:$c}' > "$f"
   fi
-  [ -f "$f" ] || { jq -n --arg c "$PWD" --arg t "$(ticket)" '{id:"",name:"",ticket:$t,role:"session",pane:"",cwd:$c}'; return; }
+  [ -n "$f" ] && [ -f "$f" ] || { jq -n --arg c "$PWD" --arg t "$(ticket)" '{id:"",name:"",ticket:$t,role:"session",pane:"",cwd:$c}'; return; }
   cat "$f"
 }
 me() { cmd_name | jq -r ".$1"; }
@@ -413,7 +433,9 @@ repo_wts() { git worktree list --porcelain | awk '/^worktree /{print $2}' | jq -
 agents_json() { herdr agent list 2>/dev/null | jq -c --argjson wts "$(repo_wts)" '[.result.agents[] | select(.cwd as $c | $wts | index($c)) | {name:(.agent_name // .name // ""), status:.agent_status, cwd:.cwd, dir:(.cwd|split("/")|last), tab:.tab_id, pane:.pane_id, sid:(.agent_session.value // ""), title:(.terminal_title_stripped // "")}]'; }
 cmd_peers() {
   inherdr || { echo "orca-lc: not inside herdr"; return 0; }
-  agents_json | jq -r --arg me "${HERDR_PANE_ID:-}" '.[] | (if .pane==$me then "*" else " " end) + " " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
+  local s p; s=$(my_sid); p=$(my_pane "$s")
+  # This session's row: by session id; a row herdr gives no session id, by the session's current pane.
+  agents_json | jq -r --arg s "$s" --arg me "$p" '.[] | (if (.sid!="" and .sid==$s) or (.sid=="" and .pane==$me) then "*" else " " end) + " " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
 }
 resolve_target() { # -> one agent json or list on stderr
   local t="$1" role="${2:-}" a; a=$(agents_json)
@@ -529,7 +551,9 @@ cmd_triage() { local d; d=$(disc_dir); for f in "$d"/*.md; do [ -f "$f" ] || con
 
 cmd_tidy() { local days; days=$(cfg '.handoffArchiveDays' 7); local d; d="$(shared)"
   find "$d/handoffs" "$d/inbox" -path '*/archive/*' -name '*.md' -mtime +"$days" -print -delete 2>/dev/null
-  find "$d/handoffs" -name '*.md' -not -path '*/archive/*' 2>/dev/null | while read -r f; do if [ -n "$(fm consumed-by "$f")" ]; then cmd_handoff consume "$f"; fi; done; }
+  find "$d/handoffs" -name '*.md' -not -path '*/archive/*' 2>/dev/null | while read -r f; do if [ -n "$(fm consumed-by "$f")" ]; then cmd_handoff consume "$f"; fi; done
+  # Identity keyed by pane id, from before #70; nothing reads it now.
+  local g; g=$(gitdir); if [ -n "$g" ]; then rm -f "$g"/orca-session-*.json; fi; }
 
 # gh as the repository's own account: a token exported by the repo's direnv .envrc only reaches
 # shells that loaded it. Version-manager shims such as mise may print a banner on stdout.
