@@ -1,0 +1,19 @@
+## 1. Tests first
+
+- [ ] 1.1 `tests/lib.sh`: unset `CLAUDE_CODE_SESSION_ID`. New `tests/session-identity.test.sh` with cases 1–8 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [ ] 1.2 Confirm cases 1 and 2 fail before 2.x; say so in the commit body.
+
+## 2. Identity by session id
+
+- [ ] 2.1 `bin/orca-lc`: `my_sid` (design.md "Session id"); `idfile` → `<gitdir>/orca-id-<sid>.json`, none without a session id.
+- [ ] 2.2 `cmd_name`: no session id → `--set` writes and renames nothing, `name` prints the default (design.md "Identity file").
+- [ ] 2.3 `my_pane` (design.md "Current pane"); `cmd_name --set` renames `my_pane` and its duplicate-name check skips this session's agent.
+- [ ] 2.4 `cmd_peers`: `*` on this session's row by `sid`, by `my_pane` when the row has no `sid`.
+- [ ] 2.5 `hooks/pretool.sh`, `hooks/post-read.sh`: export `CLAUDE_SESSION_ID` from the payload's `session_id` before calling `orca-lc`.
+- [ ] 2.6 `cmd_tidy`: delete `<gitdir>/orca-session-*.json`.
+
+## 3. Existing tests and docs
+
+- [ ] 3.1 Existing tests that act as a session by pane alone get a session id (design.md "Tests"): `handoff`, `hook-post-read`, `role-sessions`, `hook-commit`, `hook-session-start` (test-lock on/off, reason in the commit body).
+- [ ] 3.2 `skills/orca/SKILL.md`: identity is keyed by the session id and survives a pane move.
+- [ ] 3.3 Run `orca-lc gate`; it passes.
