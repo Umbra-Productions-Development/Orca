@@ -18,7 +18,7 @@
 ## 4. Draining
 
 - [x] 4.1 `cmd_inbox read` (no ticket argument) also drains the own session queue; `orca-lc context` shows it.
-- [ ] 4.2 `orca-lc tidy` prunes the session queues' `archive/`.
+- [x] 4.2 `orca-lc tidy` prunes the session queues' `archive/`.
 
 ## 5. Docs and gate
 
