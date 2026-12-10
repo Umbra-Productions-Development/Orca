@@ -549,7 +549,9 @@ cmd_triage() { local d; d=$(disc_dir); for f in "$d"/*.md; do [ -f "$f" ] || con
 
 cmd_tidy() { local days; days=$(cfg '.handoffArchiveDays' 7); local d; d="$(shared)"
   find "$d/handoffs" "$d/inbox" -path '*/archive/*' -name '*.md' -mtime +"$days" -print -delete 2>/dev/null
-  find "$d/handoffs" -name '*.md' -not -path '*/archive/*' 2>/dev/null | while read -r f; do if [ -n "$(fm consumed-by "$f")" ]; then cmd_handoff consume "$f"; fi; done; }
+  find "$d/handoffs" -name '*.md' -not -path '*/archive/*' 2>/dev/null | while read -r f; do if [ -n "$(fm consumed-by "$f")" ]; then cmd_handoff consume "$f"; fi; done
+  # Identity keyed by pane id, from before #70; nothing reads it now.
+  local g; g=$(gitdir); if [ -n "$g" ]; then rm -f "$g"/orca-session-*.json; fi; }
 
 # gh as the repository's own account: a token exported by the repo's direnv .envrc only reaches
 # shells that loaded it. Version-manager shims such as mise may print a banner on stdout.
