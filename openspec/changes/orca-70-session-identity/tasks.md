@@ -1,7 +1,7 @@
 ## 1. Tests first
 
 - [x] 1.1 `tests/lib.sh`: unset `CLAUDE_CODE_SESSION_ID`. New `tests/session-identity.test.sh` with cases 1–8 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
-- [ ] 1.2 Confirm cases 1 and 2 fail before 2.x; say so in the commit body.
+- [x] 1.2 Confirm cases 1 and 2 fail before 2.x; say so in the commit body.
 
 ## 2. Identity by session id
 
