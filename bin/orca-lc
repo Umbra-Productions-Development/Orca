@@ -484,16 +484,19 @@ notify_queue() {
 }
 # notify --deliver <file>: sends a queued message as its own prompt once the recipient's input box holds no draft.
 # Checks every 3 seconds. Exits 0, leaving the file queued for the recipient's inbox read, when the target pane is
-# gone or the message is older than 60 minutes (its age from the epoch the file name starts with), and exits 0
+# gone or the message is older than notifyQueueTimeoutMin (default 60, 0 no limit; its age from the epoch the file
+# name starts with), and exits 0
 # when the file is gone (the recipient drained it). The atomic mv claims the file against a concurrent drain.
 notify_deliver() {
-  local f="$1" pane at a st from text; [ -f "$f" ] || return 0
+  local f="$1" pane at min a st from text; [ -f "$f" ] || return 0
   pane=$(sed -n 's/^to-pane: //p' "$f" | head -1); at=$(basename "$f"); at=${at%%-*}
+  case "$at" in ''|*[!0-9]*) at=$(date +%s);; esac
+  min=$(cfg '.notifyQueueTimeoutMin' 60); case "$min" in ''|*[!0-9]*) min=60;; esac
   while :; do
     [ -f "$f" ] || return 0
     a=$(agents_json | jq -c --arg p "$pane" 'map(select(.pane==$p))[0] // empty')
     [ -n "$a" ] || return 0
-    [ $(( $(date +%s) - at )) -ge 3600 ] && return 0
+    [ "$min" -gt 0 ] && [ $(( $(date +%s) - at )) -ge $(( min * 60 )) ] && return 0
     st=$(jq -r .status <<<"$a")
     if [ "$st" != blocked ] && [ "$(pane_draft "$pane")" != draft ]; then
       mv "$f" "$f.sending" 2>/dev/null || return 0
