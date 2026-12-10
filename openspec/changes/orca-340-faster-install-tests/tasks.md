@@ -2,7 +2,7 @@ Test files are locked by default. For every task that edits `tests/`, run `orca-
 
 ## 0. Baseline
 
-- [ ] 0.1 On the unchanged branch (the base), on native Linux, record `time tests/run.sh tests/install.test.sh` and the wall time of `orca-lc gate --force`. Keep both figures for the PR description.
+- [x] 0.1 On the unchanged branch (the base), on native Linux, record `time tests/run.sh tests/install.test.sh` and the wall time of `orca-lc gate --force`. Keep both figures for the PR description.
 
 ## 1. Snapshot
 
