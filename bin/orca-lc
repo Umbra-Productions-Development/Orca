@@ -411,11 +411,13 @@ cmd_evidence() {
   } > "$out"; echo "$out"
 }
 
+# jq: a session's label as peers prints it, its session id prefix, or pane:<id> when herdr reports none.
+JQ_LABEL='def peer_label: if .sid=="" then "pane:"+.pane else .sid[0:8] end;'
 repo_wts() { git worktree list --porcelain | awk '/^worktree /{print $2}' | jq -R . | jq -s .; }
 agents_json() { herdr agent list 2>/dev/null | jq -c --argjson wts "$(repo_wts)" '[.result.agents[] | select(.cwd as $c | $wts | index($c)) | {name:(.agent_name // .name // ""), status:.agent_status, cwd:.cwd, dir:(.cwd|split("/")|last), tab:.tab_id, pane:.pane_id, sid:(.agent_session.value // ""), title:(.terminal_title_stripped // "")}]'; }
 cmd_peers() {
   inherdr || { echo "orca-lc: not inside herdr"; return 0; }
-  agents_json | jq -r --arg me "${HERDR_PANE_ID:-}" '.[] | (if .pane==$me then "*" else " " end) + " " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
+  agents_json | jq -r --arg me "${HERDR_PANE_ID:-}" "$JQ_LABEL"' .[] | (if .pane==$me then "*" else " " end) + " " + peer_label + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
 }
 resolve_target() { # -> one agent json or list on stderr
   local t="$1" role="${2:-}" a; a=$(agents_json)
@@ -430,7 +432,7 @@ resolve_target() { # -> one agent json or list on stderr
     *) # a ticket with several sessions goes to its owner
        local o; [ -z "$role" ] && o=$(cat "$(owner_file "$t")" 2>/dev/null)
        if [ -n "${o:-}" ]; then local oh; oh=$(jq -c --arg r "$o" '[.[] | select(.name|endswith("-"+$r))]' <<<"$hit"); [ "$(jq length <<<"$oh")" = 1 ] && { jq -c '.[0]' <<<"$oh"; return 0; }; fi
-       echo "orca-lc: '$t' matches several sessions, use a session id or --role:" >&2; jq -r '.[] | "  " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + .name + "  " + .dir + "  " + .title' <<<"$hit" >&2; return 2;;
+       echo "orca-lc: '$t' matches several sessions, use a session id or --role:" >&2; jq -r "$JQ_LABEL"' .[] | "  " + peer_label + "  " + .name + "  " + .dir + "  " + .title' <<<"$hit" >&2; return 2;;
   esac
 }
 # <pane> -> draft | empty | unrecognized: what Claude Code's input box holds. herdr has no API for a pane's input,
@@ -537,11 +539,11 @@ cmd_notify() {
           if has setsid; then setsid nohup "$0" notify --deliver "$qf" </dev/null >/dev/null 2>&1 &
           else nohup "$0" notify --deliver "$qf" </dev/null >/dev/null 2>&1 & fi
         fi
-        echo "queued for $(jq -r '(if .sid=="" then "pane:"+.pane else .sid[0:8] end)+" "+.name' <<<"$hit"): the user is typing; delivers when the input clears ($(basename "$qf"))"
+        echo "queued for $(jq -r "$JQ_LABEL"' peer_label+" "+.name' <<<"$hit"): the user is typing; delivers when the input clears ($(basename "$qf"))"
         return 0
       fi
       [ "$box" = unrecognized ] && note=" (input box not recognized)"
-      herdr agent prompt "$dest" "$hdr $text" >/dev/null && { echo "sent to $(jq -r '(if .sid=="" then "pane:"+.pane else .sid[0:8] end)+" "+.name+" "+.cwd' <<<"$hit")$note"; return 0; }
+      herdr agent prompt "$dest" "$hdr $text" >/dev/null && { echo "sent to $(jq -r "$JQ_LABEL"' peer_label+" "+.name+" "+.cwd' <<<"$hit")$note"; return 0; }
       die "herdr refused the prompt to $dest"
     fi
   fi
