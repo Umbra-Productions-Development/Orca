@@ -83,3 +83,14 @@ old="$q/1-$(basename "$f" | cut -d- -f2-)"; mv "$f" "$old"; : > "$HERDR_STUB/cal
 deliver "$old"; assert_status $? 0
 assert_eq "$(prompts)" 0 "the deliverer sent past its timeout"
 [ -f "$old" ] || fail "the message left the queue on timeout"
+
+# a deliverer killed mid-send leaves <file>.sending: inbox read leaves a fresh one to its deliverer, drains a stale one
+rm -f "$q"/*.md; screen draft; orca-lc notify abc1-orchestrator "stuck send" >/dev/null 2>&1; f=$(queued)
+mv "$f" "$f.sending"; touch "$f.sending"
+out=$(HERDR_PANE_ID=w1:p2 orca-lc inbox read 2>&1); assert_status $? 0
+assert_not_contains "$out" "stuck send" "inbox read took a .sending a live deliverer may hold"
+touch -t 202001010000 "$f.sending"
+out=$(HERDR_PANE_ID=w1:p2 orca-lc inbox read 2>&1); assert_status $? 0
+assert_contains "$out" "--- inbox: $(basename "$f")"; assert_contains "$out" "stuck send"
+[ ! -e "$f.sending" ] || fail "the stale .sending is still in the queue"
+[ -f "$q/archive/$(basename "$f")" ] || fail "the stale .sending is not archived under its .md name"
