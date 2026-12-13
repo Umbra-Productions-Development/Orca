@@ -4,7 +4,7 @@
 
 ## 2. Stop hook
 
-- [ ] 2.1 `hooks/stop.sh`: after the cwd check, scan the other worktrees for a marker holding the payload's `session_id` and add `test-lock still on in <basename>` for each (design.md "Stop hook"). Update the header comment if it no longer says what the hook checks.
+- [x] 2.1 `hooks/stop.sh`: after the cwd check, scan the other worktrees for a marker holding the payload's `session_id` and add `test-lock still on in <basename>` for each (design.md "Stop hook"). Update the header comment if it no longer says what the hook checks.
 
 ## 3. Docs
 
