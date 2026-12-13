@@ -8,7 +8,7 @@
 
 ## 3. Docs
 
-- [ ] 3.1 `README.md` Test lock line and `docs/daily-use.md` test-lock line: the Stop hook also flags a lock you left on in another worktree.
+- [x] 3.1 `README.md` Test lock line and `docs/daily-use.md` test-lock line: the Stop hook also flags a lock you left on in another worktree.
 
 ## 4. Tests
 
