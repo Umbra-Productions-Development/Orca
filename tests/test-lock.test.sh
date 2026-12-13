@@ -8,6 +8,17 @@ orca-lc test-lock on >/dev/null; assert_eq "$(orca-lc test-lock status)" unlocke
 orca-lc test-lock off >/dev/null; assert_eq "$(orca-lc test-lock status)" locked "after off"
 orca-lc test-lock bogus >/dev/null 2>&1; assert_status $? 2 "unknown subcommand"
 
+# on writes the session id into the marker (#142); with the variable unset the marker is empty
+m="$(git rev-parse --absolute-git-dir)/orca-allow-test-edits"
+CLAUDE_CODE_SESSION_ID=s1 orca-lc test-lock on >/dev/null
+assert_eq "$(head -n1 "$m")" s1 "on: the marker's first line is the session id"
+assert_eq "$(orca-lc test-lock status)" unlocked "on with a session id: unlocked"
+orca-lc test-lock off >/dev/null
+(unset CLAUDE_CODE_SESSION_ID; orca-lc test-lock on >/dev/null)
+[ -f "$m" ] && [ ! -s "$m" ] || fail "on without a session id: the marker is empty"
+assert_eq "$(orca-lc test-lock status)" unlocked "on without a session id: unlocked"
+orca-lc test-lock off >/dev/null
+
 t="$r/tests/x.test.sh"
 for tool in Edit Write MultiEdit; do
   assert_eq "$(edit $tool "$r" "$t")" 2 "$tool of a test file while locked"
