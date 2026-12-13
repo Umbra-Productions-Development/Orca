@@ -14,4 +14,4 @@
 
 - [x] 4.1 `orca-lc test-lock on`. Add the cases in design.md "Tests" to `tests/test-lock.test.sh` and `tests/hook-stop.test.sh`, and confirm the new Stop cases fail on the current code. Then `orca-lc test-lock off`. The commit body gives the reason.
 - [x] 4.2 Run `orca-lc test-affected`, then `orca-lc gate`; all pass.
-- [ ] 4.3 Verify on native Linux: a session in one worktree runs `orca-lc test-lock on` in another and stops: the Stop line names that worktree. After `test-lock off` there, it does not.
+- [x] 4.3 Verify on native Linux: a session in one worktree runs `orca-lc test-lock on` in another and stops: the Stop line names that worktree. After `test-lock off` there, it does not.
