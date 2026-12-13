@@ -1,6 +1,6 @@
 ## 1. Marker
 
-- [ ] 1.1 `bin/orca-lc` `cmd_test_lock`: `on` writes `${CLAUDE_CODE_SESSION_ID:-}` and a newline to the marker instead of `touch` (design.md "Marker"). `off`, `status` and the messages are unchanged.
+- [x] 1.1 `bin/orca-lc` `cmd_test_lock`: `on` writes `${CLAUDE_CODE_SESSION_ID:-}` and a newline to the marker instead of `touch` (design.md "Marker"). `off`, `status` and the messages are unchanged.
 
 ## 2. Stop hook
 
