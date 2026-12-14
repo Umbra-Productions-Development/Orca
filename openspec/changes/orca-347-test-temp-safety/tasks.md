@@ -36,7 +36,7 @@ Where each Done-when item of issue #347 is covered:
 - [x] 2.3 Case 5: a temp failure inside `$(new_repo)`, with `mktemp` printing a directory inside the test's TMPDIR but outside the fixture's root, never an empty one. Test lock as above.
 - [x] 2.4 Case 6: for TERM, HUP and INT, a nested run.sh started under `set -m` with its output to a file gets the signal at its pid only. Assert the exit status is 128+signal, the fixture shell and its background child are gone the moment run.sh has exited, the marker is absent, and the log is clean. KILL any recorded pid still alive on failure. Test lock as above.
 - [x] 2.5 Case 7: the tree check for `$(mktemp` and `rm -rf "$HOME"` in `tests/*.sh`, skipping its own file. Test lock as above.
-- [ ] 2.6 Run `orca-lc test-affected`. Confirm cases 1–7 fail before groups 3–6 and that the stub logs show it, and say so in the commit body. This run reproduces the empty-`$d` path and is safe only through 2.1's stubs.
+- [x] 2.6 Run `orca-lc test-affected`. Confirm cases 1–7 fail before groups 3–6 and that the stub logs show it, and say so in the commit body. This run reproduces the empty-`$d` path and is safe only through 2.1's stubs.
 
 ## 3. Runner (`tests/run.sh`)
 
