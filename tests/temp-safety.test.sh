@@ -100,3 +100,21 @@ for sig in TERM HUP INT; do
   [ ! -e "$k/mark" ] || fail "$sig: the fixture ran past its wait"
   clean_log "$sig"
 done
+
+# Case 7: every temp dir goes through temp_dir and every HOME reset through reset_home. In tests/*.sh but this file,
+# which names both strings as patterns, "$(mktemp" stands only in lib.sh's temp_dir and run.sh's root, and
+# rm -rf "$HOME" only in install-lib.sh's reset_home.
+# hits <string>: file:line:function:text for each line holding <string>, function being the one whose body holds the
+# line, as a "name() {" line and a "}" at column 0, or a body closed on its own line, tell.
+hits() { awk -v s="$1" '
+    FNR == 1 { fn = "" }
+    /^[A-Za-z_][A-Za-z0-9_]*\(\) *\{/ { fn = $0; sub(/\(.*/, "", fn) }
+    index($0, s) { n = split(FILENAME, p, "/"); print p[n] ":" FNR ":" fn ":" $0 }
+    /^\}/ || /^[A-Za-z_][A-Za-z0-9_]*\(\) *\{.*\}[[:space:]]*$/ { fn = "" }' "$ORCA_SRC"/tests/*.sh |
+  grep -v '^temp-safety\.test\.sh:'; }
+bad=$(hits '$(mktemp' | grep -vE '^lib\.sh:[0-9]+:temp_dir:|^run\.sh:[0-9]+::root=\$\(mktemp -d\)$')
+[ -z "$bad" ] || fail "\$(mktemp outside temp_dir; use temp_dir <var> from lib.sh:
+$bad"
+bad=$(hits 'rm -rf "$HOME"' | grep -vE '^install-lib\.sh:[0-9]+:reset_home:')
+[ -z "$bad" ] || fail "rm -rf \"\$HOME\" outside reset_home; use reset_home from install-lib.sh:
+$bad"
