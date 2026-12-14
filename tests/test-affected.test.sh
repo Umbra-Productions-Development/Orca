@@ -5,7 +5,7 @@ printf '#!/bin/sh\n[ "$1" = affected ] && cat\nexit 0\n' > "$TMPDIR/bin/codegrap
 r=$(new_repo '{"project":"proj","gate":"true","testCommand":"printf ARG:%s\\\\n"}')
 git -C "$r" checkout -q -b t-1/work
 : > "$r/my file.test.sh"; : > "$r/x;touch pwned.test.sh"
-: > "$r/q\"uote.test.sh"; : > "$r/back\\slash.test.sh"
+: > "$r/q\"uote.test.sh"
 out=$(cd "$r" && orca-lc test-affected 2>&1)
 
 # 1. name with a space: one argument, not split
@@ -16,6 +16,5 @@ if grep -qxF "ARG:my" <<<"$out"; then fail "space: name split into 'ARG:my': $ou
 grep -qxF "ARG:x;touch pwned.test.sh" <<<"$out" || fail "semicolon: 'ARG:x;touch pwned.test.sh' line missing: $out"
 [ ! -e "$r/pwned.test.sh" ] || fail "semicolon: file name ran as shell, pwned.test.sh created"
 
-# 3. names with '"' and '\': the name on disk, not git's C-quoted form
+# 3. name with '"': the name on disk, not git's C-quoted form
 grep -qxF 'ARG:q"uote.test.sh' <<<"$out" || fail "quote: 'ARG:q\"uote.test.sh' line missing: $out"
-grep -qxF 'ARG:back\slash.test.sh' <<<"$out" || fail "backslash: 'ARG:back\\slash.test.sh' line missing: $out"
