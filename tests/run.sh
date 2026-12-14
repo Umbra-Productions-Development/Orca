@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every tests/*.test.sh (or the files named) in its own shell. Exit 1 if any fails.
+# Runs every tests/*.test.sh (or the files named, each a *.test.sh) in its own shell. Exit 1 if any fails.
 # A file passes only when it parses, runs to its end, and records no failed assert.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,6 +32,12 @@ files=("$@"); [ ${#files[@]} -gt 0 ] || files=("$here"/*.test.sh)
 for f in "${files[@]}"; do
   total=$((total+1)); echo "== $(basename "$f")"
   if [ ! -f "$f" ]; then echo "  FAIL: no such file: $f"; bad=$((bad+1)); continue; fi
+  # Only a test is sourced (#347): handed run.sh itself, as test-affected did, run.sh ran again on the same
+  # arguments until fork failed. Its name and its real path's name must both end in .test.sh, so a x.test.sh
+  # link to a harness file is refused too.
+  rp=$(realpath "$f")
+  case $f in *.test.sh) ;; *) rp=;; esac
+  case $rp in *.test.sh) ;; *) echo "  FAIL: not a test file: $f"; bad=$((bad+1)); continue;; esac
   if ! bash -n "$f"; then echo "  FAIL: syntax error"; bad=$((bad+1)); continue; fi
   # Runs from an empty temp dir, so a test that forgets to cd never touches this checkout.
   mkdir "$root/$total"
@@ -40,7 +46,7 @@ for f in "${files[@]}"; do
   # so do its children). stdin is /dev/null, so a file in a background group never stops on a terminal read.
   # wait's stderr is dropped: a file killed by a signal would otherwise get bash's job-status line in the output.
   set -m
-  ORCA_TEST_TMP="$root/$total" bash -c '. "$1"; cd "$TMPDIR" || exit 1; . "$2"; [ "$fails" = 0 ] && : > "$3"' _ "$here/lib.sh" "$(realpath "$f")" "$root/$total.ok" </dev/null & pid=$!
+  ORCA_TEST_TMP="$root/$total" bash -c '. "$1"; cd "$TMPDIR" || exit 1; . "$2"; [ "$fails" = 0 ] && : > "$3"' _ "$here/lib.sh" "$rp" "$root/$total.ok" </dev/null & pid=$!
   set +m
   { wait "$pid"; } 2>/dev/null
   # The file's shell is gone; a child it left running is stopped before its temp dir goes.

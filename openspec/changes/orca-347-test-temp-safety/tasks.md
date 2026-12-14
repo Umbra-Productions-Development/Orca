@@ -106,7 +106,7 @@ Where each 2026-12-14 decision is covered (design.md "Decisions", "2026-12-14: e
 | Accepted points 1–6 | 9.6–9.9 |
 | README | 9.10 |
 
-- [ ] 9.1 run.sh refuses a non-test file (design.md "The fork bomb"). Test lock as above.
+- [x] 9.1 run.sh refuses a non-test file (design.md "The fork bomb"). Test lock as above.
   - First, add case 8 to `tests/temp-safety.test.sh` (design.md "New regression cases"). Its inputs are `plain.sh`, a `link.test.sh` symlink to it, and a passing `f.test.sh`, never run.sh itself.
   - Commit case 8 and run the gate (the head of this group). Confirm case 8 is the only failing case, and say so in the commit body.
   - Then make run.sh check each named file before `bash -n`: its name and its real path's name must end in `.test.sh`. Otherwise print `  FAIL: not a test file: <path>`, count the file as failed and never source it.
