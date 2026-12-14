@@ -21,4 +21,4 @@
 - [x] 5.2 Confirm the mixed-case case fails against the current case-sensitive match (via `orca-lc test-affected`, never a direct `bash tests/...`).
 - [x] 5.3 `bin/orca-lc` `stack_tool`: compare the field case-insensitively, `tolower($i) == "github/gh-stack"` (design.md "Change"); update the comment above it to say the match ignores case.
 - [x] 5.4 Confirm the mixed-case case and the rest of `tests/stack.test.sh` pass (via `orca-lc test-affected`).
-- [ ] 5.5 Run `orca-lc gate`; it passes.
+- [x] 5.5 Run `orca-lc gate`; it passes.
