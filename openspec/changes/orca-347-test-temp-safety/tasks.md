@@ -111,7 +111,7 @@ Where each 2026-12-14 decision is covered (design.md "Decisions", "2026-12-14: e
   - Commit case 8 and run the gate (the head of this group). Confirm case 8 is the only failing case, and say so in the commit body.
   - Then make run.sh check each named file before `bash -n`: its name and its real path's name must end in `.test.sh`. Otherwise print `  FAIL: not a test file: <path>`, count the file as failed and never source it.
   - Test: case 8.
-- [ ] 9.2 `testFiles` in `orca-lc test-affected` (design.md "The fork bomb"). Test lock as above for `tests/base.test.sh`.
+- [x] 9.2 `testFiles` in `orca-lc test-affected` (design.md "The fork bomb"). Test lock as above for `tests/base.test.sh`.
   - Add the cases to `tests/base.test.sh` first, as design.md describes:
     - (a) only the matching file reaches the recording `testCommand`, and the others are named as left out;
     - (b) nothing left: the stub is never called, and the exit status is 0;
