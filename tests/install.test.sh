@@ -26,7 +26,7 @@ no_generic() { grep -vE '^D \./(\.claude|\.local|\.local/state)( |$)'; }
 #   L ./a/l<TAB>f
 #   M drwxr-xr-x 2 u g 80 Dec 14 16:45 ./a
 #   M -rw-r--r-- 1 u g  6 Dec 14 16:45 ./a/f
-#     ^^^^^^^^^^ ^ ^ ^ ^^ ^^^ ^^ ^^^^^ the 8 ls -ld fields an M line drops before the path; the first 10
+#     ^^^^^^^^^^ ^ ^ ^  ^ ^^^ ^^ ^^^^^ the 8 ls -ld fields an M line drops before the path; the first 10
 #     characters of the first one are the mode
 # merge into:
 #   D ./a drwxr-xr-x
