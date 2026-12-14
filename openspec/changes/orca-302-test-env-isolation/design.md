@@ -13,8 +13,8 @@ Established facts:
 
 ## Change
 
-- In `tests/lib.sh`, replace the `ORCA_ROLE HERDR_*` part of the line-5 unset with a loop over `compgen -e` that unsets each name matching `ORCA_*` (except `ORCA_TEST_*`, the suite's own namespace) or `HERDR_*`. It runs before line 2's `ORCA_SRC` assignment and the `HERDR_ENV=0` export, or those lines move after it, so both keep their values. `CLAUDE_SESSION_ID` and `CLAUDE_CONFIG_DIR` keep their named unsets.
-- Comment on the loop: why (the gate gives the same result from any tab; #302) and why `ORCA_TEST_*` is kept (run.sh's own variables, `ORCA_TEST_TMP` among them).
+- In `tests/lib.sh`, replace the `ORCA_ROLE HERDR_*` part of the line-5 unset with a loop over `compgen -e` that unsets each name matching `ORCA_*` (except `ORCA_TEST_*`, the suite's own namespace: run.sh's variables such as `ORCA_TEST_TMP`, and the stub settings `tests/install.test.sh` sets and resets itself) or `HERDR_*`. It runs before line 2's `ORCA_SRC` assignment and the `HERDR_ENV=0` export, or those lines move after it, so both keep their values. `CLAUDE_SESSION_ID` and `CLAUDE_CONFIG_DIR` keep their named unsets.
+- Comment on the loop: why (the gate gives the same result from any tab; #302) and why `ORCA_TEST_*` is kept (the suite's own variables: run.sh sets them, `ORCA_TEST_TMP` among them).
 
 ## Tests
 
@@ -40,4 +40,5 @@ New `tests/test-env.test.sh` (test edit: `orca-lc test-lock on`, reason in the c
 
 ## Risks
 
-- A future test that needs a caller-supplied `ORCA_*` knob gets it cleared. Mitigation: such a knob is set inside the test, after lib.sh, as every current one is; only `ORCA_TEST_*`, the variables run.sh sets for the suite, is kept. A caller exporting an `ORCA_TEST_*` name of its own reaches the tests; that namespace is the suite's, not a session's.
+- A future test that needs a caller-supplied `ORCA_*` knob gets it cleared. Mitigation: such a knob is set inside the test, after lib.sh, as every current one is; only `ORCA_TEST_*`, the suite's own namespace, is kept.
+- `ORCA_TEST_*` is not only what run.sh sets: `tests/install.test.sh` also uses it for stub settings (`ORCA_TEST_UNAME`, `ORCA_TEST_PLUGINS`, `ORCA_TEST_PLUGIN_LIST_STATUS`), and lib.sh does not clear them. Those cases give the same result from any caller only because `sandbox()` resets them itself (unsets `ORCA_TEST_PLUGINS` and `ORCA_TEST_PLUGIN_LIST_STATUS`, exports `ORCA_TEST_UNAME=Linux`); a later test that reads an `ORCA_TEST_*` setting must reset it the same way. A caller exporting an `ORCA_TEST_*` name of its own reaches the tests; that namespace is the suite's, not a session's.
