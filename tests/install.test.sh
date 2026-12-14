@@ -159,7 +159,7 @@ t_legacycfg() {
   for t in $(targets "$C"); do [ ! -e "$t" ] && [ ! -L "$t" ] || fail "legacy target left: $t"; done
   assert_eq "$(n_orca "$C/settings.json")" 0 "hooks of Orca's left in \$HOME/.claude"
   CLAUDE_CONFIG_DIR=$d/cfg inst; assert_status "$st" 0 "install after legacy uninstall: $err"
-  rm -rf "$HOME" "$d/cfg"; mkdir "$HOME"
+  reset_home; rm -rf "$d/cfg"
   CLAUDE_CONFIG_DIR=$d/cfg inst; assert_status "$st" 0 "fresh HOME: $err"; }
 both t_legacycfg
 
@@ -261,7 +261,7 @@ nothing_installed() {
   for t in codegraph codebase-memory-mcp direnv; do [ ! -e "$d/bin/$t" ] || fail "$1: $t appeared"; done; }
 t_optional() {
   inst --no-optional; assert_status "$st" 0 "$err"; nothing_installed --no-optional
-  rm -rf "$HOME"; mkdir "$HOME"
+  reset_home
   export ORCA_INSTALL_PROMPT_STDIN=1
   IN=- inst < <(yes n | head -n 50); assert_status "$st" 0 "$err"
   unset ORCA_INSTALL_PROMPT_STDIN
@@ -320,7 +320,7 @@ t_grilling() {
   en=$(table_rows | awk -F'\t' '$1 == "mattpocock-skills" { print $2 }')
   assert_contains "$out" "mattpocock-skills: $en. Install with '$pin'? [y/N]"
   [ ! -e "$d/calls" ] || fail "declined prompt called: $(calls)"
-  rm -rf "$HOME"; mkdir -p "$C/skills/grilling"; echo "third party" > "$C/skills/grilling/SKILL.md"
+  reset_home; mkdir -p "$C/skills/grilling"; echo "third party" > "$C/skills/grilling/SKILL.md"
   rm -f "$d/calls"; inst --yes; assert_status "$st" 0 "$out $err"
   assert_contains "$err" "install.sh: kept $C/skills/grilling, which Orca did not install"
   grep -qx 'third party' "$C/skills/grilling/SKILL.md" || fail "third-party grilling replaced"
@@ -651,7 +651,7 @@ bad_json_run() {
   assert_eq "$(snapshot "$HOME")" "$a" "$1: changed \$HOME"; }
 t_badjson() {
   mkdir -p "$C"; bad_json_run "no manifest"
-  rm -rf "$HOME"; mkdir "$HOME"; inst --no-optional; assert_status "$st" 0 "$err"; bad_json_run "with manifest"; }
+  reset_home; inst --no-optional; assert_status "$st" 0 "$err"; bad_json_run "with manifest"; }
 both t_badjson
 
 # 5.6 uninstall with a dangling settings.json
@@ -734,13 +734,13 @@ shape_run() {
   [ ! -f "$d/m.saved" ] || { cmp -s "$M" "$d/m.saved" || fail "$1: manifest changed"; }; rm -f "$d/m.saved"; }
 t_shape() { local j
   for j in '{"hooks": []}' '[]'; do
-    rm -rf "$HOME"; mkdir -p "$C"; shape_run "install $j" "$j" --no-optional
-    rm -rf "$HOME"; mkdir "$HOME"; inst --no-optional; assert_status "$st" 0 "$err"
+    reset_home; mkdir -p "$C"; shape_run "install $j" "$j" --no-optional
+    reset_home; inst --no-optional; assert_status "$st" 0 "$err"
     shape_run "uninstall $j" "$j" --uninstall
   done
-  rm -rf "$HOME"; mkdir -p "$C"; printf '{' > "$C/settings.json"
+  reset_home; mkdir -p "$C"; printf '{' > "$C/settings.json"
   inst --no-optional; assert_status "$st" 1 "invalid JSON install"; assert_contains "$err" "not valid JSON"; assert_not_contains "$err" "not a Claude settings object"
-  rm -rf "$HOME"; mkdir "$HOME"; inst --no-optional; assert_status "$st" 0 "$err"; printf '{' > "$C/settings.json"
+  reset_home; inst --no-optional; assert_status "$st" 0 "$err"; printf '{' > "$C/settings.json"
   inst --uninstall; assert_status "$st" 1 "invalid JSON uninstall"; assert_contains "$err" "not valid JSON"; assert_not_contains "$err" "not a Claude settings object"; }
 both t_shape
 
@@ -748,7 +748,7 @@ both t_shape
 # 7.2 empty settings.json is read as {}
 t_empty() { local c a
   for c in '' $'  \n\n \n'; do
-    rm -rf "$HOME"; mkdir -p "$C"; printf '%s' "$c" > "$C/settings.json"; cp "$C/settings.json" "$d/saved"
+    reset_home; mkdir -p "$C"; printf '%s' "$c" > "$C/settings.json"; cp "$C/settings.json" "$d/saved"
     inst --no-optional; assert_status "$st" 0 "$err"
     assert_contains "$out" "hooks registered in $C/settings.json"
     assert_eq "$(n_orca "$C/settings.json")" 4 "four hooks of Orca's"
@@ -758,7 +758,7 @@ t_empty() { local c a
     inst --uninstall; assert_status "$st" 0 "$out $err"
     cmp -s "$C/settings.json" "$d/saved" || fail "empty bytes not restored"
   done
-  rm -rf "$HOME"; mkdir "$HOME"; inst --no-optional; assert_status "$st" 0 "$err"
+  reset_home; inst --no-optional; assert_status "$st" 0 "$err"
   : > "$C/settings.json"
   inst --uninstall; assert_status "$st" 0 "emptied by hand: $out $err"
   [ -f "$C/settings.json" ] && [ ! -s "$C/settings.json" ] || fail "emptied settings.json not left as it is"; }
@@ -776,8 +776,8 @@ multi_run() { local a
   [ ! -f "$d/m.saved" ] || { cmp -s "$M" "$d/m.saved" || fail "$1: manifest changed"; }; rm -f "$d/m.saved"; }
 t_multi() { local j
   for j in '{} {}' $'{"a":1}\n{}'; do
-    rm -rf "$HOME"; mkdir -p "$C"; multi_run "install $j" "$j" --no-optional
-    rm -rf "$HOME"; mkdir "$HOME"; inst --no-optional; assert_status "$st" 0 "$err"
+    reset_home; mkdir -p "$C"; multi_run "install $j" "$j" --no-optional
+    reset_home; inst --no-optional; assert_status "$st" 0 "$err"
     multi_run "uninstall $j" "$j" --uninstall
   done; }
 both t_multi
@@ -793,7 +793,7 @@ t_parent_in_checkout() {
   inst --uninstall; assert_status "$st" 0 "$out $err"
   assert_eq "$(snapshot "$SRC/skills")" "$s0" "no-manifest uninstall changed the checkout's skills"
   assert_eq "$(snapshot "$SRC/agents")" "$a0" "no-manifest uninstall changed the checkout's agents"
-  rm -rf "$HOME"; mkdir "$HOME"; inst --no-optional; assert_status "$st" 0 "$err"
+  reset_home; inst --no-optional; assert_status "$st" 0 "$err"
   rm -rf "$C/skills"; ln -s "$SRC/skills" "$C/skills"
   inst --uninstall; assert_status "$st" 1 "$out $err"; assert_contains "$out" "left: $C/skills/orca (not created by Orca)"
   assert_eq "$(snapshot "$SRC/skills")" "$s0" "uninstall changed the checkout's skills"; }
@@ -832,7 +832,7 @@ t_crlf_jq() {
     "$(command -v jq)" "$(command -v sed)" > "$d/bin/jq"
   inst --no-optional; assert_status "$st" 0 "$err"; assert_not_contains "$err" "arithmetic"
   assert_eq "$(grep -c "^hook$TAB.*${TAB}1\$" "$M")" 4 "four hook records with a new event array"
-  rm -rf "$HOME"; mkdir -p "$C"; : > "$C/settings.json"
+  reset_home; mkdir -p "$C"; : > "$C/settings.json"
   inst --no-optional; assert_status "$st" 0 "$err"
   assert_eq "$(n_orca "$C/settings.json" | tr -d '\r')" 4 "empty settings.json: four hooks of Orca's"
   seed_settings "$C/settings.json"; rm -f "$M"; inst --no-optional; assert_status "$st" 0 "$err"
@@ -858,6 +858,6 @@ t_copy_nonregular() {
   inst --uninstall; assert_status "$st" 1 "$out $err"
   assert_contains "$out" "left: $C/skills/orca (edited since install)"
   [ -L "$C/skills/orca/my-notes" ] || fail "user link removed"; [ -d "$C/skills/orca/emptydir" ] || fail "user dir removed"
-  rm -rf "$HOME"; mkdir "$HOME"; inst --no-optional; assert_status "$st" 0 "$err"; mkdir "$C/skills/orca/emptydir"
+  reset_home; inst --no-optional; assert_status "$st" 0 "$err"; mkdir "$C/skills/orca/emptydir"
   inst --uninstall; assert_status "$st" 1 "$out $err"; [ -d "$C/skills/orca/emptydir" ] || fail "user empty dir removed"; }
 one t_copy_nonregular copy

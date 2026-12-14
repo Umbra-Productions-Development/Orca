@@ -43,6 +43,18 @@ guard() {
   fi
 }
 
+# reset_home: an empty $HOME again, for a case's next install.sh run. The one place a case removes $HOME (#347: with
+# an empty $d, HOME was /home): it stops the file unless $d is under this file's root and still a directory, and
+# $HOME is under $d.
+reset_home() {
+  if [ -z "${ORCA_TEST_TMP:-}" ] || [ -z "${d:-}" ] || [ ! -d "$d" ]; then
+    stop_file "reset_home: no sandbox dir: d='${d:-}'"
+  fi
+  case $d in "$ORCA_TEST_TMP"/?*) ;; *) stop_file "reset_home: the sandbox dir is outside this file's root: $d";; esac
+  case ${HOME:-} in "$d"/?*) ;; *) stop_file "reset_home: HOME is outside the sandbox: '${HOME:-}'";; esac
+  rm -rf "$HOME"; mkdir -p "$HOME"
+}
+
 # inst [flags]: run $SRC/install.sh (default $d/src); sets out (stdout), err (stderr), st. Stdin is /dev/null unless
 # IN=- (the caller's stdin, for prompt tests).
 inst() {
