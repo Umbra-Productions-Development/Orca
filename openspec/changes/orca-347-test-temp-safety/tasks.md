@@ -127,7 +127,7 @@ Where each 2026-12-14 decision is covered (design.md "Decisions", "2026-12-14: e
     - docs/daily-use.md:91.
   - Tests: base.test.sh (a)–(c); cases 4 and 14 cover the absent key; init.test.sh case 1 covers the key order.
 - [x] 9.3 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground; it passes. The fork-bomb fix has landed: from here, `orca-lc test-affected` is allowed.
-- [ ] 9.4 Regression cases, written before 9.6–9.9 and with the existing containment (design.md "New regression cases" and "Tree check (case 7, widened)"). Test lock as above.
+- [x] 9.4 Regression cases, written before 9.6–9.9 and with the existing containment (design.md "New regression cases" and "Tree check (case 7, widened)"). Test lock as above.
   - Add `mv` to the kit's recording stubs.
   - Case 7, widened:
     - the HOME matcher and the harness matcher, each checked against its sample lines first;
