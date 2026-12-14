@@ -3,11 +3,19 @@ ORCA_SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export PATH="$ORCA_SRC/bin:$PATH" HERDR_ENV=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset ORCA_ROLE HERDR_PANE_ID HERDR_WORKSPACE_ID HERDR_TAB_ID CLAUDE_SESSION_ID
-# Every mktemp lands under the empty dir run.sh hands in and removes after the file; HOME sits there
-# too, so nothing reads or writes ~. CLAUDE_CONFIG_DIR would outrank HOME for Claude Code's config.
+# Every mktemp lands under the dir run.sh hands in, which holds only the run's marker and goes through safe_rm
+# after the file. HOME sits there too, as SANDBOX_HOME (the test-owned name for it), so nothing reads or writes ~.
+# CLAUDE_CONFIG_DIR would outrank HOME for Claude Code's config.
 TMPDIR=${ORCA_TEST_TMP:?lib.sh is sourced by tests/run.sh, which sets ORCA_TEST_TMP}
 [ -d "$TMPDIR" ] || { echo "  FAIL: lib.sh: TMPDIR is not an existing directory: $TMPDIR"; exit 1; }
-export TMPDIR HOME="$TMPDIR/home"; mkdir "$HOME"; unset CLAUDE_CONFIG_DIR
+# safe_rm (#347), the one harness delete, checks against run.sh's real HOME, root and token: without them the file
+# does not start.
+. "$ORCA_SRC/tests/safe-rm.sh"
+for v in ORCA_TEST_REAL_HOME ORCA_TEST_ROOT ORCA_TEST_TOKEN; do
+  [ -n "${!v:-}" ] || { echo "  FAIL: lib.sh: $v is not set; tests/run.sh sets it"; exit 1; }
+done; unset v
+SANDBOX_HOME=$TMPDIR/home
+export TMPDIR HOME=$SANDBOX_HOME; mkdir "$HOME"; unset CLAUDE_CONFIG_DIR
 # codegraph and codebase-memory-mcp are stubbed: worktree up would index each temp repo into the real store.
 mkdir "$TMPDIR/bin"; for t in codegraph codebase-memory-mcp; do printf '#!/bin/sh\nexit 0\n' > "$TMPDIR/bin/$t"; chmod +x "$TMPDIR/bin/$t"; done
 export PATH="$TMPDIR/bin:$PATH"
@@ -31,9 +39,9 @@ stop_file() {
 }
 
 # temp_dir <var>: mktemp -d into <var>, accepted only when the result is non-empty, a directory, and under this
-# file's root ("$ORCA_TEST_TMP"/); anything else stops the file (#347: an empty one turned a sandbox's rm -rf
-# "$HOME" into rm -rf /home). It assigns by name instead of printing, because exit inside a $(...) ends only the
-# substitution. Its locals carry a _temp_dir_ prefix so <var> never names one. Builtins only, apart from mktemp.
+# file's root ("$ORCA_TEST_TMP"/); anything else stops the file (#347: an empty one turned a sandbox's delete of
+# its HOME into a delete of /home). It assigns by name instead of printing, because exit inside a $(...) ends only
+# the substitution. Its locals carry a _temp_dir_ prefix so <var> never names one. Builtins only, apart from mktemp.
 temp_dir() {
   local _temp_dir_v _temp_dir_s
   _temp_dir_v=$(mktemp -d); _temp_dir_s=$?
