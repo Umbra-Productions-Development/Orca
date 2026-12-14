@@ -6,7 +6,7 @@
 { git diff --name-only -z "$mb"; git ls-files -z --others --exclude-standard; } | tr '\0' '\n' | sort -u | codegraph affected --stdin --quiet
 ```
 
-Without `-z`, git C-quotes any name holding `"`, `\`, a tab or a byte outside ASCII (`q"uote.test.sh` comes out as `"q\"uote.test.sh"`). The old `bash -c` string happened to undo that quoting; `"$@"` passes it through as is, so the quoted form, not the path, reached `testCommand`. With `-z` git prints the raw bytes. Whether the real `codegraph affected` (not a stub) takes such a name on stdin and prints it back unchanged is checked by hand at apply against the installed `codegraph`, with the result in the commit body; if it does not, apply stops and reports to the orchestrator.
+Without `-z`, git C-quotes any name holding `"`, `\`, a tab or a byte outside ASCII (`q"uote.test.sh` comes out as `"q\"uote.test.sh"`). The old `bash -c` string happened to undo that quoting; `"$@"` passes it through as is, so the quoted form, not the path, reached `testCommand`. With `-z` git prints the raw bytes. The check at apply against the installed `codegraph` 1.6.2 (not the stub) found that `codegraph affected` passes a `"` name through unchanged but rewrites `\` to `/`, whether the name comes on stdin or as an argument; a test file reached through a source file it covers is not listed at all when its name holds `\`. So `-z` fixes `"` names end to end (tab and non-ASCII names were not checked against `codegraph`), while a `\` name stays broken inside `codegraph`, outside this change (see Decisions).
 
 After `files` is computed and printed as now:
 
@@ -24,7 +24,7 @@ New file `tests/test-affected.test.sh` (a test edit: `orca-lc test-lock on`, rea
 1. **name with a space**: `orca-lc test-affected` output contains the line `ARG:my file.test.sh` and no line `ARG:my`.
 2. **name with `;`**: output contains `ARG:x;touch pwned.test.sh`, and no file `pwned.test.sh` exists in the repo afterwards.
 
-3. **names with `"` and `\`**: two more untracked files, `q"uote.test.sh` and `back\slash.test.sh`; output contains `ARG:q"uote.test.sh` and `ARG:back\slash.test.sh`, each exactly as the name on disk.
+3. **name with `"`**: one more untracked file, `q"uote.test.sh`; output contains `ARG:q"uote.test.sh`, exactly as the name on disk. No `\` name: the real `codegraph` rewrites `\` to `/` (see Decisions), so a `\` case would pass only against the stub.
 
 Cases 1 and 2 fail on main and pass after the fix; case 3 fails before the `-z` change and passes after. The apply commit bodies say so. Case 3 is added to the same file (test-lock on, reason in the commit body, test-lock off).
 
@@ -37,6 +37,7 @@ Cases 1 and 2 fail on main and pass after the fix; case 3 fails before the `-z` 
 - No doc change: README's "Test runner `test-affected` calls with the affected files" and `docs/daily-use.md` stay accurate — decided by: user (delegated: recommended option).
 - One change, no spec delta, one PR — decided by: user (delegated: recommended option).
 - Names are read from git NUL-separated (`git diff --name-only -z`, `git ls-files -z`) and turned back into newlines with `tr '\0' '\n'` before `sort -u | codegraph affected --stdin`, so names with `"`, `\`, a tab or non-ASCII reach `testCommand` raw instead of C-quoted; checked against the real `codegraph`, with a test case for `"` and `\` — decided by: user (PR #293 review, should-fix comment on `bin/orca-lc:395`, https://github.com/Umbra-Productions-Development/Orca/pull/293#discussion_r4917542173).
+- Names holding `\` are out of scope: `codegraph affected` 1.6.2 rewrites `\` to `/` on stdin and in arguments, and drops a `\` test file reached through its source file, so no change to `cmd_test_affected` can deliver such a name. The `-z` read stays, test case 3 covers the `"` name only, and the `codegraph` behaviour goes to the orchestrator as an upstream follow-up — decided by: user (after the apply check on the PR #293 review thread, https://github.com/Umbra-Productions-Development/Orca/pull/293#discussion_r4917542173).
 
 ## Risks
 
