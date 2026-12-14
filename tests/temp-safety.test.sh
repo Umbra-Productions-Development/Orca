@@ -43,3 +43,31 @@ nest() {
 outside() { awk -F'\t' -v t="$TMPDIR/" 'NF > 1 && $2 !~ /^-/ && index($2, t) != 1' "$k/log"; }
 clean_log() { local o; o=$(outside); [ -z "$o" ] || fail "$1: a stub got a path outside this file's TMPDIR:
 $o"; }
+
+# stopped <label> <reason>: the case's marker is absent, temp_dir's stop line carries <reason>, the nested run.sh
+# failed the file, and the stubs saw only this TMPDIR.
+stopped() {
+  [ ! -e "$k/mark" ] || fail "$1: the case ran past the bad temp dir"
+  assert_contains "$out" "  FAIL: temp_dir: mktemp -d gave '" "$1: no temp_dir stop line in: $out"
+  assert_contains "$out" "$2" "$1: the stop line does not carry $2"
+  assert_contains "$out" "; stopping this test file" "$1: the stop line does not say the file stops"
+  assert_contains "$out" "0/1 test files passed" "$1: the nested run.sh did not fail the file"
+  clean_log "$1"; }
+
+# Cases 1-4: sandbox with a lost TMPDIR (mktemp fails as in the incident), and with mktemp giving nothing, a regular
+# file, or a directory outside the file's root. Each stops the file before the case runs.
+kit c1; mkstub "$k/stubs/mktemp" "exec '$real_mktemp' \"\$@\""
+fixture 'export TMPDIR="$TMPDIR/gone"' 'one t_mark link'; nest
+stopped "sandbox, TMPDIR gone" "gave ''"
+
+kit c2; mkstub "$k/stubs/mktemp" 'exit 0'
+fixture '' 'one t_mark link'; nest
+stopped "sandbox, mktemp printed nothing" "gave '' (status 0)"
+
+kit c3; mkstub "$k/stubs/mktemp" 'echo "$TMPDIR/afile"'
+fixture ': > "$TMPDIR/afile"' 'one t_mark link'; nest
+stopped "sandbox, mktemp gave a file" "/afile' (status 0)"
+
+kit c4; mkdir "$k/outside"; mkstub "$k/stubs/mktemp" "echo '$k/outside'"
+fixture '' 'one t_mark link'; nest
+stopped "sandbox, mktemp gave a dir outside the root" "gave '$k/outside' (status 0)"

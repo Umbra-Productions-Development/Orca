@@ -32,7 +32,7 @@ Where each Done-when item of issue #347 is covered:
   - no root skip.
 
   Test lock as above.
-- [ ] 2.2 Cases 1–4: `sandbox` with TMPDIR gone, and with `mktemp` giving empty output, a regular file, or a directory outside the fixture's root. Assert the marker is absent, the FAIL reason is printed, the nested run.sh reports a failure, and the stub log is clean (design.md "Cases"). Test lock as above.
+- [x] 2.2 Cases 1–4: `sandbox` with TMPDIR gone, and with `mktemp` giving empty output, a regular file, or a directory outside the fixture's root. Assert the marker is absent, the FAIL reason is printed, the nested run.sh reports a failure, and the stub log is clean (design.md "Cases"). Test lock as above.
 - [ ] 2.3 Case 5: a temp failure inside `$(new_repo)`, with `mktemp` printing a directory inside the test's TMPDIR but outside the fixture's root, never an empty one. Test lock as above.
 - [ ] 2.4 Case 6: for TERM, HUP and INT, a nested run.sh started under `set -m` with its output to a file gets the signal at its pid only. Assert the exit status is 128+signal, the fixture shell and its background child are gone the moment run.sh has exited, the marker is absent, and the log is clean. KILL any recorded pid still alive on failure. Test lock as above.
 - [ ] 2.5 Case 7: the tree check for `$(mktemp` and `rm -rf "$HOME"` in `tests/*.sh`, skipping its own file. Test lock as above.
