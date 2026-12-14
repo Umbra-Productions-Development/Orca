@@ -30,6 +30,19 @@ stop_file() {
   exit 1
 }
 
+# temp_dir <var>: mktemp -d into <var>, accepted only when the result is non-empty, a directory, and under this
+# file's root ("$ORCA_TEST_TMP"/); anything else stops the file (#347: an empty one turned a sandbox's rm -rf
+# "$HOME" into rm -rf /home). It assigns by name instead of printing, because exit inside a $(...) ends only the
+# substitution. Its locals carry a _temp_dir_ prefix so <var> never names one. Builtins only, apart from mktemp.
+temp_dir() {
+  local _temp_dir_v _temp_dir_s
+  _temp_dir_v=$(mktemp -d); _temp_dir_s=$?
+  if [ -n "${ORCA_TEST_TMP:-}" ] && [ -n "$_temp_dir_v" ] && [ -d "$_temp_dir_v" ]; then
+    case $_temp_dir_v in "$ORCA_TEST_TMP"/?*) printf -v "$1" '%s' "$_temp_dir_v"; return 0;; esac
+  fi
+  stop_file "temp_dir: mktemp -d gave '$_temp_dir_v' (status $_temp_dir_s) under TMPDIR=${TMPDIR:-}"
+}
+
 # native <path> -> the path as git prints it: Git Bash's mktemp gives /tmp/..., git gives C:/....
 # Identity where cygpath is absent.
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
@@ -38,7 +51,7 @@ native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1
 # .orca/config.json. The repo sits alone in a temp dir, so worktrees orca-lc makes next to it
 # (in its parent) stay inside that dir.
 new_repo() {
-  local d cfg='{"project":"proj","gate":"true"}'; d=$(mktemp -d); [ -n "${1:-}" ] && cfg="$1"
+  local d cfg='{"project":"proj","gate":"true"}'; temp_dir d; [ -n "${1:-}" ] && cfg="$1"
   git init -q --bare -b main "$d/remote.git"
   git init -q -b main "$d/repo"
   mkdir -p "$d/repo/.orca"; echo "$cfg" > "$d/repo/.orca/config.json"

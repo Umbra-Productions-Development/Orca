@@ -49,7 +49,7 @@ Where each Done-when item of issue #347 is covered:
 
 - [x] 4.1 Refuse to start unless `$TMPDIR` is an existing directory: FAIL line, exit 1. Test lock as above.
 - [x] 4.2 Add `stop_file <reason>`: FAIL line on stderr, `kill -TERM -- "-$$"`, `exit 1`, builtins only (design.md "`stop_file <reason>`"). Test lock as above.
-- [ ] 4.3 Add `temp_dir <var>`: accept only a non-empty directory under `"$ORCA_TEST_TMP"/`, assign with `printf -v`, keep locals under the `_temp_dir_` prefix, and call `stop_file` otherwise. `new_repo` uses it. Test lock as above.
+- [x] 4.3 Add `temp_dir <var>`: accept only a non-empty directory under `"$ORCA_TEST_TMP"/`, assign with `printf -v`, keep locals under the `_temp_dir_` prefix, and call `stop_file` otherwise. `new_repo` uses it. Test lock as above.
 
 ## 5. `tests/install-lib.sh`
 
