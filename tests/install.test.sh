@@ -18,7 +18,20 @@ no_generic() { grep -vE '^D \./(\.claude|\.local|\.local/state)( |$)'; }
 # A .git/objects dir, at any depth, is left out with its content; the rest of .git stays (refs, config, index).
 # One line per path, sorted by path: "L <path> -> <target>", "D <path>[ <mode>]", "F <path> <sha256>[ <mode>]".
 # Hashes and modes come from one batched find each, merged by path; a path holding a newline, tab or
-# backslash is not supported.
+# backslash is not supported. A path that is not a directory, regular file or link (a fifo, socket or device)
+# prints no line. Worked example, for ./a holding file f and link l -> f (hash cut short, <TAB> a tab, the lines
+# for . itself left out):
+#   D ./a
+#   H 5891b5b5…  ./a/f
+#   L ./a/l<TAB>f
+#   M drwxr-xr-x 2 u g 80 Dec 14 16:45 ./a
+#   M -rw-r--r-- 1 u g  6 Dec 14 16:45 ./a/f
+#     ^^^^^^^^^^ ^ ^ ^ ^^ ^^^ ^^ ^^^^^ the 8 ls -ld fields an M line drops before the path; the first 10
+#     characters of the first one are the mode
+# merge into:
+#   D ./a drwxr-xr-x
+#   F ./a/f 5891b5b5… -rw-r--r--
+#   L ./a/l -> f
 snapshot() {
   [ -e "$1" ] || { echo "(absent)"; return; }
   (cd "$1" || exit 1; skip=(-path '*/.git/objects' -prune -o)
