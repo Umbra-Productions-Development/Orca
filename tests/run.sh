@@ -43,6 +43,8 @@ for f in "${files[@]}"; do
   ORCA_TEST_TMP="$root/$total" bash -c '. "$1"; cd "$TMPDIR" || exit 1; . "$2"; [ "$fails" = 0 ] && : > "$3"' _ "$here/lib.sh" "$(realpath "$f")" "$root/$total.ok" </dev/null & pid=$!
   set +m
   { wait "$pid"; } 2>/dev/null
+  # The file's shell is gone; a child it left running is stopped before its temp dir goes.
+  if kill -0 -- "-$pid" 2>/dev/null; then stop_running; fi
   pid=
   rm -rf "$root/$total"
   [ -e "$root/$total.ok" ] || { echo "  FAIL: failed asserts, or exited before its end"; bad=$((bad+1)); }
