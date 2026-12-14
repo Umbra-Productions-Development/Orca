@@ -5,7 +5,7 @@
 ## What Changes
 
 - `secrets.yml` uses `actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0`, the commit `v4` and `v4.4.0` point to today. No other change to the workflow.
-- New `tests/workflows.test.sh`: every `uses:` in `.github/workflows/*.yml` and `*.yaml` names a 40-hex commit SHA followed by a `# v…` version comment. Local actions (`./…`) and `docker://` references are exempt. The gate runs it through `tests/run.sh`, so #15's workflows are held to the rule.
+- New `tests/workflows.test.sh`: every `uses:` in `.github/workflows/*.yml` and `*.yaml` names a 40-hex commit SHA followed by a `# vX.Y.Z` comment naming the exact release (`# v4.4.0`, not `# v4`). Local actions (`./…`) and `docker://` references are exempt. The gate runs it through `tests/run.sh`, so #15's workflows are held to the rule.
 
 ## Impact
 
