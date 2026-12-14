@@ -159,6 +159,6 @@ Where each 2026-12-14 decision is covered (design.md "Decisions", "2026-12-14: e
   Tests: cases 7, 10 and 11, and install.test.sh (its HOME listings and snapshots see no marker).
 - [x] 9.10 README.md Contributing: rewrite the #347 paragraph as design.md "README (2026-12-14)" says, and fix any comment in `tests/` that still says the suite deletes a HOME (test lock as above for those).
 - [x] 9.11 Run `orca-lc test-affected` and confirm cases 7–12 pass, and base.test.sh's `testFiles` cases too. Say so in the commit bodies.
-- [ ] 9.12 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground; it passes.
+- [x] 9.12 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground; it passes.
 
 Follow-up outside the diff, for the orchestrator: set `"testFiles": "\\.test\\.sh$"` in Orca's own `.orca/config.json`. It is untracked (the shared dir), so apply does not touch it.
