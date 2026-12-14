@@ -36,7 +36,7 @@ Test files are locked by default. For every task that edits `tests/`, run `orca-
 
 Each task follows the test-lock rule above; the commit body cites the review comment it answers.
 
-- [ ] 6.1 `tests/run.test.sh`: remove the top-level `wait_for`; write the helper once to `$RT/wait_for.sh` and source it from `slow.test.sh` instead of its pasted copy (design §5, Q17).
+- [x] 6.1 `tests/run.test.sh`: remove the top-level `wait_for`; write the helper once to `$RT/wait_for.sh` and source it from `slow.test.sh` instead of its pasted copy (design §5, Q17).
 - [ ] 6.2 `tests/run.test.sh`: add the case-level parallel check. Under `rt 2`, an earlier `run_case` waits for a marker a later one writes and prints that it saw it. Assert the run passes and the output shows both cases in order (design §5, Q16). Show once, by hand, that it fails with `ORCA_TEST_JOBS=1`, and put that in the commit body.
 - [ ] 6.3 `tests/lib.sh`: replace `_rc_running` / `_rc_oldest` with one `_rc_scan` that sets the running count and the oldest running job in variables; `run_case` and `cases_done` use it (design §3, Q18).
 - [ ] 6.4 `tests/run.sh`: the same single `scan` replaces `running` and the scan in `wait_oldest`; the killed-file fallback and `trap - INT` stay as they are (design §4, Q18).

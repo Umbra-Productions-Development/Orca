@@ -6,12 +6,15 @@ ft=$TMPDIR/fake; mkdir -p "$ft"
 export RT=$TMPDIR/rt; mkdir -p "$RT"
 # rt <jobs> <file…>: run.sh on the named fake files; sets out (stdout and stderr) and st.
 rt() { local j=$1; shift; out=$(cd "$ft" && ORCA_TEST_JOBS=$j "$ORCA_SRC/tests/run.sh" "$@" 2>&1); st=$?; }
-# wait_for <file>: up to 10 s for a marker another job writes.
+# wait_for <file>: up to 10 s for a marker another job writes. The fake files run in a child run.sh and cannot
+# see this file's functions, so the helper is written once to $RT/wait_for.sh and each fake file sources it.
+cat > "$RT/wait_for.sh" <<'EOF'
 wait_for() { local i=0; while [ ! -e "$1" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done; [ -e "$1" ]; }
+EOF
 
 # A slow file named first still prints first, ahead of a fast second one that finished before it; no interleaving.
 cat > "$ft/slow.test.sh" <<'EOF'
-echo slow-1; wait_for() { local i=0; while [ ! -e "$1" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done; [ -e "$1" ]; }
+. "$RT/wait_for.sh"; echo slow-1
 wait_for "$RT/fast.done" && echo "slow-2 saw fast end"
 EOF
 printf 'echo fast-1; echo fast-2; : > "$RT/fast.done"\n' > "$ft/fast.test.sh"
