@@ -579,6 +579,7 @@ t_perms() {
   assert_eq "$(perm "$M")" -rw-------; assert_eq "$(perm "$HOME/.local/state/orca/settings.json.orig")" -rw-------
   assert_eq "$(perm "$C/settings.json")" -rw------- "settings.json mode after install"
   inst --uninstall; assert_status "$st" 0 "$out $err"; assert_eq "$(perm "$C/settings.json")" -rw------- "settings.json mode after uninstall"; }
+# The SKIP goes through run_case so it prints in order with the buffered case output, not ahead of it.
 if [ $links_ok = 1 ]; then one t_perms copy; else run_case "-- t_perms (copy)" echo "  SKIP state permissions: modes unreliable"; fi
 
 # 1.22 symlinked settings.json
