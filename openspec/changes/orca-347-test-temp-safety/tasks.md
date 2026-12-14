@@ -24,7 +24,7 @@ Where each Done-when item of issue #347 is covered:
 
 ## 2. Regression tests (written before the fixes)
 
-- [ ] 2.1 Create `tests/temp-safety.test.sh` with the containment from design.md "Containment":
+- [x] 2.1 Create `tests/temp-safety.test.sh` with the containment from design.md "Containment":
   - `$TMPDIR/rmonly/rm` comes first on PATH for every nested `tests/run.sh`;
   - each fixture body runs with `PATH=$TMPDIR/stubs` alone: recording `rm`, `mkdir`, `git`, `cp`, `ln` and `chmod`, plus the case's `mktemp`;
   - `wrap` and `stub` are redefined to record;
