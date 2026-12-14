@@ -14,3 +14,10 @@
 
 - [x] 4.1 `tests/run.sh tests/test-env.test.sh tests/hook-session-start.test.sh` passes with `ORCA_TICKET=abc-1` exported, and fails on `hook-session-start` at the base commit with the same export (state both in the report).
 - [x] 4.2 `orca-lc gate` passes from this ticket's tab, without the `env -u` workaround.
+
+## 5. Review: keep the `ORCA_TEST_*` namespace (PR #325 review comment 4915817984)
+
+- [ ] 5.1 `tests/lib.sh` (`orca-lc test-lock on`, reason in the commit body, `test-lock off`): the loop keeps every `ORCA_TEST_*` name instead of only `ORCA_TEST_TMP` (`case` pattern `ORCA_TEST_*)`), and the comment above it says the suite's own `ORCA_TEST_*` variables stay (run.sh sets them; `ORCA_TEST_TMP` among them).
+- [ ] 5.2 `tests/test-env.test.sh` (same test-lock steps): export a made-up `ORCA_TEST_FOO=1` alongside the others and assert it survives with its value; keep the `ORCA_TEST_TMP` assertions; update the header comment to say `ORCA_TEST_*` is kept.
+- [ ] 5.3 Docs: none. README.md says the suite clears the calling session's `ORCA_*` and `HERDR_*` variables and names no exception; leave it.
+- [ ] 5.4 `orca-lc test-affected` passes, then `orca-lc gate` passes.

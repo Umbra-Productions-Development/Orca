@@ -6,13 +6,13 @@ Reproduce: `ORCA_TICKET=abc-1 tests/run.sh` fails; `env -u ORCA_TICKET tests/run
 
 ## What Changes
 
-- `tests/lib.sh` clears every exported `ORCA_*` variable except `ORCA_TEST_TMP`, and every exported `HERDR_*` variable, then sets `HERDR_ENV=0` as today. A new session variable is covered without editing a list. `CLAUDE_SESSION_ID` and `CLAUDE_CONFIG_DIR` stay unset by name, as today.
-- New `tests/test-env.test.sh`: sources `tests/lib.sh` in a child bash with session variables and a made-up `ORCA_FOO` exported, and asserts none survive, `ORCA_TEST_TMP` is kept and `HERDR_ENV=0`.
+- `tests/lib.sh` clears every exported `ORCA_*` variable except the suite's own `ORCA_TEST_*` namespace (`ORCA_TEST_TMP`, which `tests/run.sh` sets, and `ORCA_TEST_JOBS` once PR #342 lands), and every exported `HERDR_*` variable, then sets `HERDR_ENV=0` as today. A new session variable is covered without editing a list. `CLAUDE_SESSION_ID` and `CLAUDE_CONFIG_DIR` stay unset by name, as today.
+- New `tests/test-env.test.sh`: sources `tests/lib.sh` in a child bash with session variables, a made-up `ORCA_FOO` and a made-up `ORCA_TEST_FOO` exported, and asserts the session variables and `ORCA_FOO` are gone, `ORCA_TEST_TMP` and `ORCA_TEST_FOO` are kept, and `HERDR_ENV=0`.
 - README's test paragraph says the suite clears the calling session's `ORCA_*` and `HERDR_*` variables, so it gives the same result from any tab.
 
 ## Impact
 
 - Tests only: `tests/lib.sh`, new `tests/test-env.test.sh`. Docs: `README.md`. No change to `bin/orca-lc`, hooks or config.
 - The workaround `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` is no longer needed once this merges.
-- Overlap: draft PR #296 (#166) edits other hunks of `tests/lib.sh` and `tests/run.sh`; whichever merges second rebases.
+- Overlap: draft PR #296 (#166) edits other hunks of `tests/lib.sh` and `tests/run.sh`; whichever merges second rebases. PR #342 exports `ORCA_TEST_JOBS` from `tests/run.sh`; keeping `ORCA_TEST_*` means neither PR needs an edit for the other.
 - Out of scope: clearing `CLAUDE_*` / `CLAUDECODE` beyond the two names lib.sh already unsets; the discovery `test-env-isolation` (tagged and archived by the orchestrator after merge).
