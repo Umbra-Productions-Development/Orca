@@ -1,9 +1,9 @@
-# Temp-dir safety (#347): a lost or bad temp dir stops the test file before anything runs against it, and a TERM,
-# HUP or INT to tests/run.sh stops the running file before its temp root goes. The cases reproduce the incident's
-# empty-$d path, so they are contained: each fixture runs through a nested run.sh with a recording rm first on its
-# PATH, and its body runs with a PATH of recording stubs alone (rm mkdir git cp ln chmod, plus the case's mktemp),
-# with wrap and stub redefined to record. A regression reaches no real rm and no path outside this file's TMPDIR,
-# as root too, so there is no root skip.
+# Temp-dir safety (#347): a lost or bad temp dir stops the test file before anything runs against it, a TERM, HUP
+# or INT to tests/run.sh stops the running file before its temp root goes, and run.sh runs only *.test.sh files.
+# The cases reproduce the incident's empty-$d path, so they are contained: each fixture runs through a nested run.sh
+# with a recording rm first on its PATH, and its body runs with a PATH of recording stubs alone (rm mkdir git cp ln
+# chmod, plus the case's mktemp), with wrap and stub redefined to record. A regression reaches no real rm and no
+# path outside this file's TMPDIR, as root too, so there is no root skip.
 
 real_mktemp=$(command -v mktemp) real_sleep=$(command -v sleep)
 
@@ -33,11 +33,13 @@ fixture() {
     echo "PATH='$k/stubs'"
     echo "$2"; } > "$k/f.test.sh"; }
 
-# nest: run $k/f.test.sh through a nested tests/run.sh with $k/rmonly first on its PATH; sets st, and out from
-# $k/out (a file, not a $(...), so a stray fixture cannot hold this file open). Refuses without the recording rm.
+# nest [file…]: run the files (default $k/f.test.sh) through a nested tests/run.sh with $k/rmonly first on its PATH;
+# sets st, and out from $k/out (a file, not a $(...), so a stray fixture cannot hold this file open). Refuses
+# without the recording rm.
 nest() {
   [ -x "$k/rmonly/rm" ] && [ -x "$k/stubs/rm" ] || { fail "$k: no recording rm, nested run.sh not started"; return 1; }
-  PATH="$k/rmonly:$PATH" "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" > "$k/out" 2>&1; st=$?; out=$(cat "$k/out"); }
+  [ $# -gt 0 ] || set -- "$k/f.test.sh"
+  PATH="$k/rmonly:$PATH" "$ORCA_SRC/tests/run.sh" "$@" > "$k/out" 2>&1; st=$?; out=$(cat "$k/out"); }
 
 # outside: each argument in $k/log, not an option, that does not lie under this file's TMPDIR.
 outside() { awk -F'\t' -v t="$TMPDIR/" 'NF > 1 && $2 !~ /^-/ && index($2, t) != 1' "$k/log"; }
@@ -118,3 +120,17 @@ $bad"
 bad=$(hits 'rm -rf "$HOME"' | grep -vE '^install-lib\.sh:[0-9]+:reset_home:')
 [ -z "$bad" ] || fail "rm -rf \"\$HOME\" outside reset_home; use reset_home from install-lib.sh:
 $bad"
+
+# Case 8: run.sh runs only *.test.sh files. test-affected once handed it run.sh itself, which sourced as a test ran
+# run.sh again on the same arguments until fork failed. A plain file and a *.test.sh link to it (where symlinks
+# work) are refused unsourced: each writes the marker if sourced. A passing f.test.sh still runs. None of the inputs
+# is run.sh, so a regression cannot recurse.
+kit c8; fixture '' ':'
+echo ": > '$k/mark'" > "$k/plain.sh"; refused=("$k/plain.sh")
+ln -s "$k/plain.sh" "$k/lnk" 2>/dev/null && [ -L "$k/lnk" ] && mv "$k/lnk" "$k/link.test.sh" && refused+=("$k/link.test.sh")
+nest "${refused[@]}" "$k/f.test.sh"
+assert_status "$st" 1 "not a test file: run.sh exited $st, expected 1"
+for f in "${refused[@]}"; do assert_contains "$out" "  FAIL: not a test file: $f" "not a test file: $f was not refused"; done
+[ ! -e "$k/mark" ] || fail "not a test file: a refused file was sourced"
+assert_contains "$out" "1/$((${#refused[@]} + 1)) test files passed" "not a test file: f.test.sh did not pass alone"
+clean_log "not a test file"
