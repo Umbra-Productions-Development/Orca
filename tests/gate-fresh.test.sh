@@ -63,3 +63,9 @@ r=$(new_repo)
 (cd "$r" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0=true orca-lc gate >/dev/null 2>&1) || fail "gate under diff.external did not pass"
 echo edit >> "$r/README"
 assert_eq "$(cd "$r" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0=true orca-lc gate-fresh; echo $?)" 1 "tracked edit after the gate under diff.external: fresh"
+
+# A textconv driver that maps old and new contents to the same text must not hide a tracked edit from the signature.
+r=$(new_repo); echo '* diff=same' > "$r/.git/info/attributes"
+(cd "$r" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.same.textconv GIT_CONFIG_VALUE_0='sh -c "echo same"' orca-lc gate >/dev/null 2>&1) || fail "gate under a textconv driver did not pass"
+echo edit >> "$r/README"
+assert_eq "$(cd "$r" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.same.textconv GIT_CONFIG_VALUE_0='sh -c "echo same"' orca-lc gate-fresh; echo $?)" 1 "tracked edit after the gate under a textconv driver: fresh"
