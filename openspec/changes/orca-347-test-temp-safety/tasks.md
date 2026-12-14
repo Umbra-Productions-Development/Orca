@@ -75,4 +75,4 @@ Where each Done-when item of issue #347 is covered:
 
 ## 8. Gate
 
-- [ ] 8.1 Run `orca-lc gate` in the foreground; it passes.
+- [x] 8.1 Run `orca-lc gate` in the foreground; it passes.
