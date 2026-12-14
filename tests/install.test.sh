@@ -32,6 +32,8 @@ no_generic() { grep -vE '^D \./(\.claude|\.local|\.local/state)( |$)'; }
 #   D ./a drwxr-xr-x
 #   F ./a/f 5891b5b5… -rw-r--r--
 #   L ./a/l -> f
+# An H line splits at its first space and drops one leading space or * from the path: a binary-mode hasher
+# (sha256sum on Git Bash) prints "<hash> *<path>", and every path starts with ./, so a * is never part of it.
 snapshot() {
   [ -e "$1" ] || { echo "(absent)"; return; }
   (cd "$1" || exit 1; skip=(-path '*/.git/objects' -prune -o)
@@ -41,7 +43,8 @@ snapshot() {
      [ $links_ok = 0 ] || LC_ALL=C find . "${skip[@]}" ! -type l -exec ls -ld {} + | sed 's/^/M /'
    } | awk '
      /^D / { p = substr($0, 3); kind[p] = "D"; next }
-     /^H / { s = substr($0, 3); i = index(s, "  "); p = substr(s, i + 2); kind[p] = "F"; hash[p] = substr(s, 1, i - 1); next }
+     /^H / { s = substr($0, 3); i = index(s, " "); p = substr(s, i + 1); c = substr(p, 1, 1); if (c == " " || c == "*") p = substr(p, 2)
+             kind[p] = "F"; hash[p] = substr(s, 1, i - 1); next }
      /^L / { s = substr($0, 3); i = index(s, "\t"); p = substr(s, 1, i - 1); kind[p] = "L"; tgt[p] = substr(s, i + 1); next }
      /^M / { s = substr($0, 3); m = substr(s, 1, 10); for (j = 0; j < 8; j++) sub(/^[^ ]+ +/, "", s); mode[s] = " " m; next }
      END { for (p in kind) {
