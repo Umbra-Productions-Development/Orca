@@ -71,7 +71,7 @@ Where each Done-when item of issue #347 is covered:
 
 ## 7. Docs
 
-- [ ] 7.1 `README.md` Contributing: add the paragraph from design.md "README" after the "Run the tests…" line.
+- [x] 7.1 `README.md` Contributing: add the paragraph from design.md "README" after the "Run the tests…" line.
 
 ## 8. Gate
 

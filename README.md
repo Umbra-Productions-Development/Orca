@@ -172,6 +172,8 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for goals, rules and how changes land.
 
 Run the tests with `bash tests/run.sh`, or name files to run only those. The suite needs only bash, git and jq; each file runs in throwaway repos under a temp dir with its own `HOME`.
 
+The suite deletes and recreates a sandbox `HOME` (`tests/install.test.sh`). The real one stays safe because each test file gets its own temp root with `HOME` inside it, `temp_dir` stops the file unless `mktemp -d` gave a directory under that root, `reset_home` refuses a `HOME` outside the case's sandbox, and a TERM, HUP or INT to `tests/run.sh` stops the running file's whole process group before the temp root is removed. Run the suite only through `tests/run.sh`, `orca-lc test-affected` or `orca-lc gate`, and never set `TMPDIR` or `ORCA_TEST_TMP` by hand.
+
 Turn on the leak check once per clone: `git config core.hooksPath .githooks`. The pre-push hook runs this checkout's own `bin/orca-lc leak-check --pre-push`, so it needs no install, and refuses commits carrying any term from `~/.config/orca/denylist` or `.orca/denylist`, both untracked. Syntax follows `.gitignore`: one pattern per line, `#` comments, `*` wildcard, `!` re-allows, last match wins; matching ignores case and hits whole words only.
 
 ## License
