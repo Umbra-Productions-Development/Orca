@@ -50,5 +50,5 @@ Each task follows the test-lock rule above; the commit body cites the local revi
 
 - [x] 7.1 `tests/install.test.sh` `snapshot`: the awk `/^H /` rule splits at the first space and drops one leading space or `*` from the path (design §2, Q26). Show once, by hand on a scratch tree, that `hcmd=(sha256sum -b)` gives the same `snapshot` output as `hcmd=(sha256sum)` with `links_ok=1`, and put that in the commit body.
 - [x] 7.2 `tests/install.test.sh` `snapshot` comment: in the worked example, mark the size field with a single `^` under the `6`, not `^^` (Q31).
-- [ ] 7.3 `tests/run.sh` `wait_oldest`: when the file has no `.done` after `wait`, append `  FAIL: file job ended without a status` to `$root/$old.log` if there is no `$root/$old.ok`, then write the `.done` (design §4, Q29). No test (as Q22).
+- [x] 7.3 `tests/run.sh` `wait_oldest`: when the file has no `.done` after `wait`, append `  FAIL: file job ended without a status` to `$root/$old.log` if there is no `$root/$old.ok`, then write the `.done` (design §4, Q29). No test (as Q22).
 - [ ] 7.4 `tests/run.sh` passes with the default job count and with `ORCA_TEST_JOBS=1`; then `orca-lc gate` passes.
