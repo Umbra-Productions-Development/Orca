@@ -19,6 +19,17 @@ assert_contains() { grep -qF -- "$2" <<<"$1" || fail "${3:-'$2' not in: $1}"; }
 assert_not_contains() { if grep -qF -- "$2" <<<"$1"; then fail "${3:-'$2' unexpectedly in: $1}"; fi; }
 assert_status() { [ "$1" = "$2" ] || fail "${3:-exit $1, expected $2}"; }
 
+# stop_file <reason>: setup the rest of the file relies on failed (#347), so the whole file stops, not just the case.
+# The FAIL line goes to stderr: stdout may be a $(...) that dies with the file. $$ is the file's shell in every
+# subshell, and under run.sh that shell leads its process group, so one kill ends the file, its case subshells and
+# the substitution this runs in. When the file is not its own group the kill finds no group, and exit 1 is the
+# fallback. Builtins only: the temp-safety fixtures run it with a PATH of stubs alone.
+stop_file() {
+  printf '  FAIL: %s; stopping this test file\n' "$1" >&2
+  kill -TERM -- "-$$" 2>/dev/null
+  exit 1
+}
+
 # native <path> -> the path as git prints it: Git Bash's mktemp gives /tmp/..., git gives C:/....
 # Identity where cygpath is absent.
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
