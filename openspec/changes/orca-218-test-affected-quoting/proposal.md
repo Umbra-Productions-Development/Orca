@@ -4,8 +4,9 @@
 
 ## What Changes
 
-- `cmd_test_affected` reads the affected files into an array, one per line, and passes them to `bash -c` as positional arguments: `bash -c "$tc \"\$@\"" _ "${files[@]}"`. `testCommand` stays a shell string; each file name reaches it as one argument and is never parsed as shell.
-- New `tests/test-affected.test.sh` covers a name with a space and a name with `;`.
+- `cmd_test_affected` reads the affected files into an array, `list`, one per line, and passes them to `bash -c` as positional arguments: `bash -c "$tc \"\$@\"" _ "${list[@]}"`. `testCommand` stays a shell string; each file name reaches it as one argument and is never parsed as shell.
+- `cmd_test_affected` reads the diff's names from git NUL-separated (`git diff --name-only -z`, `git ls-files -z`), so a name containing `"`, `\`, a tab or non-ASCII reaches `testCommand` as the real path, not in git's C-quoted form.
+- New `tests/test-affected.test.sh` covers a name with a space, a name with `;`, and names with `"` and `\`.
 
 ## Impact
 

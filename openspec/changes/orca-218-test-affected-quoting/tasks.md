@@ -6,3 +6,10 @@
 
 - [x] 2.1 `bin/orca-lc` `cmd_test_affected`: read the affected files into an array (bash 3.2-safe loop) and run `bash -c "$tc \"\$@\"" _ "${list[@]}"` (design.md "test-affected").
 - [x] 2.2 Confirm both cases pass; run `orca-lc gate`; it passes.
+
+## 3. Raw names from git (PR #293 review)
+
+- [ ] 3.1 `tests/test-affected.test.sh`: add case 3 from design.md "Tests" (names with `"` and `\`; `orca-lc test-lock on`, reason in commit body, `test-lock off`); confirm it fails on the current branch and say so in the commit body.
+- [ ] 3.2 `bin/orca-lc` `cmd_test_affected`: read the names with `git diff --name-only -z` and `git ls-files -z --others --exclude-standard`, then `tr '\0' '\n' | sort -u | codegraph affected --stdin --quiet` (design.md "test-affected").
+- [ ] 3.3 Check by hand against the installed `codegraph` (not the stub) that a name with `"` and one with `\` go through `codegraph affected --stdin` unchanged; put the command and result in the commit body. If they do not, stop and report to the orchestrator.
+- [ ] 3.4 Confirm all three cases pass; run `orca-lc gate`; it passes.
