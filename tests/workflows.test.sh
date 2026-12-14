@@ -5,36 +5,102 @@ shopt -s nullglob
 # A pinned value: owner/repo[/path]@<40-hex sha> followed by a # vMAJOR.MINOR.PATCH comment naming the
 # exact release. The owner part takes no @, space or quote, so an unclosed quote is rejected.
 pin="^[^@ \"']+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|\$)"
-# The uses key, bare or quoted; as a block key (at line start or after `- `), or anywhere a key can sit
-# (also after `{` or `,`, in a flow mapping). A block scalar indicator: | or >, its flags, a comment.
-key="(uses|\"uses\"|'uses'):"
-block_key="^[[:space:]]*(-[[:space:]]+)?$key"
-any_key="(^[[:space:]]*(-[[:space:]]+)?|[{,][[:space:]]*)$key"
-scalar="^[|>][-+0-9]*([[:space:]]+#.*)?[[:space:]]*\$"
 
-# unquote <value> -> the value with a leading "…" or '…' around its action reference unwrapped
-unquote() { sed -E "s/^\"([^\"]*)\"/\\1/; s/^'([^']*)'/\\1/" <<<"$1"; }
+# The scan reads a line's structure from its normalized copy (see normalize), where a quoted uses key
+# is already bare: the key is uses, optional whitespace, then a colon.
+key="uses[[:space:]]*:"
+# A block key, at line start or after `- `; group 1 ends at the key's column. raw_key is the same key
+# on the raw line, bare or quoted, which the value is read after.
+block_key="^([[:space:]]*(-[[:space:]]+)?)$key"
+raw_key="^[[:space:]]*(-[[:space:]]+)?(uses|\"uses\"|'uses')[[:space:]]*:"
+# A line opens a flow collection when its value, after an optional `- ` and an optional `key: `, starts
+# with { or [. On that line a uses key sits after {, [ or ,; on a line inside one, anywhere a key can.
+flow_open="^[[:space:]]*(-[[:space:]]+)?([^[:space:]{[-][^:{[]*:[[:space:]]+)?[{[]"
+flow_open_key="[{[,][[:space:]]*$key"
+flow_key="(^|[[:space:]{[,])$key"
+flow_msg="uses in a flow mapping; write it as a block mapping (- uses: <ref> # vX.Y.Z)"
+# A block scalar indicator (| or >, with its flags) after a key or a bare `- `; group 1 ends at the
+# parent column, the key's or the dash's.
+scalar="^[|>][-+0-9]*\$"
+keyed_scalar="^([[:space:]]*(-[[:space:]]+)?)[^[:space:]-][^:]*:[[:space:]]+[|>][-+0-9]*[[:space:]]*\$"
+dash_scalar="^([[:space:]]*)-[[:space:]]+[|>][-+0-9]*[[:space:]]*\$"
+# A quoted uses key, a double-quoted string (with \ escapes) and a single-quoted one ('' escapes).
+qkey="^(\"uses\"|'uses')[[:space:]]*:"
+dq='^"([^"\\]|\\.)*"'
+sq="^'([^']|'')*'"
+
+# normalize <line> -> sets norm: the line with a quoted uses key made bare, every other quoted string
+# emptied to "", and a comment (# at line start or after whitespace) cut off. An unclosed quote runs
+# to the end of the line.
+normalize() {
+  local s=$1 pre; norm=
+  while :; do
+    pre=${s%%[\"\'#]*}; norm+=$pre; s=${s:${#pre}}
+    [ -z "$s" ] && return
+    if [[ $s =~ $qkey ]]; then norm+=uses; s=${s:6}
+    elif [[ $s == '#'* ]]; then
+      [[ -z $norm || $norm == *[[:space:]] ]] && return
+      norm+='#'; s=${s:1}
+    elif [[ $s =~ $dq || $s =~ $sq ]]; then norm+='""'; s=${s:${#BASH_REMATCH[0]}}
+    else norm+='""'; return
+    fi
+  done
+}
+
+# trim <text> -> sets trimmed: the text without its leading and trailing whitespace
+trim() { trimmed=${1#"${1%%[![:space:]]*}"}; trimmed=${trimmed%"${trimmed##*[![:space:]]}"}; }
+
+# unquote <value> -> the value with a leading "…" or '…' unwrapped when nothing inside it is whitespace,
+# so only quotes around the action reference alone go: "<ref> # v1.0.0" keeps its quotes
+unquote() { sed -E "s/^\"([^\"[:space:]]*)\"/\\1/; s/^'([^'[:space:]]*)'/\\1/" <<<"$1"; }
 
 # pinned <value> -> 0 when the value, quoted or not, is a pinned action reference
 pinned() { grep -qE "$pin" <<<"$(unquote "$1")"; }
 
-# scan <workflow> -> one `<file>:<line>: <reason>` line per uses key that is not pinned in block style
+# scan <workflow> -> one `<file>:<line>: <reason>` line per uses key that is not pinned in block style.
+# A line scan, not a YAML parse (a parser drops the version comment), over the file read into an array
+# so a check can look ahead. Two states carry from line to line: an open block scalar, whose content it
+# skips, and an open flow collection, tracked by bracket depth.
 scan() {
-  local f=$1 name n line v ref; name=$(basename "$f")
-  while IFS=: read -r n line; do
-    if ! [[ $line =~ $block_key ]]; then
-      echo "$name:$n: uses in a flow mapping; write it as a block mapping (- uses: <ref> # vX.Y.Z)"
+  local f=$1 name lines=() i j n raw lead v nv col o c bs=-1 depth=0 norm trimmed
+  # a read loop, not mapfile: macOS ships bash 3.2
+  name=$(basename "$f"); while IFS= read -r raw || [ -n "$raw" ]; do lines+=("${raw%$'\r'}"); done < "$f"
+  for ((i = 0; i < ${#lines[@]}; i++)); do
+    raw=${lines[i]}; n=$((i + 1)); lead=${raw%%[![:space:]]*}
+    # a block scalar's content: blank lines and lines indented more than its parent column
+    if ((bs >= 0)); then
+      [[ $raw =~ ^[[:space:]]*$ ]] && continue
+      ((${#lead} > bs)) && continue
+      bs=-1
+    fi
+    normalize "$raw"
+    if ((depth == 0)) && [[ $norm =~ $flow_open ]]; then
+      [[ $norm =~ $flow_open_key ]] && echo "$name:$n: $flow_msg"
+    elif ((depth > 0)); then
+      [[ $norm =~ $flow_key ]] && echo "$name:$n: $flow_msg"
+    fi
+    if ((depth > 0)) || [[ $norm =~ $flow_open ]]; then
+      o=${norm//[^\{\[]/}; c=${norm//[^\}\]]/}; depth=$((depth + ${#o} - ${#c}))
+      ((depth < 0)) && depth=0
       continue
     fi
-    v=${line#"${BASH_REMATCH[0]}"}; v=${v#"${v%%[![:space:]]*}"}
-    if [[ $v =~ $scalar ]]; then
-      ref=$(sed -n "$((n + 1)),\$p" "$f" | grep -m1 -vE '^[[:space:]]*$' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
-      echo "$name:$n: uses '$ref' is a block scalar, which cannot carry a version comment; write it on one line as <ref> # vX.Y.Z"
-      continue
+    [[ $norm =~ $keyed_scalar || $norm =~ $dash_scalar ]] && bs=${#BASH_REMATCH[1]}
+    [[ $norm =~ $block_key ]] || continue
+    col=${#BASH_REMATCH[1]}; trim "${norm#"${BASH_REMATCH[0]}"}"; nv=$trimmed
+    [[ $raw =~ $raw_key ]]; trim "${raw#"${BASH_REMATCH[0]}"}"; v=$trimmed
+    # no value on the key's line, or a block scalar: the ref is on the next non-blank line
+    if [[ -z $nv || $nv =~ $scalar ]]; then
+      for ((j = i + 1; j < ${#lines[@]}; j++)); do [[ ${lines[j]} =~ [^[:space:]] ]] && break; done
+      v=${lines[j]-}; lead=${v%%[![:space:]]*}; trim "$v"; v=$trimmed
+      if [[ -n $nv ]]; then
+        echo "$name:$n: uses '$v' is a block scalar, which cannot carry a version comment; write it on one line as <ref> # vX.Y.Z"
+        continue
+      fi
+      if [[ -z $v ]] || ((${#lead} <= col)); then echo "$name:$n: uses has no value"; continue; fi
     fi
     case $(unquote "$v") in ./*|docker://*) continue ;; esac
     pinned "$v" || echo "$name:$n: uses '$v' is not a commit SHA with a # vX.Y.Z comment"
-  done < <(grep -nE "$any_key" "$f")
+  done
 }
 
 # 1. the matcher rejects a tag, a SHA without its version comment, a major-only comment and a ref quoted
