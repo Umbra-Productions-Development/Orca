@@ -3,7 +3,7 @@
 # install.sh installs into $CLAUDE_CONFIG_DIR when set, else $HOME/.claude, registers hook commands that follow the
 # variable at run time, keeps one entry per Orca hook on rerun, and migrates only Orca's old default matcher. Run: tests/run.sh tests/install-config-dir.test.sh
 src="$ORCA_SRC"
-tmp=$(mktemp -d)
+temp_dir tmp
 export HOME="$tmp/home"; mkdir -p "$HOME"; unset CLAUDE_CONFIG_DIR XDG_STATE_HOME
 # install.sh requires claude gh herdr and asks `claude plugin list`; stubs in lib.sh's $TMPDIR/bin (first on PATH)
 # shadow the real ones, so a runner without them still passes and the real claude is never called.

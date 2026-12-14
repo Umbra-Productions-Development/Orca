@@ -104,6 +104,6 @@ gate . --force && expect_runs 2 '--force reruns'
 echo x >"$repo/sub/new.txt"; gate . && expect_runs 3 'an edit makes the marker stale'
 
 # Inside herdr a fresh marker skips before any pane opens. The pane path itself is covered in gate.test.sh.
-export HERDR_STUB; HERDR_STUB=$(mktemp -d); export PATH="$ORCA_SRC/tests/stub:$PATH"
+export HERDR_STUB; temp_dir HERDR_STUB; export PATH="$ORCA_SRC/tests/stub:$PATH"
 out=$(cd "$repo" && HERDR_ENV=1 orca-lc gate 2>&1); assert_contains "$out" "skipped" "fresh marker skips before opening a pane"
 expect_runs 3 'pane path skips on a fresh marker'; [ ! -s "$HERDR_STUB/calls" ] || fail "a fresh marker opened a pane"

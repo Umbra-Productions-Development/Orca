@@ -58,7 +58,7 @@ assert_contains "$(cat "$TMPDIR/herdr.log" 2>/dev/null)" "agent rename pane-c pr
 assert_eq "$(id)" s-hstart "herdr startup: identity written"
 assert_contains "$out" "orca-lc: project=proj" "herdr startup: context printed"
 
-plain=$(mktemp -d); git init -q "$plain"
+temp_dir plain; git init -q "$plain"
 out=$(payload SessionStart "$plain" | bash "$hook"); st=$?
 assert_status $st 0 "outside an Orca repo: exit 0"
 assert_eq "$out" "" "outside an Orca repo: nothing printed"

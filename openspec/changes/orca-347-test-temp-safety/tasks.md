@@ -66,7 +66,7 @@ Where each Done-when item of issue #347 is covered:
 
 ## 6. Other `mktemp` sites
 
-- [ ] 6.1 Route the 26 remaining sites in 13 test files through `temp_dir`, using the forms in design.md "Call sites". Test lock as above.
+- [x] 6.1 Route the 26 remaining sites in 13 test files through `temp_dir`, using the forms in design.md "Call sites". Test lock as above.
 - [ ] 6.2 Run `orca-lc test-affected` and confirm cases 1–7 now pass. Say so in the commit bodies.
 
 ## 7. Docs

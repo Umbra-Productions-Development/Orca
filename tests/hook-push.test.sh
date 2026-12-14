@@ -9,7 +9,7 @@ r=$(new_repo); d=$(dirname "$r")
 git -C "$r" worktree add -q -b fresh "$d/fresh"; git -C "$r" worktree add -q -b stale "$d/stale"; git -C "$r" worktree add -q -b spaced "$d/fresh wt"
 for w in "$r" "$d/fresh" "$d/stale" "$d/fresh wt"; do (cd "$w" && orca-lc gate >/dev/null); done
 echo edit >> "$r/README"; echo edit >> "$d/stale/README"   # main checkout and stale: marker no longer matches
-plain=$(mktemp -d); git init -q "$plain/p"                 # a repo without .orca/config.json
+temp_dir plain; git init -q "$plain/p"                 # a repo without .orca/config.json
 
 assert_eq "$(hook "$r" 'git push')" 2 "plain push from a stale cwd"
 assert_eq "$(hook "$r" $'cat > notes <<EOF\ngit push origin main\nEOF' | tail -1)" 2 "a heredoc body line is gated, as on main"

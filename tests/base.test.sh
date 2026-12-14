@@ -2,7 +2,7 @@
 # fixture: local main stays at the seed; origin/main gains upstream.txt; t-1/work, cut from origin/main, adds mine.txt.
 # A diff against local main shows upstream.txt; one against origin/main does not.
 stale_repo() {
-  local r c; r=$(new_repo "${1:-}"); c=$(mktemp -d)/clone
+  local r c; r=$(new_repo "${1:-}"); temp_dir c; c=$c/clone
   git clone -q "$(dirname "$r")/remote.git" "$c"
   echo up > "$c/upstream.txt"; git -C "$c" add -A; git -C "$c" commit -qm upstream; git -C "$c" push -q origin main
   git -C "$r" fetch -q origin; git -C "$r" checkout -q -b t-1/work origin/main
@@ -84,7 +84,7 @@ assert_contains "$out" "no base: neither origin/main nor main exists" "no base: 
 # remote_ticket_repo -> a stale_repo whose origin has t-3/work (holding ticket.txt) and whose fetch refspec
 # maps only main, so worktree add cannot set the upstream itself; sets r and d
 remote_ticket_repo() {
-  local c; r=$(stale_repo); d=$(dirname "$r"); c=$(mktemp -d)/clone
+  local c; r=$(stale_repo); d=$(dirname "$r"); temp_dir c; c=$c/clone
   git clone -q "$d/remote.git" "$c"; git -C "$c" checkout -q -b t-3/work
   echo t > "$c/ticket.txt"; git -C "$c" add -A; git -C "$c" commit -qm ticket; git -C "$c" push -q origin t-3/work
   git -C "$r" config remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main'
@@ -105,7 +105,7 @@ out=$(wt_up "$r" T-4); assert_status $? 0 "local ticket branch, no base: worktre
 assert_contains "$out" "on t-4/work" "local ticket branch, no base: not reused"
 
 # 12. worktree up, upstream config fails on a reused remote ticket branch: still reused, warns with the push command
-remote_ticket_repo; w=$(mktemp -d); real=$(command -v git)
+remote_ticket_repo; temp_dir w; real=$(command -v git)
 # A git that fails `git config branch.<b>.remote|merge <value>` writes; reads and every other call run the real git.
 cat > "$w/git" <<WRAP
 #!/bin/sh
@@ -120,7 +120,7 @@ assert_contains "$out" "WARNING: upstream not set; git push -u origin t-3/work" 
 assert_not_contains "$out" "base " "upstream not set: base line printed for a reused branch"
 
 # 13. evidence, ssh origin: the fetch runs the user's ssh command with BatchMode=yes, so ssh never prompts on the tty
-r=$(stale_repo); git -C "$r" remote set-url origin sshhost:/remote.git; s=$(mktemp -d)
+r=$(stale_repo); git -C "$r" remote set-url origin sshhost:/remote.git; temp_dir s
 printf '#!/bin/sh\necho "$*" >> %s/log\nexit 1\n' "$s" > "$s/ssh"; chmod +x "$s/ssh"
 out=$(unset GIT_SSH GIT_SSH_VARIANT; GIT_SSH_COMMAND="$s/ssh -i k" evidence "$r")
 assert_contains "$out" "Base: origin/main (fetch failed)" "ssh origin: Base line"

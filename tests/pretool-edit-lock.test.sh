@@ -15,5 +15,5 @@ done
 (cd "$r" && orca-lc test-lock on >/dev/null)
 for t in Edit Write; do edit "$r" "$t" "$r/tests/a.test.sh"; assert_status $st 0 "$t with test-lock on: allowed"; done
 
-plain=$(mktemp -d); git init -q "$plain"
+temp_dir plain; git init -q "$plain"
 edit "$plain" Edit "$plain/tests/a.test.sh"; assert_status $st 0 "outside an Orca repo: allowed"

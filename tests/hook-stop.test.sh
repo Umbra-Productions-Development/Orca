@@ -24,7 +24,7 @@ assert_contains "$(msg)" "test-lock still on" "test lock on: named"
 run '{stop_hook_active: true}'; assert_status $st 0 "stop_hook_active: exit 0"
 assert_eq "$out" "" "stop_hook_active: nothing printed"
 
-plain=$(mktemp -d); git init -q "$plain"
+temp_dir plain; git init -q "$plain"
 out=$(payload Stop "$plain" | bash "$hook"); st=$?
 assert_status $st 0 "outside an Orca repo: exit 0"
 assert_eq "$out" "" "outside an Orca repo: nothing printed"

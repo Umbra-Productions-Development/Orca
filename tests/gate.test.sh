@@ -25,7 +25,7 @@ assert_contains "$out" ORCA_GATE_TIMEOUT
 assert_eq "$(tail -1 "$r/.git/orca-gate.log")" ORCA_GATE_TIMEOUT "log ends with the timeout line"
 
 # Inside herdr the pane only follows the log; the result still comes from the gate process.
-export HERDR_STUB; HERDR_STUB=$(mktemp -d); export PATH="$ORCA_SRC/tests/stub:$PATH"
+export HERDR_STUB; temp_dir HERDR_STUB; export PATH="$ORCA_SRC/tests/stub:$PATH"
 r=$(cfgr 'echo fine'); out=$(HERDR_ENV=1 gate "$r"); assert_status $? 0
 assert_contains "$out" ORCA_GATE_PASS; assert_contains "$out" "pane closed"
 assert_contains "$(cat "$HERDR_STUB/calls")" "tail -n +1 -f --pid="

@@ -1,10 +1,10 @@
 # orca-lc stack: a 3-change stack opened as 3 PRs with the right bases, then rebased after the
 # bottom PR is squash-merged, with plain git + gh pr and with gh stack (#7). gh is a stub.
-export GH_STUB; GH_STUB=$(mktemp -d); export PATH="$ORCA_SRC/tests/stub:$PATH"
+export GH_STUB; temp_dir GH_STUB; export PATH="$ORCA_SRC/tests/stub:$PATH"
 commit() { echo "$1" > "$1"; git add "$1"; git commit -qm "$1"; }
 base_of() { jq -r --arg h "$1" '.[] | select(.headRefName==$h) | .baseRefName' "$GH_STUB/prs.json"; }
 # What GitHub does on a squash merge: one new commit on main, PR marked merged.
-squash_merge() { local c; c=$(mktemp -d); git clone -q "$(git remote get-url origin)" "$c"
+squash_merge() { local c; temp_dir c; git clone -q "$(git remote get-url origin)" "$c"
   git -C "$c" merge -q --squash "origin/$1" >/dev/null && git -C "$c" commit -qm "$1 (squash)" && git -C "$c" push -q origin main
   jq --arg h "$1" 'map(if .headRefName==$h then .state="MERGED" else . end)' "$GH_STUB/prs.json" > "$GH_STUB/t" && mv "$GH_STUB/t" "$GH_STUB/prs.json"; }
 
@@ -49,7 +49,7 @@ assert_eq "$(base_of abc-1/two)/$(base_of abc-1/three)" "main/abc-1/two" "no man
 assert_eq "$(jq length "$GH_STUB/prs.json")" 3 "no duplicate PRs"
 assert_eq "$(git rev-parse origin/abc-1/three)" "$(git rev-parse abc-1/three)" "rebased branches pushed"
 # Someone else pushes to three and our fetch picks it up: the lease alone would now overwrite it.
-c=$(mktemp -d); git clone -q -b abc-1/three "$(git remote get-url origin)" "$c"
+temp_dir c; git clone -q -b abc-1/three "$(git remote get-url origin)" "$c"
 echo theirs > "$c/theirs"; git -C "$c" add theirs;git -C "$c" commit -qm theirs; git -C "$c" push -q origin abc-1/three
 git fetch -q origin; theirs=$(git rev-parse origin/abc-1/three)
 out=$(orca-lc stack prs 2>&1); assert_status $? 1 "prs over someone else's push: $out"
@@ -94,7 +94,7 @@ assert_eq "$(git config --get-regexp '^branch\..*\.orcaparent')" "" "no stack co
 assert_eq "$(git branch --show-current)" abc-12
 
 # ---- gh stack installed: orca-lc delegates
-GH_STUB=$(mktemp -d); echo "gh stack  github/gh-stack  v1.0.0" > "$GH_STUB/extensions"
+temp_dir GH_STUB; echo "gh stack  github/gh-stack  v1.0.0" > "$GH_STUB/extensions"
 r=$(new_repo '{"project":"p","gate":"true"}'); cd "$r" || exit 1
 git checkout -q -b abc-2/one; commit one
 # gh stack view failing for another reason (not exit 2) must not start a stack.
