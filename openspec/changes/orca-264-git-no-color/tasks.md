@@ -28,4 +28,4 @@
 
 - [x] 5.1 `tests/gate-fresh.test.sh`: case 7 in design.md "Tests" (a textconv driver mapping old and new contents to the same text does not hide a tracked edit from `gate-fresh`) (`orca-lc test-lock on`, reason in commit body, `test-lock off`); confirm it fails on the current `tree_sig` and commit it saying so (local review suggestion on PR #286, chosen by the user).
 - [x] 5.2 `bin/orca-lc` `tree_sig`: `git diff --no-color --no-ext-diff --no-textconv HEAD` (design.md "tree_sig"); confirm case 7 and cases 1–6 pass; say so in the commit body.
-- [ ] 5.3 Run `orca-lc gate`; it passes.
+- [x] 5.3 Run `orca-lc gate`; it passes.
