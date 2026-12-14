@@ -40,6 +40,18 @@ rt 3 three.test.sh
 assert_status "$st" 0 "three cases: $out"
 assert_eq "$(grep -E '^(-- |body |fails=)' <<<"$out")" "$(printf '%s\n' '-- s' 'body s' '-- f1' 'body f1' '-- f2' 'body f2' 'fails=3')" "three cases: order and failure sum"
 
+# Inside one file, cases run in parallel: an earlier case waits for a marker a later case writes. Run one at a
+# time (or with lib.sh falling back to one job), the earlier case would time out.
+cat > "$ft/par.test.sh" <<'EOF'
+. "$RT/wait_for.sh"
+w() { if wait_for "$RT/par.mark"; then echo "w saw mark"; else fail "w timed out"; fi; }
+m() { : > "$RT/par.mark"; echo "m wrote mark"; }
+run_case "-- w" w; run_case "-- m" m
+EOF
+rm -f "$RT/par.mark"; rt 2 par.test.sh
+assert_status "$st" 0 "cases in parallel: $out"
+assert_eq "$out" "$(printf '%s\n' '== par.test.sh' '-- w' 'w saw mark' '-- m' 'm wrote mark' '1/1 test files passed')" "cases in parallel: the earlier case saw the later one's mark"
+
 # ORCA_TEST_JOBS=1: cases, and files, run one after another (start and end marks never overlap).
 cat > "$ft/seq.test.sh" <<'EOF'
 c() { echo "start $1" >> "$RT/seq"; sleep 0.2; echo "end $1" >> "$RT/seq"; }
