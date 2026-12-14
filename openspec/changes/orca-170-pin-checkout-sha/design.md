@@ -32,5 +32,5 @@ Written with `orca-lc test-lock on`, reason in the commit body, then `test-lock 
 - Catch `uses` in a flow mapping and under a quoted key (`"uses":`, `'uses':`, after `- ` too), with self-checks for all five forms (PR #284 review comment 4915890592). — decided by: user, from Excalimbito's review
 - A `uses:` block scalar fails naming the ref on the next line, not the `>-` indicator (PR #284 review comment 4915890606). — decided by: user, from Excalimbito's review
 - The matcher's bracket class is written readably, through a double-quoted pattern variable, instead of `'"'"'` (PR #284 review comment 4915890613). — decided by: user, from Excalimbito's review
-- A flow-mapping `uses` fails outright, asking for block style, rather than being parsed for a ref and a trailing comment: the check stays a line scan, and no Orca workflow uses flow style. — decided by: propose, carrying out the user's decision above (open to the orchestrator)
+- A flow-mapping `uses` fails outright, asking for block style, rather than being parsed for a ref and a trailing comment: the check stays a line scan, and no Orca workflow uses flow style. — decided by: user (confirmed propose's recommendation)
 - Automatic pin bumps (Dependabot `github-actions`) stay out of this change and go to the orchestrator as a follow-up. — decided by: user (delegated: recommended option)
