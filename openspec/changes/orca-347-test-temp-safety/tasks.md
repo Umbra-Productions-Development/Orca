@@ -4,7 +4,7 @@ Binding constraints, verbatim from the ORCA-347 handoff:
 - "Any experiment that reproduces the empty-`$d` path runs only with a stub `rm` or against a throwaway directory, never against a real HOME."
 - "Never run `tests/install.test.sh` ad hoc with a hand-set TMPDIR or ORCA_TEST_TMP. Run tests only through orca-lc (gate / test-affected). Never stop, time out or background a running gate or `tests/run.sh`."
 
-Every task in groups 1–6 edits files under `tests/`. Each one is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`.
+Every task in groups 1–6 edits files under `tests/`. Each one is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`. Group 9 has its own head below.
 
 Where each Done-when item of issue #347 is covered:
 
@@ -12,11 +12,11 @@ Where each Done-when item of issue #347 is covered:
 |---|---|
 | `sandbox()` aborts on a failed, empty or non-directory `mktemp -d`, as a failure of the file, distinct from SKIP | 5.1 (test: 2.2) |
 | The HOME and `CLAUDE_CONFIG_DIR` guards reject an empty `$d` and end the case | 5.1, 5.2 |
-| No bare `rm -rf "$HOME"`; the 15 sites go through one checked helper | 5.3 (test: 2.5) |
+| No bare `rm -rf "$HOME"`; the 15 sites go through one checked helper | 5.3, then 9.9: the helper deletes nothing, and the harness deletes only through `safe_rm` (tests: 2.5, then 9.4's cases 7, 9 and 10) |
 | `run.sh` checks its own `mktemp -d` and ends the running file on TERM, HUP and INT before removing `$root`; `lib.sh` refuses to start without an existing `$TMPDIR` | 3.1–3.4, 4.1 (test: 2.4) |
 | The other unchecked `$(mktemp …)` calls go through one `lib.sh` helper that exits on failure | 4.2, 4.3, 5.4, 6.1 (test: 2.5) |
 | Regression tests for the unusable-TMPDIR sandbox and the TERM-ended runner, unable to reach a real `rm` | 2.1–2.4, 2.6 |
-| README or docs say the suite deletes and recreates its sandbox HOME, and what protects the real one | 7.1 |
+| README or docs say the suite deletes and recreates its sandbox HOME, and what protects the real one | 7.1, then 9.10: since 2026-12-14 the suite never deletes a HOME, and the README says so |
 
 ## 1. Move
 
@@ -35,7 +35,7 @@ Where each Done-when item of issue #347 is covered:
 - [x] 2.2 Cases 1–4: `sandbox` with TMPDIR gone, and with `mktemp` giving empty output, a regular file, or a directory outside the fixture's root. Assert the marker is absent, the FAIL reason is printed, the nested run.sh reports a failure, and the stub log is clean (design.md "Cases"). Test lock as above.
 - [x] 2.3 Case 5: a temp failure inside `$(new_repo)`, with `mktemp` printing a directory inside the test's TMPDIR but outside the fixture's root, never an empty one. Test lock as above.
 - [x] 2.4 Case 6: for TERM, HUP and INT, a nested run.sh started under `set -m` with its output to a file gets the signal at its pid only. Assert the exit status is 128+signal, the fixture shell and its background child are gone the moment run.sh has exited, the marker is absent, and the log is clean. KILL any recorded pid still alive on failure. Test lock as above.
-- [x] 2.5 Case 7: the tree check for `$(mktemp` and `rm -rf "$HOME"` in `tests/*.sh`, skipping its own file. Test lock as above.
+- [x] 2.5 Case 7: the tree check for `$(mktemp` and `rm -rf "$HOME"` in `tests/*.sh`, skipping its own file. Test lock as above. (9.4 widens it; the `reset_home` exception goes.)
 - [x] 2.6 Run `orca-lc test-affected`. Confirm cases 1–7 fail before groups 3–6 and that the stub logs show it, and say so in the commit body. This run reproduces the empty-`$d` path and is safe only through 2.1's stubs.
 
 ## 3. Runner (`tests/run.sh`)
@@ -61,8 +61,8 @@ Where each Done-when item of issue #347 is covered:
 
   Test lock as above.
 - [x] 5.2 `guard`: reject an empty `$d` and anything not under `"$d"/?*`, then `fail` and exit the case subshell non-zero. Test lock as above.
-- [x] 5.3 Add `reset_home` (design.md "`reset_home`") and replace the 15 `rm -rf "$HOME"` sites as its table shows. :653, :655 and :845 are unchanged. Test lock as above.
-- [x] 5.4 The `links_ok` probe uses `temp_dir _p`. Test lock as above.
+- [x] 5.3 Add `reset_home` (design.md "`reset_home`") and replace the 15 `rm -rf "$HOME"` sites as its table shows. :653, :655 and :845 are unchanged. Test lock as above. (9.9 replaces its `rm -rf`.)
+- [x] 5.4 The `links_ok` probe uses `temp_dir _p`. Test lock as above. (9.9 drops its `rm -rf "$_p"`.)
 
 ## 6. Other `mktemp` sites
 
@@ -76,3 +76,89 @@ Where each Done-when item of issue #347 is covered:
 ## 8. Gate
 
 - [x] 8.1 Run `orca-lc gate` in the foreground; it passes.
+
+## 9. Extra safety (user decisions, 2026-12-14)
+
+Binding constraint, verbatim from the 2026-12-14 handoff:
+
+- "Until task 4 lands, nobody runs `orca-lc test-affected` on this branch: it fork-bombs. Task 4 must be the first task in the new group, and every test run before it is the gate only (`env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate`, because #259 bites here). Say this at the head of the new group. The existing binding constraints still hold: stub `rm` first on PATH in the regression tests, no ad-hoc test runs, and never stop a running run."
+
+"Task 4" is the handoff's decision 4, the fork-bomb fix: tasks 9.1 and 9.2 here. It lands when 9.3's gate passes. Until then, run tests only with `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate`, never `orca-lc test-affected`.
+
+The `orca-lc` on PATH is the installed stable copy, not this branch's `bin/orca-lc`. On this branch, `test-affected` is made safe by 9.1, run.sh's refusal. 9.2's `testFiles` takes effect only after merge, install, and the follow-up that sets it in Orca's config. After 9.3, `test-affected` also passes the harness files (`run.sh`, `lib.sh`, `install-lib.sh`, `safe-rm.sh`). run.sh FAILs each as `not a test file`, so the run's exit status is 1. Read the per-file lines.
+
+Every task in group 9 that edits a file under `tests/` is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`. The test lock covers the harness files too: testGlob matches any path under `tests/`.
+
+Where each 2026-12-14 decision is covered (design.md "Decisions", "2026-12-14: extra safety"):
+
+| Decision | Tasks |
+|---|---|
+| Handoff 1: `SANDBOX_HOME`; `reset_home` makes a new home and deletes nothing | 9.8, 9.9 (test: 9.4 case 10) |
+| Handoff 2: every harness delete goes through `safe_rm` | 9.6, 9.7, 9.9 (tests: 9.4 cases 7, 9 and 12) |
+| Handoff 3: marker and token | 9.6, 9.7, 9.9 (tests: 9.4 cases 9 and 12) |
+| Handoff 4: no fork bomb | 9.1, 9.2 (tests: 9.1 case 8, 9.2 base.test.sh) |
+| Handoff 5: case 7 widened | 9.4 (its own sample-line test) |
+| Q1: `testFiles`; run.sh refuses non-test files | 9.1, 9.2 |
+| Q2: the clone's dirs are moved, not deleted | 9.9 (test: 9.4 case 7, and install.test.sh as before) |
+| Q3: the probe deletes nothing | 9.9 (test: 9.4 case 7) |
+| Q4: `guard` checks HOME | 9.9 (test: 9.4 case 11) |
+| Q5: the HOME `rm` pattern | 9.4 |
+| Accepted points 1–6 | 9.6–9.9 |
+| README | 9.10 |
+
+- [ ] 9.1 run.sh refuses a non-test file (design.md "The fork bomb"). Test lock as above.
+  - First, add case 8 to `tests/temp-safety.test.sh` (design.md "New regression cases"). Its inputs are `plain.sh`, a `link.test.sh` symlink to it, and a passing `f.test.sh`, never run.sh itself.
+  - Commit case 8 and run the gate (the head of this group). Confirm case 8 is the only failing case, and say so in the commit body.
+  - Then make run.sh check each named file before `bash -n`: its name and its real path's name must end in `.test.sh`. Otherwise print `  FAIL: not a test file: <path>`, count the file as failed and never source it.
+  - Test: case 8.
+- [ ] 9.2 `testFiles` in `orca-lc test-affected` (design.md "The fork bomb"). Test lock as above for `tests/base.test.sh`.
+  - Add the cases to `tests/base.test.sh` first, as design.md describes:
+    - (a) only the matching file reaches the recording `testCommand`, and the others are named as left out;
+    - (b) nothing left: the stub is never called, and the exit status is 0;
+    - (c) an invalid regex: non-zero, and the stub is never called.
+
+    The `testCommand` is a recording stub, never `tests/run.sh`.
+  - `cmd_test_affected` filters with `grep -E` on `cfg '.testFiles'`: it prints the left-out line, prints the no-files message when nothing is left, and dies on an invalid regex. An absent or empty key changes nothing.
+  - `applyChecks`, all in this task:
+    - README.md config table: a `testFiles` row, and the `testCommand` row updated;
+    - `orca.example.json`: `"testFiles": "\\.test\\.tsx?$"` after `testCommand`;
+    - `init_defaults`: `testFiles: ""` in the same position (init.test.sh case 1 checks the key order);
+    - the `test-affected` help line names `testFiles`;
+    - docs/daily-use.md:91.
+  - Tests: base.test.sh (a)–(c); cases 4 and 14 cover the absent key; init.test.sh case 1 covers the key order.
+- [ ] 9.3 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground; it passes. The fork-bomb fix has landed: from here, `orca-lc test-affected` is allowed.
+- [ ] 9.4 Regression cases, written before 9.6–9.9 and with the existing containment (design.md "New regression cases" and "Tree check (case 7, widened)"). Test lock as above.
+  - Add `mv` to the kit's recording stubs.
+  - Case 7, widened:
+    - the HOME matcher and the harness matcher, each checked against its sample lines first;
+    - the `reset_home` allow entry removed;
+    - the `$(mktemp` check and its allow-list unchanged.
+  - Case 9: `safe_rm`'s refusals and its one accepted delete.
+  - Case 10: `reset_home` deletes nothing.
+  - Case 11: `guard` refuses a HOME outside the sandbox.
+  - Case 12: the markers, and run.sh's refusal when its file's marker is wrong.
+- [ ] 9.5 Run `orca-lc test-affected`. Confirm cases 7, 9, 10, 11 and 12 fail before 9.6–9.9, and that the stub logs show every `rm` they made went to the stub and named a path inside the test's own TMPDIR. Say so in the commit body. The run also prints the expected `not a test file` lines for the harness files (head of this group).
+- [ ] 9.6 Create `tests/safe-rm.sh` with `resolve_dir` and `safe_rm` (design.md "`safe_rm`"). All checks come before the one `rm -rf --` of the resolved path; the file uses builtins only, plus `rm` by its bare name. `safe_rm` is written with `safe_rm() {` and a closing `}` at column 0, so case 7 finds it. Test lock as above. Test: case 9.
+- [ ] 9.7 run.sh (design.md "Marker, token and the run's env" and "run.sh's own root"). Test lock as above.
+  - Source `safe-rm.sh`.
+  - Export `ORCA_TEST_REAL_HOME` (its own HOME, resolved), then the token, then `ORCA_TEST_ROOT`.
+  - Resolve `${TMPDIR:-/tmp}` into `base` and require the root strictly under it.
+  - Mark the root before the EXIT trap, and mark each `$root/<n>`.
+  - Replace both `rm -rf` calls with `safe_rm`; any refusal keeps `$root`, prints it and exits 1.
+
+  Test: cases 9 and 12, and the whole suite.
+- [ ] 9.8 lib.sh: source `safe-rm.sh`; refuse to start unless `ORCA_TEST_REAL_HOME`, `ORCA_TEST_ROOT` and `ORCA_TEST_TOKEN` are set; `SANDBOX_HOME=$TMPDIR/home` and `export HOME=$SANDBOX_HOME`. install-keep.test.sh's start check still holds. Test lock as above. Test: case 10 and the whole suite.
+- [ ] 9.9 install-lib.sh (design.md "Harness deletes", "`SANDBOX_HOME`, `point_home` and `reset_home`" and "`guard` checks HOME"). Test lock as above.
+  - Add `point_home`, and have `sandbox` call it.
+  - `sandbox` marks `$d` right after `temp_dir d`, and moves the clone's four dirs into `$d/clone-dirs/` instead of deleting them.
+  - The `links_ok` probe drops its `rm`.
+  - `one()`'s trap becomes `safe_rm "$d" || stop_file …`.
+  - `reset_home` makes `$d/home.<n>` and calls `point_home`, with no `rm`. The 15 call sites stay as they are.
+  - `guard` adds the resolved-HOME check.
+
+  Tests: cases 7, 10 and 11, and install.test.sh (its HOME listings and snapshots see no marker).
+- [ ] 9.10 README.md Contributing: rewrite the #347 paragraph as design.md "README (2026-12-14)" says, and fix any comment in `tests/` that still says the suite deletes a HOME (test lock as above for those).
+- [ ] 9.11 Run `orca-lc test-affected` and confirm cases 7–12 pass, and base.test.sh's `testFiles` cases too. Say so in the commit bodies.
+- [ ] 9.12 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground; it passes.
+
+Follow-up outside the diff, for the orchestrator: set `"testFiles": "\\.test\\.sh$"` in Orca's own `.orca/config.json`. It is untracked (the shared dir), so apply does not touch it.
