@@ -2,7 +2,7 @@
 
 ### Requirement: Tests start from a clean session environment
 
-`tests/lib.sh` SHALL unset every exported `ORCA_*` variable except `ORCA_TEST_TMP`, and every exported `HERDR_*` variable, before any test runs, then set `HERDR_ENV=0`. The suite SHALL give the same result whatever session variables the caller exports.
+`tests/lib.sh` SHALL unset every exported `ORCA_*` variable except those named `ORCA_TEST_*`, the suite's own, and every exported `HERDR_*` variable, before any test runs, then set `HERDR_ENV=0`. The suite SHALL give the same result whatever session variables the caller exports.
 
 #### Scenario: Run from a ticket tab
 
@@ -14,7 +14,7 @@
 - **WHEN** an `ORCA_*` variable no test or script knows, such as `ORCA_FOO`, is exported by the caller
 - **THEN** it is unset once `tests/lib.sh` is sourced
 
-#### Scenario: The runner's temp dir survives
+#### Scenario: The suite's own variables survive
 
-- **WHEN** `tests/run.sh` sources `tests/lib.sh` for a test file
-- **THEN** `ORCA_TEST_TMP` still names that file's temp dir
+- **WHEN** `tests/run.sh` sources `tests/lib.sh` for a test file, with `ORCA_TEST_TMP` and another `ORCA_TEST_*` variable (such as `ORCA_TEST_JOBS`) exported
+- **THEN** `ORCA_TEST_TMP` still names that file's temp dir and the other `ORCA_TEST_*` variable keeps its value
