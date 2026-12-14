@@ -5,7 +5,10 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # The runner owns every temp dir: file N gets $root/N as its TMPDIR, removed once the file ends,
 # so a test that sets its own EXIT trap cannot leak it. $root/N.ok marks a file that passed.
-root=$(mktemp -d); trap 'rm -rf "$root"' EXIT
+root=$(mktemp -d)
+# A failed mktemp leaves root empty (#347): stop before any file runs and before the EXIT trap could remove it.
+if [ -z "$root" ] || [ ! -d "$root" ]; then echo "run.sh: mktemp -d failed" >&2; exit 1; fi
+trap 'rm -rf "$root"' EXIT
 total=0 bad=0
 files=("$@"); [ ${#files[@]} -gt 0 ] || files=("$here"/*.test.sh)
 for f in "${files[@]}"; do
