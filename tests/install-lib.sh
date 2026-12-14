@@ -5,7 +5,7 @@
 # required tools claude gh herdr and the installer launchers are stubs too.
 INSTALL_CMDS="awk basename cat chmod cmp cp cut dirname find git jq ln mkdir mktemp mv readlink rm rmdir sort tr sha256sum"
 links_ok=0
-_p=$(mktemp -d); : > "$_p/f"; ln -s "$_p/f" "$_p/l" 2>/dev/null; [ -L "$_p/l" ] && links_ok=1; rm -rf "$_p"
+temp_dir _p; : > "$_p/f"; ln -s "$_p/f" "$_p/l" 2>/dev/null; [ -L "$_p/l" ] && links_ok=1; rm -rf "$_p"
 
 wrap() { printf '#!/bin/sh\nexec "%s" "$@"\n' "${2:-$(command -v "$1")}" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
