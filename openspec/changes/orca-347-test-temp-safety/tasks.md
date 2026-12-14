@@ -137,7 +137,7 @@ Where each 2026-12-14 decision is covered (design.md "Decisions", "2026-12-14: e
   - Case 10: `reset_home` deletes nothing.
   - Case 11: `guard` refuses a HOME outside the sandbox.
   - Case 12: the markers, and run.sh's refusal when its file's marker is wrong.
-- [ ] 9.5 Run `orca-lc test-affected`. Confirm cases 7, 9, 10, 11 and 12 fail before 9.6–9.9, and that the stub logs show every `rm` they made went to the stub and named a path inside the test's own TMPDIR. Say so in the commit body. The run also prints the expected `not a test file` lines for the harness files (head of this group).
+- [x] 9.5 Run `orca-lc test-affected`. Confirm cases 7, 9, 10, 11 and 12 fail before 9.6–9.9, and that the stub logs show every `rm` they made went to the stub and named a path inside the test's own TMPDIR. Say so in the commit body. The run also prints the expected `not a test file` lines for the harness files (head of this group).
 - [ ] 9.6 Create `tests/safe-rm.sh` with `resolve_dir` and `safe_rm` (design.md "`safe_rm`"). All checks come before the one `rm -rf --` of the resolved path; the file uses builtins only, plus `rm` by its bare name. `safe_rm` is written with `safe_rm() {` and a closing `}` at column 0, so case 7 finds it. Test lock as above. Test: case 9.
 - [ ] 9.7 run.sh (design.md "Marker, token and the run's env" and "run.sh's own root"). Test lock as above.
   - Source `safe-rm.sh`.
