@@ -20,7 +20,7 @@ Where each Done-when item of issue #347 is covered:
 
 ## 1. Move
 
-- [ ] 1.1 Move `INSTALL_CMDS`, the `links_ok` probe, `wrap`, `stub`, `sandbox`, `guard`, `inst`, `one` and `both`, plus anything only they call, from `tests/install.test.sh` to a new `tests/install-lib.sh`, verbatim. `install.test.sh` sources it. Nothing else changes, and the move gets a commit of its own (design.md "The move"). Test lock as above.
+- [x] 1.1 Move `INSTALL_CMDS`, the `links_ok` probe, `wrap`, `stub`, `sandbox`, `guard`, `inst`, `one` and `both`, plus anything only they call, from `tests/install.test.sh` to a new `tests/install-lib.sh`, verbatim. `install.test.sh` sources it. Nothing else changes, and the move gets a commit of its own (design.md "The move"). Test lock as above.
 
 ## 2. Regression tests (written before the fixes)
 
