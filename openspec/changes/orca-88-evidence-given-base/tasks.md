@@ -5,4 +5,4 @@
 
 ## 2. Gate
 
-- [x] 2.1 Run `orca-lc gate`; it passes.
+- [ ] 2.1 Run `orca-lc gate`, the project gate in `.orca/config.json` (`bash -n`, shellcheck, `tests/run.sh`, gitleaks), and record its result on this line: the closing `ORCA_GATE_*` line and the `tests/run.sh` count. Excalimbito's checkout has no `.orca/config.json`, so `orca-lc gate` cannot run there; in the PR #329 review (comment 4917075966) they ran `tests/run.sh` instead: 30/30 passed.

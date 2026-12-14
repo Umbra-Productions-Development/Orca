@@ -28,6 +28,7 @@ The fixture leaves local `main` at the seed, so the case fails whenever any sect
 - The test is a new case 15 in `tests/base.test.sh`, not an extension of case 3, which covers the opposite scenario (a given stale base honoured) — user (Q2, recommended, accepted).
 - Case 15 asserts the `Base:` line, the `Merge base:` sha, `detect_changes` getting that sha, `mine.txt` present and `upstream.txt` absent — user (Q3, recommended, accepted).
 - One openspec change with no spec delta (no `openspec/specs` baseline yet, #62), one PR; the commit body states the test passes as-is — user (Q4, recommended, accepted).
+- Case 15 keeps its own fixture line and assertions instead of sharing case 1's (PR #329 review comment 4917075987, suggestion): every case in `tests/base.test.sh` is written out in full, one scenario each, and a helper for two cases would save four lines at the cost of hiding which base and label each case checks — propose (user delegated the call through the orchestrator).
 
 ## Risks
 
