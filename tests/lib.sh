@@ -176,17 +176,18 @@ _rc_flush() { local s
 # so the runner never waits on it forever.
 _rc_wait() { wait "${_rc_pids[$1]}" 2>/dev/null
   [ -e "$_rc_dir/$1.done" ] || { echo "  FAIL: case job ended without a status" >> "$_rc_dir/$1.out"; echo 1 > "$_rc_dir/$1.st"; : > "$_rc_dir/$1.done"; }; }
-# _rc_running: how many started jobs have no .done marker; _rc_oldest: the first of them.
-_rc_running() { local i=$_rc_shown r=0
-  while [ "$i" -lt "$_rc_n" ]; do [ -e "$_rc_dir/$i.done" ] || r=$((r + 1)); i=$((i + 1)); done; echo "$r"; }
-_rc_oldest() { local i=$_rc_shown
-  while [ "$i" -lt "$_rc_n" ]; do [ -e "$_rc_dir/$i.done" ] || { echo "$i"; return; }; i=$((i + 1)); done; }
+# _rc_scan: one walk over the unprinted jobs; sets _rc_run to how many have no .done marker and _rc_old to the
+# first of them (empty when none).
+_rc_scan() { local i=$_rc_shown; _rc_run=0 _rc_old=
+  while [ "$i" -lt "$_rc_n" ]; do
+    [ -e "$_rc_dir/$i.done" ] || { _rc_run=$((_rc_run + 1)); [ -n "$_rc_old" ] || _rc_old=$i; }; i=$((i + 1))
+  done; }
 # The job's own stderr is its buffer, so fd 7 keeps the file's stderr for stop_file, whose KILL means the buffer is
 # never printed; _rc_job tells stop_file it runs in a job.
 run_case() { local label=$1 n; shift
-  _rc_flush
-  while [ "$(_rc_running)" -ge "${ORCA_TEST_JOBS:-1}" ]; do
-    _rc_wait "$(_rc_oldest)"; _rc_flush
+  _rc_flush; _rc_scan
+  while [ "$_rc_run" -ge "${ORCA_TEST_JOBS:-1}" ]; do
+    _rc_wait "$_rc_old"; _rc_flush; _rc_scan
   done
   n=$_rc_n
   # trap - INT: a background job ignores SIGINT by default, so Ctrl-C would leave it running.
@@ -194,8 +195,8 @@ run_case() { local label=$1 n; shift
     echo $? > "$_rc_dir/$n.st"; : > "$_rc_dir/$n.done" ) &
   _rc_pids[n]=$!; _rc_labels[n]=$label; _rc_n=$((n + 1))
   return 0; }
-cases_done() { local o
+cases_done() {
   while [ "$_rc_shown" -lt "$_rc_n" ]; do
-    o=$(_rc_oldest); [ -z "$o" ] || _rc_wait "$o"; _rc_flush
+    _rc_scan; [ -z "$_rc_old" ] || _rc_wait "$_rc_old"; _rc_flush
   done
   return 0; }
