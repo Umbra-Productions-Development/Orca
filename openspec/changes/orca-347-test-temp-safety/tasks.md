@@ -60,7 +60,7 @@ Where each Done-when item of issue #347 is covered:
   - the link-mode SKIP `return 1` stays as it is.
 
   Test lock as above.
-- [ ] 5.2 `guard`: reject an empty `$d` and anything not under `"$d"/?*`, then `fail` and exit the case subshell non-zero. Test lock as above.
+- [x] 5.2 `guard`: reject an empty `$d` and anything not under `"$d"/?*`, then `fail` and exit the case subshell non-zero. Test lock as above.
 - [ ] 5.3 Add `reset_home` (design.md "`reset_home`") and replace the 15 `rm -rf "$HOME"` sites as its table shows. :653, :655 and :845 are unchanged. Test lock as above.
 - [ ] 5.4 The `links_ok` probe uses `temp_dir _p`. Test lock as above.
 

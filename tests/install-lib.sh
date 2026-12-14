@@ -34,8 +34,14 @@ exit 0"
   SRC=$d/src C=$HOME/.claude M=$HOME/.local/state/orca/install.manifest
   case $HOME in "$d"/?*) ;; *) stop_file "sandbox: HOME is outside the sandbox: $HOME";; esac
 }
-# guard: $CLAUDE_CONFIG_DIR, when a case sets it, is inside the sandbox.
-guard() { if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then case $CLAUDE_CONFIG_DIR in "$d"/*) ;; *) fail "CLAUDE_CONFIG_DIR outside the sandbox";; esac; fi; }
+# guard: $d is set and $CLAUDE_CONFIG_DIR, when a case sets it, is inside the sandbox. Otherwise the case fails and
+# its subshell exits, so install.sh never runs: inst is never called inside a $(...) or a pipeline.
+guard() {
+  if [ -z "${d:-}" ]; then fail "guard: the sandbox dir is empty"; exit 1; fi
+  if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
+    case $CLAUDE_CONFIG_DIR in "$d"/?*) ;; *) fail "CLAUDE_CONFIG_DIR outside the sandbox: $CLAUDE_CONFIG_DIR"; exit 1;; esac
+  fi
+}
 
 # inst [flags]: run $SRC/install.sh (default $d/src); sets out (stdout), err (stderr), st. Stdin is /dev/null unless
 # IN=- (the caller's stdin, for prompt tests).
