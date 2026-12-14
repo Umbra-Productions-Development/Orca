@@ -3,12 +3,32 @@
 # A file passes only when it parses, runs to its end, and records no failed assert.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-# The runner owns every temp dir: file N gets $root/N as its TMPDIR, removed once the file ends,
+. "$here/safe-rm.sh"
+# What safe_rm checks (#347), exported to every file. ORCA_TEST_REAL_HOME is this shell's HOME, resolved before any
+# file replaces HOME, and always this shell's own: an inherited value is overwritten. ORCA_TEST_TOKEN is this run's
+# random token, which every dir it may delete holds in its .orca-test-dir marker. ORCA_TEST_ROOT is the run's root.
+ORCA_TEST_REAL_HOME=
+resolve_dir ORCA_TEST_REAL_HOME "${HOME:-}" || { echo "run.sh: HOME is not an existing directory" >&2; exit 1; }
+export ORCA_TEST_REAL_HOME
+ORCA_TEST_TOKEN=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+case $ORCA_TEST_TOKEN in *[!0-9a-f]*) ORCA_TEST_TOKEN=;; esac
+[ ${#ORCA_TEST_TOKEN} = 32 ] || { echo "run.sh: cannot make a run token" >&2; exit 1; }
+export ORCA_TEST_TOKEN
+base=
+resolve_dir base "${TMPDIR:-/tmp}" || { echo "run.sh: TMPDIR is not an existing directory: ${TMPDIR:-/tmp}" >&2; exit 1; }
+# The runner owns every temp dir: file N gets $root/N as its TMPDIR, deleted through safe_rm once the file ends,
 # so a test that sets its own EXIT trap cannot leak it. $root/N.ok marks a file that passed.
 root=$(mktemp -d)
-# A failed mktemp leaves root empty (#347): stop before any file runs and before the EXIT trap could remove it.
+# A failed mktemp leaves root empty (#347): stop before any file runs and before the EXIT trap could remove it. The
+# root, resolved, must lie strictly under the resolved TMPDIR; from here on root is that resolved path.
 if [ -z "$root" ] || [ ! -d "$root" ]; then echo "run.sh: mktemp -d failed" >&2; exit 1; fi
-trap 'rm -rf "$root"' EXIT
+rr=; resolve_dir rr "$root" || { echo "run.sh: mktemp -d failed" >&2; exit 1; }
+case $rr in "$base"/?*) ;; *) echo "run.sh: mktemp -d gave a dir outside $base: $root" >&2; exit 1;; esac
+root=$rr ORCA_TEST_ROOT=$rr; export ORCA_TEST_ROOT
+printf '%s\n' "$ORCA_TEST_TOKEN" > "$root/.orca-test-dir" || { echo "run.sh: cannot mark $root" >&2; exit 1; }
+# keep_root: safe_rm refused a dir of this run, so nothing here is deleted. Say so, drop the EXIT trap, exit 1.
+keep_root() { echo "run.sh: kept $root" >&2; trap - EXIT; exit 1; }
+trap 'safe_rm "$root" "$base" || keep_root' EXIT
 total=0 bad=0 pid=
 # stop_running: end the running file's process group. TERM it, give it up to 10s, KILL what is left, then wait
 # until the group is gone (polling reaps the shell: each sleep's exit runs bash's reaping). pid is cleared only
@@ -39,8 +59,9 @@ for f in "${files[@]}"; do
   case $f in *.test.sh) ;; *) rp=;; esac
   case $rp in *.test.sh) ;; *) echo "  FAIL: not a test file: $f"; bad=$((bad+1)); continue;; esac
   if ! bash -n "$f"; then echo "  FAIL: syntax error"; bad=$((bad+1)); continue; fi
-  # Runs from an empty temp dir, so a test that forgets to cd never touches this checkout.
+  # Runs from a temp dir that holds only the run's marker, so a test that forgets to cd never touches this checkout.
   mkdir "$root/$total"
+  printf '%s\n' "$ORCA_TEST_TOKEN" > "$root/$total/.orca-test-dir" || keep_root
   # As run_gate starts the gate: set -m gives the file's shell its own process group, so its pid is the group id
   # ($$ in the file, which stop_file kills) and INT is at its default (a job started without it ignores INT, and
   # so do its children). stdin is /dev/null, so a file in a background group never stops on a terminal read.
@@ -52,7 +73,7 @@ for f in "${files[@]}"; do
   # The file's shell is gone; a child it left running is stopped before its temp dir goes.
   if kill -0 -- "-$pid" 2>/dev/null; then stop_running; fi
   pid=
-  rm -rf "$root/$total"
+  safe_rm "$root/$total" || keep_root
   [ -e "$root/$total.ok" ] || { echo "  FAIL: failed asserts, or exited before its end"; bad=$((bad+1)); }
 done
 echo "$((total-bad))/$total test files passed"
