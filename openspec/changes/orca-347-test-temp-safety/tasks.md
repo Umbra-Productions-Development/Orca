@@ -42,7 +42,7 @@ Where each Done-when item of issue #347 is covered:
 
 - [x] 3.1 Check `root=$(mktemp -d)`: non-empty and a directory, else `run.sh: mktemp -d failed` on stderr and exit 1, before the EXIT trap and before any file runs. Test lock as above.
 - [x] 3.2 Start each file as `run_gate` does: `set -m`, `</dev/null &`, `pid=$!`, `set +m`, then wait with stderr dropped (design.md "One process group per file"). Test lock as above.
-- [ ] 3.3 Add the stop routine: TERM the group, poll up to 10s, KILL what is left, wait until the group is gone, clear `pid`. Trap TERM, HUP and INT: ignore repeats, run the stop routine if a file is running, exit 128+signal, and let the EXIT trap remove `$root` (design.md "Stopping a file"). Test lock as above.
+- [x] 3.3 Add the stop routine: TERM the group, poll up to 10s, KILL what is left, wait until the group is gone, clear `pid`. Trap TERM, HUP and INT: ignore repeats, run the stop routine if a file is running, exit 128+signal, and let the EXIT trap remove `$root` (design.md "Stopping a file"). Test lock as above.
 - [ ] 3.4 Run the stop routine before `rm -rf "$root/$total"` whenever the file's group outlives its shell. Test lock as above.
 
 ## 4. `tests/lib.sh`

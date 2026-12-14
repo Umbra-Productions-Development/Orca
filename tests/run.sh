@@ -10,6 +10,24 @@ root=$(mktemp -d)
 if [ -z "$root" ] || [ ! -d "$root" ]; then echo "run.sh: mktemp -d failed" >&2; exit 1; fi
 trap 'rm -rf "$root"' EXIT
 total=0 bad=0 pid=
+# stop_running: end the running file's process group. TERM it, give it up to 10s, KILL what is left, then wait
+# until the group is gone (polling reaps the shell: each sleep's exit runs bash's reaping). pid is cleared only
+# then, so a later signal never reaches a group id that has since been reused.
+stop_running() {
+  local n=0
+  kill -TERM -- "-$pid" 2>/dev/null
+  while kill -0 -- "-$pid" 2>/dev/null; do
+    if [ $n = 100 ]; then kill -KILL -- "-$pid" 2>/dev/null; fi
+    n=$((n + 1)); sleep 0.1
+  done
+  { wait "$pid"; } 2>/dev/null
+  pid=
+}
+# A signal reaches the file's group only when sent there: a tool killing this command sends TERM to run.sh's pid
+# or group, and a closing terminal's HUP and Ctrl-C's INT go to the foreground group. So the handler ignores
+# repeats, stops the running file, then exits 128+signal; the EXIT trap removes $root only after that.
+on_signal() { trap '' TERM HUP INT; [ -z "$pid" ] || stop_running; exit "$1"; }
+trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; trap 'on_signal 130' INT
 files=("$@"); [ ${#files[@]} -gt 0 ] || files=("$here"/*.test.sh)
 for f in "${files[@]}"; do
   total=$((total+1)); echo "== $(basename "$f")"
