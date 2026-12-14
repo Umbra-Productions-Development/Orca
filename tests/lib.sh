@@ -178,7 +178,7 @@ _rc_wait() { wait "${_rc_pids[$1]}" 2>/dev/null
   [ -e "$_rc_dir/$1.done" ] || { echo "  FAIL: case job ended without a status" >> "$_rc_dir/$1.out"; echo 1 > "$_rc_dir/$1.st"; : > "$_rc_dir/$1.done"; }; }
 # _rc_scan: one walk over the unprinted jobs; sets _rc_run to how many have no .done marker and _rc_old to the
 # first of them (empty when none).
-_rc_scan() { local i=$_rc_shown; _rc_run=0 _rc_old=
+_rc_scan() { local i=$_rc_shown; _rc_run=0 _rc_old=''
   while [ "$i" -lt "$_rc_n" ]; do
     [ -e "$_rc_dir/$i.done" ] || { _rc_run=$((_rc_run + 1)); [ -n "$_rc_old" ] || _rc_old=$i; }; i=$((i + 1))
   done; }
