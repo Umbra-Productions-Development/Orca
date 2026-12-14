@@ -10,6 +10,6 @@ With `stackTool: auto`, `stack_tool` (`bin/orca-lc:655-656`) picks gh-stack when
 
 ## Impact
 
-- Code: `bin/orca-lc` (`stack_tool`, one line). Tests: `tests/stack.test.sh` (new case; needs the test lock). Docs: `README.md` (`stackTool` row).
+- Code: `bin/orca-lc` (`stack_tool`, two lines, and the comment above it). Tests: `tests/stack.test.sh` (two new cases, lookalike and mixed-case owner; needs the test lock). Docs: `README.md` (`stackTool` row).
 - Unchanged: an explicit `stackTool: gh-stack` still forces gh-stack whatever is installed; `stackTool: git` unchanged; the existing "gh stack installed" case keeps passing, its stub now tab-separated (`gh stack<TAB>github/gh-stack<TAB>v1.0.0`).
 - No command, flag or config key changes; no spec delta (`openspec/specs` does not exist yet, #62).
