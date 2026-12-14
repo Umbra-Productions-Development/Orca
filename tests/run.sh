@@ -9,7 +9,7 @@ root=$(mktemp -d)
 # A failed mktemp leaves root empty (#347): stop before any file runs and before the EXIT trap could remove it.
 if [ -z "$root" ] || [ ! -d "$root" ]; then echo "run.sh: mktemp -d failed" >&2; exit 1; fi
 trap 'rm -rf "$root"' EXIT
-total=0 bad=0
+total=0 bad=0 pid=
 files=("$@"); [ ${#files[@]} -gt 0 ] || files=("$here"/*.test.sh)
 for f in "${files[@]}"; do
   total=$((total+1)); echo "== $(basename "$f")"
@@ -17,7 +17,15 @@ for f in "${files[@]}"; do
   if ! bash -n "$f"; then echo "  FAIL: syntax error"; bad=$((bad+1)); continue; fi
   # Runs from an empty temp dir, so a test that forgets to cd never touches this checkout.
   mkdir "$root/$total"
-  ORCA_TEST_TMP="$root/$total" bash -c '. "$1"; cd "$TMPDIR" || exit 1; . "$2"; [ "$fails" = 0 ] && : > "$3"' _ "$here/lib.sh" "$(realpath "$f")" "$root/$total.ok"
+  # As run_gate starts the gate: set -m gives the file's shell its own process group, so its pid is the group id
+  # ($$ in the file, which stop_file kills) and INT is at its default (a job started without it ignores INT, and
+  # so do its children). stdin is /dev/null, so a file in a background group never stops on a terminal read.
+  # wait's stderr is dropped: a file killed by a signal would otherwise get bash's job-status line in the output.
+  set -m
+  ORCA_TEST_TMP="$root/$total" bash -c '. "$1"; cd "$TMPDIR" || exit 1; . "$2"; [ "$fails" = 0 ] && : > "$3"' _ "$here/lib.sh" "$(realpath "$f")" "$root/$total.ok" </dev/null & pid=$!
+  set +m
+  { wait "$pid"; } 2>/dev/null
+  pid=
   rm -rf "$root/$total"
   [ -e "$root/$total.ok" ] || { echo "  FAIL: failed asserts, or exited before its end"; bad=$((bad+1)); }
 done
