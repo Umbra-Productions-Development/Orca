@@ -21,5 +21,5 @@
 - [x] 4.1 `tests/base.test.sh` case 4: scope the "still lists mine.txt" assert to the evidence file's "## Changed files" section, so the codegraph stub's "Affected test files" listing cannot satisfy it (review suggestion on PR #286, chosen by the user).
 - [x] 4.2 `tests/leak-check.test.sh`: drop the `gc()` helper and run the forced-color and textconv cases through `lc` with the `GIT_CONFIG_COUNT/KEY_0/VALUE_0` prefix on the call; confirm they still fail without the `leak_commits` flags and pass with them (review suggestion on PR #286).
 - [x] 4.3 `tests/gate-fresh.test.sh`: case 6 in design.md "Tests" (`diff.external=true` does not hide a tracked edit from `gate-fresh`) (`orca-lc test-lock on`, reason in commit body, `test-lock off`); confirm it fails on the current `tree_sig` and commit it saying so (review suggestion on PR #286, chosen by the user).
-- [ ] 4.4 `bin/orca-lc` `tree_sig`: `git diff --no-color --no-ext-diff HEAD` (design.md "tree_sig"); confirm case 6 and cases 1–5 pass; say so in the commit body.
+- [x] 4.4 `bin/orca-lc` `tree_sig`: `git diff --no-color --no-ext-diff HEAD` (design.md "tree_sig"); confirm case 6 and cases 1–5 pass; say so in the commit body.
 - [ ] 4.5 Run `orca-lc gate`; it passes.
