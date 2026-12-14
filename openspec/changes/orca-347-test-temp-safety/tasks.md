@@ -53,7 +53,7 @@ Where each Done-when item of issue #347 is covered:
 
 ## 5. `tests/install-lib.sh`
 
-- [ ] 5.1 `sandbox`:
+- [x] 5.1 `sandbox`:
   - `temp_dir d`;
   - `stop_file` when the `mkdir`, the `git clone`, the `rm -rf` of the copied dirs or the `cp -R` fails;
   - the HOME check becomes `"$d"/?*` and stops the file;

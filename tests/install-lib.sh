@@ -10,11 +10,12 @@ _p=$(mktemp -d); : > "$_p/f"; ln -s "$_p/f" "$_p/l" 2>/dev/null; [ -L "$_p/l" ] 
 wrap() { printf '#!/bin/sh\nexec "%s" "$@"\n' "${2:-$(command -v "$1")}" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
 
-# sandbox <mode>: $d, HOME, PATH stubs, $d/src. Returns 1 (after printing SKIP) for link mode without symlinks.
+# sandbox <mode>: $d, HOME, PATH stubs, $d/src. Returns 1 (after printing SKIP) for link mode without symlinks, and
+# for nothing else: a temp dir or a build step that fails stops the file (#347), since the case would run on it.
 sandbox() {
   mode=$1
   if [ "$mode" = link ] && [ $links_ok = 0 ]; then echo "  SKIP link mode: no symlinks"; return 1; fi
-  d=$(mktemp -d); mkdir -p "$d/bin" "$d/home"
+  temp_dir d; mkdir -p "$d/bin" "$d/home" || stop_file "sandbox: mkdir -p $d/bin $d/home failed"
   export HOME="$d/home"; unset XDG_STATE_HOME CLAUDE_CONFIG_DIR ORCA_INSTALL_PROMPT_STDIN ORCA_TEST_PLUGINS ORCA_TEST_PLUGIN_LIST_STATUS
   export ORCA_TEST_UNAME=Linux
   local c; for c in $INSTALL_CMDS; do wrap "$c"; done
@@ -27,11 +28,11 @@ sandbox() {
 if [ \"\$1 \$2\" = 'plugin install' ]; then echo \"claude \$*\" >> '$d/calls'; fi
 exit 0"
   for c in npm brew go pipx uv curl; do stub "$c" "echo \"\$(basename \"\$0\") \$*\" >> '$d/calls'"; done
-  git clone -q "$ORCA_SRC" "$d/src"
-  rm -rf "$d/src/bin" "$d/src/hooks" "$d/src/skills" "$d/src/agents"
-  cp -R "$ORCA_SRC/install.sh" "$ORCA_SRC/bin" "$ORCA_SRC/hooks" "$ORCA_SRC/skills" "$ORCA_SRC/agents" "$d/src/"
+  git clone -q "$ORCA_SRC" "$d/src" || stop_file "sandbox: git clone into $d/src failed"
+  rm -rf "$d/src/bin" "$d/src/hooks" "$d/src/skills" "$d/src/agents" || stop_file "sandbox: rm -rf of the clone's copied dirs failed"
+  cp -R "$ORCA_SRC/install.sh" "$ORCA_SRC/bin" "$ORCA_SRC/hooks" "$ORCA_SRC/skills" "$ORCA_SRC/agents" "$d/src/" || stop_file "sandbox: cp -R into $d/src failed"
   SRC=$d/src C=$HOME/.claude M=$HOME/.local/state/orca/install.manifest
-  case $HOME in "$d"/*) ;; *) fail "HOME is outside the sandbox: $HOME";; esac
+  case $HOME in "$d"/?*) ;; *) stop_file "sandbox: HOME is outside the sandbox: $HOME";; esac
 }
 # guard: $CLAUDE_CONFIG_DIR, when a case sets it, is inside the sandbox.
 guard() { if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then case $CLAUDE_CONFIG_DIR in "$d"/*) ;; *) fail "CLAUDE_CONFIG_DIR outside the sandbox";; esac; fi; }
