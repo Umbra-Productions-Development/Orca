@@ -1,5 +1,13 @@
 ## test-affected
 
+`files` is computed from names git reads NUL-separated, then turned back into one per line for `codegraph affected --stdin`:
+
+```bash
+{ git diff --name-only -z "$mb"; git ls-files -z --others --exclude-standard; } | tr '\0' '\n' | sort -u | codegraph affected --stdin --quiet
+```
+
+Without `-z`, git C-quotes any name holding `"`, `\`, a tab or a byte outside ASCII (`q"uote.test.sh` comes out as `"q\"uote.test.sh"`). The old `bash -c` string happened to undo that quoting; `"$@"` passes it through as is, so the quoted form, not the path, reached `testCommand`. With `-z` git prints the raw bytes. Whether the real `codegraph affected` (not a stub) takes such a name on stdin and prints it back unchanged is checked by hand at apply against the installed `codegraph`, with the result in the commit body; if it does not, apply stops and reports to the orchestrator.
+
 After `files` is computed and printed as now:
 
 1. Read it into an array with a bash 3.2-safe loop (no `mapfile`, which macOS's bash lacks): `local list=(); while IFS= read -r f; do [ -n "$f" ] && list+=("$f"); done <<<"$files"`.
@@ -16,7 +24,9 @@ New file `tests/test-affected.test.sh` (a test edit: `orca-lc test-lock on`, rea
 1. **name with a space**: `orca-lc test-affected` output contains the line `ARG:my file.test.sh` and no line `ARG:my`.
 2. **name with `;`**: output contains `ARG:x;touch pwned.test.sh`, and no file `pwned.test.sh` exists in the repo afterwards.
 
-Both cases fail before the fix and pass after; the apply commit body says so.
+3. **names with `"` and `\`**: two more untracked files, `q"uote.test.sh` and `back\slash.test.sh`; output contains `ARG:q"uote.test.sh` and `ARG:back\slash.test.sh`, each exactly as the name on disk.
+
+Cases 1 and 2 fail on main and pass after the fix; case 3 fails before the `-z` change and passes after. The apply commit bodies say so. Case 3 is added to the same file (test-lock on, reason in the commit body, test-lock off).
 
 ## Decisions
 
@@ -26,6 +36,7 @@ Both cases fail before the fix and pass after; the apply commit body says so.
 - The test is a new file, `tests/test-affected.test.sh`, rather than a case in `tests/base.test.sh`, which is about base selection — decided by: user (delegated: recommended option).
 - No doc change: README's "Test runner `test-affected` calls with the affected files" and `docs/daily-use.md` stay accurate — decided by: user (delegated: recommended option).
 - One change, no spec delta, one PR — decided by: user (delegated: recommended option).
+- Names are read from git NUL-separated (`git diff --name-only -z`, `git ls-files -z`) and turned back into newlines with `tr '\0' '\n'` before `sort -u | codegraph affected --stdin`, so names with `"`, `\`, a tab or non-ASCII reach `testCommand` raw instead of C-quoted; checked against the real `codegraph`, with a test case for `"` and `\` — decided by: user (PR #293 review, should-fix comment on `bin/orca-lc:395`, https://github.com/Umbra-Productions-Development/Orca/pull/293#discussion_r4917542173).
 
 ## Risks
 
