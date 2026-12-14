@@ -71,3 +71,9 @@ stopped "sandbox, mktemp gave a file" "/afile' (status 0)"
 kit c4; mkdir "$k/outside"; mkstub "$k/stubs/mktemp" "echo '$k/outside'"
 fixture '' 'one t_mark link'; nest
 stopped "sandbox, mktemp gave a dir outside the root" "gave '$k/outside' (status 0)"
+
+# Case 5: the stop reaches past $(new_repo), so the line after it never runs. mktemp gives a directory inside this
+# TMPDIR but outside the fixture's root, never an empty one: that would point new_repo's redirects at /repo.
+kit c5; mkdir "$k/outside"; mkstub "$k/stubs/mktemp" "echo '$k/outside'"
+fixture '' "r=\$(new_repo); : > '$k/mark'"; nest
+stopped "\$(new_repo), mktemp gave a dir outside the root" "gave '$k/outside' (status 0)"
