@@ -148,7 +148,7 @@ Where each 2026-12-14 decision is covered (design.md "Decisions", "2026-12-14: e
 
   Test: cases 9 and 12, and the whole suite.
 - [x] 9.8 lib.sh: source `safe-rm.sh`; refuse to start unless `ORCA_TEST_REAL_HOME`, `ORCA_TEST_ROOT` and `ORCA_TEST_TOKEN` are set; `SANDBOX_HOME=$TMPDIR/home` and `export HOME=$SANDBOX_HOME`. install-keep.test.sh's start check still holds. Test lock as above. Test: case 10 and the whole suite.
-- [ ] 9.9 install-lib.sh (design.md "Harness deletes", "`SANDBOX_HOME`, `point_home` and `reset_home`" and "`guard` checks HOME"). Test lock as above.
+- [x] 9.9 install-lib.sh (design.md "Harness deletes", "`SANDBOX_HOME`, `point_home` and `reset_home`" and "`guard` checks HOME"). Test lock as above.
   - Add `point_home`, and have `sandbox` call it.
   - `sandbox` marks `$d` right after `temp_dir d`, and moves the clone's four dirs into `$d/clone-dirs/` instead of deleting them.
   - The `links_ok` probe drops its `rm`.

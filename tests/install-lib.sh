@@ -5,18 +5,29 @@
 # required tools claude gh herdr and the installer launchers are stubs too.
 INSTALL_CMDS="awk basename cat chmod cmp cp cut dirname find git jq ln mkdir mktemp mv readlink rm rmdir sort tr sha256sum"
 links_ok=0
-temp_dir _p; : > "$_p/f"; ln -s "$_p/f" "$_p/l" 2>/dev/null; [ -L "$_p/l" ] && links_ok=1; rm -rf "$_p"
+# The probe's dir is left for the file's dir to take: the harness deletes only through safe_rm (#347).
+temp_dir _p; : > "$_p/f"; ln -s "$_p/f" "$_p/l" 2>/dev/null; [ -L "$_p/l" ] && links_ok=1
 
 wrap() { printf '#!/bin/sh\nexec "%s" "$@"\n' "${2:-$(command -v "$1")}" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
 
-# sandbox <mode>: $d, HOME, PATH stubs, $d/src. Returns 1 (after printing SKIP) for link mode without symlinks, and
-# for nothing else: a temp dir or a build step that fails stops the file (#347), since the case would run on it.
+# point_home <dir>: the sandbox HOME is <dir> from here on: SANDBOX_HOME, the exported HOME install.sh reads, and
+# the config dir C and manifest M under it.
+point_home() {
+  SANDBOX_HOME=$1; export HOME=$SANDBOX_HOME
+  C=$HOME/.claude M=$HOME/.local/state/orca/install.manifest
+}
+
+# sandbox <mode>: $d, marked with the run's token so one() can delete it through safe_rm, HOME, PATH stubs, $d/src.
+# Returns 1 (after printing SKIP) for link mode without symlinks, and for nothing else: a temp dir or a build step
+# that fails stops the file (#347), since the case would run on it.
 sandbox() {
   mode=$1
   if [ "$mode" = link ] && [ $links_ok = 0 ]; then echo "  SKIP link mode: no symlinks"; return 1; fi
-  temp_dir d; mkdir -p "$d/bin" "$d/home" || stop_file "sandbox: mkdir -p $d/bin $d/home failed"
-  export HOME="$d/home"; unset XDG_STATE_HOME CLAUDE_CONFIG_DIR ORCA_INSTALL_PROMPT_STDIN ORCA_TEST_PLUGINS ORCA_TEST_PLUGIN_LIST_STATUS
+  temp_dir d; printf '%s\n' "$ORCA_TEST_TOKEN" > "$d/.orca-test-dir" || stop_file "sandbox: cannot mark $d"
+  mkdir -p "$d/bin" "$d/home" || stop_file "sandbox: mkdir -p $d/bin $d/home failed"
+  point_home "$d/home"; reset_home_n=0
+  unset XDG_STATE_HOME CLAUDE_CONFIG_DIR ORCA_INSTALL_PROMPT_STDIN ORCA_TEST_PLUGINS ORCA_TEST_PLUGIN_LIST_STATUS
   export ORCA_TEST_UNAME=Linux
   local c; for c in $INSTALL_CMDS; do wrap "$c"; done
   if [ "$mode" = copy ]; then
@@ -29,30 +40,47 @@ if [ \"\$1 \$2\" = 'plugin install' ]; then echo \"claude \$*\" >> '$d/calls'; f
 exit 0"
   for c in npm brew go pipx uv curl; do stub "$c" "echo \"\$(basename \"\$0\") \$*\" >> '$d/calls'"; done
   git clone -q "$ORCA_SRC" "$d/src" || stop_file "sandbox: git clone into $d/src failed"
-  rm -rf "$d/src/bin" "$d/src/hooks" "$d/src/skills" "$d/src/agents" || stop_file "sandbox: rm -rf of the clone's copied dirs failed"
+  # The clone's committed copies make way for the checkout's own, moved aside rather than deleted (#347).
+  mkdir "$d/clone-dirs" || stop_file "sandbox: mkdir $d/clone-dirs failed"
+  mv "$d/src/bin" "$d/src/hooks" "$d/src/skills" "$d/src/agents" "$d/clone-dirs/" ||
+    stop_file "sandbox: mv of the clone's copied dirs into $d/clone-dirs failed"
   cp -R "$ORCA_SRC/install.sh" "$ORCA_SRC/bin" "$ORCA_SRC/hooks" "$ORCA_SRC/skills" "$ORCA_SRC/agents" "$d/src/" || stop_file "sandbox: cp -R into $d/src failed"
-  SRC=$d/src C=$HOME/.claude M=$HOME/.local/state/orca/install.manifest
+  SRC=$d/src
   case $HOME in "$d"/?*) ;; *) stop_file "sandbox: HOME is outside the sandbox: $HOME";; esac
 }
-# guard: $d is set and $CLAUDE_CONFIG_DIR, when a case sets it, is inside the sandbox. Otherwise the case fails and
-# its subshell exits, so install.sh never runs: inst is never called inside a $(...) or a pipeline.
+# guard: $d is set, $CLAUDE_CONFIG_DIR, when a case sets it, is inside the sandbox, and HOME, resolved, is a dir
+# strictly under the resolved $d that is neither the real HOME (ORCA_TEST_REAL_HOME) nor a dir above it (#347:
+# install.sh --uninstall deletes under HOME). Otherwise the case fails and its subshell exits, so install.sh never
+# runs: inst is never called inside a $(...) or a pipeline. Builtins only.
 guard() {
+  local h='' s='' r=''
   if [ -z "${d:-}" ]; then fail "guard: the sandbox dir is empty"; exit 1; fi
   if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
     case $CLAUDE_CONFIG_DIR in "$d"/?*) ;; *) fail "CLAUDE_CONFIG_DIR outside the sandbox: $CLAUDE_CONFIG_DIR"; exit 1;; esac
   fi
+  resolve_dir s "$d" || { fail "guard: the sandbox dir is not a directory: $d"; exit 1; }
+  resolve_dir r "${ORCA_TEST_REAL_HOME:-}" ||
+    { fail "guard: the real HOME is not a directory: '${ORCA_TEST_REAL_HOME:-}'"; exit 1; }
+  resolve_dir h "${HOME:-}" || { fail "guard: HOME is not a directory: '${HOME:-}'"; exit 1; }
+  if [ "$h" = "$r" ]; then fail "guard: HOME is the real HOME: $HOME"; exit 1; fi
+  case $r/ in "$h"/*) fail "guard: HOME is above the real HOME: $HOME"; exit 1;; esac
+  case $h in "$s"/?*) ;; *) fail "guard: HOME is outside the sandbox: $HOME"; exit 1;; esac
 }
 
-# reset_home: an empty $HOME again, for a case's next install.sh run. The one place a case removes $HOME (#347: with
-# an empty $d, HOME was /home): it stops the file unless $d is under this file's root and still a directory, and
-# $HOME is under $d.
+# reset_home: a new empty HOME for a case's next install.sh run. It deletes nothing (#347: with an empty $d, a
+# delete of HOME once named /home): it makes the next $d/home.<n>, n counting from 1 in the case's shell, and points
+# SANDBOX_HOME, HOME, C and M at it. The old home stays in $d until one() deletes $d. It stops the file unless $d is
+# under this file's root and still a directory, SANDBOX_HOME is under $d, and the new dir did not exist. It must run
+# in the case's own shell, never in a $(...), to re-point the variables.
 reset_home() {
   if [ -z "${ORCA_TEST_TMP:-}" ] || [ -z "${d:-}" ] || [ ! -d "$d" ]; then
     stop_file "reset_home: no sandbox dir: d='${d:-}'"
   fi
   case $d in "$ORCA_TEST_TMP"/?*) ;; *) stop_file "reset_home: the sandbox dir is outside this file's root: $d";; esac
-  case ${HOME:-} in "$d"/?*) ;; *) stop_file "reset_home: HOME is outside the sandbox: '${HOME:-}'";; esac
-  rm -rf "$HOME"; mkdir -p "$HOME"
+  case ${SANDBOX_HOME:-} in "$d"/?*) ;; *) stop_file "reset_home: SANDBOX_HOME is outside the sandbox: '${SANDBOX_HOME:-}'";; esac
+  reset_home_n=$((${reset_home_n:-0} + 1))
+  mkdir "$d/home.$reset_home_n" || stop_file "reset_home: mkdir $d/home.$reset_home_n failed"
+  point_home "$d/home.$reset_home_n"
 }
 
 # inst [flags]: run $SRC/install.sh (default $d/src); sets out (stdout), err (stderr), st. Stdin is /dev/null unless
@@ -66,7 +94,9 @@ inst() {
 }
 
 # one <case> <mode> [args]: run a case in a subshell with its own sandbox; both <case> runs it in copy and link mode.
+# The sandbox goes through safe_rm when the subshell exits; a refusal keeps it and stops the file.
 one() { local c=$1 m=$2; shift 2; echo "-- $c ($m)"
-  ( fails=0; sandbox "$m" || exit 0; trap 'rm -rf "$d"' EXIT; "$c" "$@"; [ "$fails" -lt 100 ] || fails=99; exit "$fails" )
+  ( fails=0; sandbox "$m" || exit 0; trap 'safe_rm "$d" || stop_file "one: kept the sandbox $d"' EXIT
+    "$c" "$@"; [ "$fails" -lt 100 ] || fails=99; exit "$fails" )
   fails=$((fails + $?)); }
 both() { one "$1" copy "${@:2}"; one "$1" link "${@:2}"; }
