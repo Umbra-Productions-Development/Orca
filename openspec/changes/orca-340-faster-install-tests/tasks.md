@@ -43,3 +43,12 @@ Each task follows the test-lock rule above; the commit body cites the review com
 - [x] 6.5 `tests/install.test.sh`: `snapshot`'s comment gets the worked example (one `D`/`H`/`L`/`M` input line each and the output lines, with the eight dropped `ls -ld` fields marked) and the note that fifos, sockets and devices print no line; the merge code does not change (design §2, Q19).
 - [x] 6.6 `tests/install.test.sh`: a one-line comment above the t_perms `if` says the SKIP goes through `run_case` to print in order with the buffered case output (design §3, Q20).
 - [x] 6.7 `tests/run.sh` passes three times in a row with the default job count and once with `ORCA_TEST_JOBS=1`; then `orca-lc gate` passes.
+
+## 7. Local review of PR #342
+
+Each task follows the test-lock rule above; the commit body cites the local review finding it answers (by path, not by sha).
+
+- [ ] 7.1 `tests/install.test.sh` `snapshot`: the awk `/^H /` rule splits at the first space and drops one leading space or `*` from the path (design §2, Q26). Show once, by hand on a scratch tree, that `hcmd=(sha256sum -b)` gives the same `snapshot` output as `hcmd=(sha256sum)` with `links_ok=1`, and put that in the commit body.
+- [ ] 7.2 `tests/install.test.sh` `snapshot` comment: in the worked example, mark the size field with a single `^` under the `6`, not `^^` (Q31).
+- [ ] 7.3 `tests/run.sh` `wait_oldest`: when the file has no `.done` after `wait`, append `  FAIL: file job ended without a status` to `$root/$old.log` if there is no `$root/$old.ok`, then write the `.done` (design §4, Q29). No test (as Q22).
+- [ ] 7.4 `tests/run.sh` passes with the default job count and with `ORCA_TEST_JOBS=1`; then `orca-lc gate` passes.

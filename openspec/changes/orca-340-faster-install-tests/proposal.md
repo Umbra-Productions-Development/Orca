@@ -22,4 +22,4 @@
 - No change to `bin/orca-lc`, `install.sh`, the hooks, or any command, flag or config key. `ORCA_TEST_JOBS` is a test-runner environment variable only.
 - Gate time drops. The before and after times for `install.test.sh` are measured on the same machine and recorded in the PR.
 - No spec delta: the test runner is development tooling, not Orca behaviour.
-- Out of scope: one job pool shared between `run.sh` and the case runner (up to J² concurrent processes is accepted); splitting other test files into cases.
+- Out of scope: one job pool shared between `run.sh` and the case runner (about 2J concurrent processes at peak is accepted, since only `install.test.sh` uses the case runner); splitting other test files into cases.
