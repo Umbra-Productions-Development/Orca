@@ -58,3 +58,9 @@ assert_eq "$(fresh "$r")" 1 "global denylist changed after the gate: stale"
 r=$(new_repo); echo edit >> "$r/README"
 (cd "$r" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.diff GIT_CONFIG_VALUE_0=always orca-lc gate >/dev/null 2>&1) || fail "gate under forced color did not pass"
 assert_eq "$(fresh "$r")" 0 "gate under forced color, checked without it: stale"
+
+# A configured diff.external replaces git's own patch; it must not hide a tracked edit from the signature.
+r=$(new_repo)
+(cd "$r" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0=true orca-lc gate >/dev/null 2>&1) || fail "gate under diff.external did not pass"
+echo edit >> "$r/README"
+assert_eq "$(cd "$r" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=diff.external GIT_CONFIG_VALUE_0=true orca-lc gate-fresh; echo $?)" 1 "tracked edit after the gate under diff.external: fresh"
