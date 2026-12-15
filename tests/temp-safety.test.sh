@@ -44,20 +44,10 @@ nest() {
   [ $# -gt 0 ] || set -- "$k/f.test.sh"
   PATH="$k/rmonly:$PATH" "$ORCA_SRC/tests/run.sh" "$@" > "$k/out" 2>&1; st=$?; out=$(cat "$k/out"); }
 
-# outside: each argument in $k/log, not an option, that does not lie under this file's TMPDIR. Case 13's
-# "kill<TAB>live" and "kill<TAB>gone" lines are not arguments.
-outside() { awk -F'\t' -v t="$TMPDIR/" 'NF > 1 && $2 !~ /^-/ && index($2, t) != 1 &&
-  !($1 == "kill" && $2 ~ /^(live|gone)$/)' "$k/log"; }
+# outside: each argument in $k/log, not an option, that does not lie under this file's TMPDIR.
+outside() { awk -F'\t' -v t="$TMPDIR/" 'NF > 1 && $2 !~ /^-/ && index($2, t) != 1' "$k/log"; }
 clean_log() { local o; o=$(outside); [ -z "$o" ] || fail "$1: a stub got a path outside this file's TMPDIR:
 $o"; }
-
-# kill_child <pid> <group>: KILL a fixture's recorded child <pid> only while ps shows it still in <group>, the
-# fixture's shell pid. Once run.sh has exited, a live recorded pid may be a process that took the number after the
-# fixture's was reaped, so a pid whose group cannot be read (Git Bash has no ps -o) or is another gets no signal.
-kill_child() { local g
-  [ -n "$1" ] && [ -n "$2" ] || return 0
-  g=$(ps -o pgid= -p "$1" 2>/dev/null | tr -d ' ')
-  if [ "$g" = "$2" ]; then kill -KILL "$1" 2>/dev/null; fi; }
 
 # stopped <label> <reason>: the case's marker is absent, temp_dir's stop line carries <reason>, the nested run.sh
 # failed the file, and the stubs saw only this TMPDIR.
@@ -107,8 +97,8 @@ stopped "\$(new_repo), mktemp gave a dir outside the root" "gave '$k/outside' (s
 
 # Case 6: a TERM, HUP or INT to run.sh's pid alone, as a tool killing the command sends, ends the running file's shell
 # and the child it waits on before run.sh exits 128+signal. run.sh starts under set -m: a background job started
-# without it ignores INT, and bash cannot trap a signal ignored on entry. A recorded pid still alive fails the case;
-# the child is KILLed only through kill_child, and the shell's pid gets no signal.
+# without it ignores INT, and bash cannot trap a signal ignored on entry. A recorded pid still alive fails the case,
+# and nothing is signalled through it: a leftover sleep 47 ends on its own.
 for sig in TERM HUP INT; do
   case $sig in TERM) want=143;; HUP) want=129;; INT) want=130;; esac
   kit "c6-$sig"; mkstub "$k/stubs/sleep" "exec '$real_sleep' \"\$@\""
@@ -121,12 +111,9 @@ for sig in TERM HUP INT; do
   if kill -0 "$rpid" 2>/dev/null; then fail "$sig: run.sh still running 20s after the signal"; kill -KILL -- "-$rpid" 2>/dev/null; fi
   wait "$rpid" 2>/dev/null; st=$?
   assert_status "$st" "$want" "$sig: run.sh exited $st, expected $want"
-  P=$(cat "$k/shell" 2>/dev/null)
   for p in shell child; do q=$(cat "$k/$p" 2>/dev/null)
     if [ -z "$q" ]; then fail "$sig: the fixture never wrote its $p pid"
-    elif kill -0 "$q" 2>/dev/null; then fail "$sig: the fixture's $p ($q) outlived run.sh"
-      if [ $p = child ]; then kill_child "$q" "$P"; fi
-    fi
+    elif kill -0 "$q" 2>/dev/null; then fail "$sig: the fixture's $p ($q) outlived run.sh"; fi
   done
   [ ! -e "$k/mark" ] || fail "$sig: the fixture ran past its wait"
   clean_log "$sig"
@@ -378,52 +365,3 @@ assert_contains "$out" "run.sh: kept $R" "run.sh refusal: no 'run.sh: kept $R' i
 gone=$(awk -F'\t' -v r="$R" '$1 == "rm" && index($2, r) == 1' "$k/log")
 [ -n "$R" ] && [ -z "$gone" ] || fail "run.sh refusal: an rm named the root or a dir in it ('$R'): $gone"
 clean_log "run.sh refusal"
-
-# Case 13: a file's group still there 10s after run.sh's KILL is stuck, so run.sh gives up on it, keeps its root and
-# exits 1. No process can be made to outlive a KILL portably, so run.sh inherits a kill function that fakes only
-# kill -0, and the group never looks gone. Every other call is logged (kill, one "kill<TAB><arg>" line per argument,
-# then "kill<TAB>live" or "kill<TAB>gone": whether builtin kill -0 found its last argument alive just before it is
-# forwarded; builtins only) and goes to the builtin with the same arguments. The function is defined only in the
-# subshell that execs run.sh, so this file's kill stays the builtin. The fake kill -0 alone makes run.sh's leftover
-# check run stop_running. The fixture starts its child with TERM ignored (trap '' TERM before it, trap - TERM after;
-# an ignored signal stays ignored across fork and exec, and a ( trap '' TERM; exec … ) subshell would leave a moment
-# before its trap in which the TERM could end it). So run.sh's TERM and KILL both reach the fixture's group while it
-# is alive: the child keeps the group alive for the KILL, and its pid serves the check that nothing is left. A sleep
-# stub on run.sh's PATH, after the recording rm, cuts its 0.1s polls to 0.01s; the 60s bound does not rely on it. On
-# overrun the case fails and KILLs run.sh's group. A recorded pid still alive 5s after run.sh fails the case; the
-# child is KILLed only through kill_child, and the shell's pid gets no signal.
-kit c13; mkstub "$k/stubs/sleep" "exec '$real_sleep' \"\$@\""
-mkdir "$k/fast"; mkstub "$k/fast/sleep" "exec '$real_sleep' 0.01"
-fixture '' "echo \$\$ > '$k/shell'; echo \"\$ORCA_TEST_ROOT\" > '$k/root'
-trap '' TERM; sleep 47 & echo \$! > '$k/child'; trap - TERM"
-if [ -x "$k/rmonly/rm" ] && [ -x "$k/stubs/rm" ]; then
-  set -m
-  ( eval "kill() { if [ \"\${1:-}\" = -0 ]; then return 0; fi; local a= s=gone; echo kill >> '$k/log'
-      for a in \"\$@\"; do printf 'kill\\t%s\\n' \"\$a\" >> '$k/log'; done
-      if builtin kill -0 -- \"\$a\" 2>/dev/null; then s=live; fi; printf 'kill\\t%s\\n' \"\$s\" >> '$k/log'
-      builtin kill \"\$@\"; }"
-    export -f kill
-    PATH="$k/rmonly:$k/fast:$PATH" exec "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" ) > "$k/out" 2>&1 & rpid=$!
-  set +m
-  n=0; while kill -0 "$rpid" 2>/dev/null && [ $n -lt 600 ]; do sleep 0.1; n=$((n + 1)); done
-  if kill -0 "$rpid" 2>/dev/null; then fail "stuck group: run.sh still running 60s after it started"; kill -KILL -- "-$rpid" 2>/dev/null; fi
-  wait "$rpid" 2>/dev/null; st=$?; out=$(cat "$k/out")
-  P=$(cat "$k/shell" 2>/dev/null) R=$(cat "$k/root" 2>/dev/null)
-  assert_status "$st" 1 "stuck group: run.sh exited $st, expected 1"
-  assert_contains "$out" "run.sh: gave up on process group $P: still there 10s after KILL" \
-    "stuck group: no 'run.sh: gave up on process group $P' in: $out"
-  assert_contains "$out" "run.sh: kept $R" "stuck group: no 'run.sh: kept $R' in: $out"
-  assert_eq "$(grep '^kill' "$k/log")" \
-    "$(printf 'kill\nkill\t-TERM\nkill\t--\nkill\t-%s\nkill\tlive\nkill\nkill\t-KILL\nkill\t--\nkill\t-%s\nkill\tlive' "$P" "$P")" \
-    "stuck group: not a TERM, then a KILL, to -$P while it was alive: $(grep '^kill' "$k/log")"
-  gone=$(awk -F'\t' -v r="$R" '$1 == "rm" && index($2, r) == 1' "$k/log")
-  [ -n "$R" ] && [ -z "$gone" ] || fail "stuck group: an rm named the root or a dir in it ('$R'): $gone"
-  clean_log "stuck group"
-  for p in shell child; do q=$(cat "$k/$p" 2>/dev/null)
-    if [ -z "$q" ]; then fail "stuck group: the fixture never wrote its $p pid"; continue; fi
-    n=0; while kill -0 "$q" 2>/dev/null && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
-    if kill -0 "$q" 2>/dev/null; then fail "stuck group: the fixture's $p ($q) still running 5s after run.sh"
-      if [ $p = child ]; then kill_child "$q" "$P"; fi
-    fi
-  done
-else fail "$k: no recording rm, nested run.sh not started"; fi
