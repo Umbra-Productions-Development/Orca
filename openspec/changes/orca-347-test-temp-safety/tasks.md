@@ -387,7 +387,7 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - A rule goes, with the samples self-test and, for the harness rule, the function tracker, only when every mutation listed for it fails a case other than case 7. Otherwise it stays as it is. Test lock as above.
   - The report lists each mutation, the case that failed or `none`, and what happened to each rule.
   - Test: test-affected; case 7 passes.
-- [ ] 12.11 Comments and headers. Test lock as above.
+- [x] 12.11 Comments and headers. Test lock as above.
   - safe-rm.sh :1-4: case 7 fails another harness delete only while the harness rule stays (12.10). Otherwise it says that deletes through `safe_rm` are an authors' rule.
   - temp-safety.test.sh :1-4: drop "a group run.sh cannot stop keeps the root", and say what the cases now cover: the stop by KILL, the skip, the guard line, the mktemp shapes, the stub hand-off and the watcher's handshake. Leave :8 as it is (held).
   - Any comment in `tests/` that still names `stop_running`, a TERM before the KILL, a 10s bound, the EXIT trap or case 13.
