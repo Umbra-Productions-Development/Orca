@@ -194,7 +194,7 @@ Where each decision of the PR #350 local review is covered (design.md "Decisions
     - a clean log;
     - the recorded pids gone within 5s; KILL any still alive.
   - Test: case 13.
-- [ ] 10.2 Run `orca-lc test-affected`. Confirm case 13 fails at its own 60s bound, that no recorded process is left running, and that every other temp-safety case passes. Say so in the commit body. The run also prints the expected `not a test file` lines for the harness files.
+- [x] 10.2 Run `orca-lc test-affected`. Confirm case 13 fails at its own 60s bound, that no recorded process is left running, and that every other temp-safety case passes. Say so in the commit body. The run also prints the expected `not a test file` lines for the harness files.
 - [ ] 10.3 run.sh's `stop_running` (design.md "Stopping a file"). Test lock as above.
   - After the KILL, poll 100 more times (10s).
   - If the group is still there, print `run.sh: gave up on process group <pid>: still there 10s after KILL` on stderr and call `keep_root`.
