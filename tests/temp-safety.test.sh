@@ -44,8 +44,10 @@ nest() {
   [ $# -gt 0 ] || set -- "$k/f.test.sh"
   PATH="$k/rmonly:$PATH" "$ORCA_SRC/tests/run.sh" "$@" > "$k/out" 2>&1; st=$?; out=$(cat "$k/out"); }
 
-# outside: each argument in $k/log, not an option, that does not lie under this file's TMPDIR.
-outside() { awk -F'\t' -v t="$TMPDIR/" 'NF > 1 && $2 !~ /^-/ && index($2, t) != 1' "$k/log"; }
+# outside: each argument in $k/log, not an option, that does not lie under this file's TMPDIR. Case 13's
+# "kill<TAB>live" and "kill<TAB>gone" lines are not arguments.
+outside() { awk -F'\t' -v t="$TMPDIR/" 'NF > 1 && $2 !~ /^-/ && index($2, t) != 1 &&
+  !($1 == "kill" && $2 ~ /^(live|gone)$/)' "$k/log"; }
 clean_log() { local o; o=$(outside); [ -z "$o" ] || fail "$1: a stub got a path outside this file's TMPDIR:
 $o"; }
 
@@ -367,8 +369,9 @@ clean_log "run.sh refusal"
 
 # Case 13: a file's group still there 10s after run.sh's KILL is stuck, so run.sh gives up on it, keeps its root and
 # exits 1. No process can be made to outlive a KILL portably, so run.sh inherits a kill function that fakes only
-# kill -0, and the group never looks gone. Every other call is logged (kill, then one "kill<TAB><arg>" line per
-# argument; builtins only) and goes to the builtin with the same arguments, so the only real signals are run.sh's
+# kill -0, and the group never looks gone. Every other call is logged (kill, one "kill<TAB><arg>" line per argument,
+# then "kill<TAB>live" or "kill<TAB>gone": whether builtin kill -0 found its last argument alive just before it is
+# forwarded; builtins only) and goes to the builtin with the same arguments, so the only real signals are run.sh's
 # own, to the fixture's group. The function is defined only in the subshell that execs run.sh, so this file's kill
 # stays the builtin. The fixture leaves a child and ends, so run.sh's leftover check runs stop_running. A sleep stub
 # on run.sh's PATH, after the recording rm, cuts its 0.1s polls to 0.01s; the 60s bound does not rely on it. On
@@ -378,8 +381,10 @@ mkdir "$k/fast"; mkstub "$k/fast/sleep" "exec '$real_sleep' 0.01"
 fixture '' "echo \$\$ > '$k/shell'; echo \"\$ORCA_TEST_ROOT\" > '$k/root'; sleep 47 & echo \$! > '$k/child'"
 if [ -x "$k/rmonly/rm" ] && [ -x "$k/stubs/rm" ]; then
   set -m
-  ( eval "kill() { if [ \"\${1:-}\" = -0 ]; then return 0; fi; local a; echo kill >> '$k/log'
-      for a in \"\$@\"; do printf 'kill\\t%s\\n' \"\$a\" >> '$k/log'; done; builtin kill \"\$@\"; }"
+  ( eval "kill() { if [ \"\${1:-}\" = -0 ]; then return 0; fi; local a= s=gone; echo kill >> '$k/log'
+      for a in \"\$@\"; do printf 'kill\\t%s\\n' \"\$a\" >> '$k/log'; done
+      if builtin kill -0 -- \"\$a\" 2>/dev/null; then s=live; fi; printf 'kill\\t%s\\n' \"\$s\" >> '$k/log'
+      builtin kill \"\$@\"; }"
     export -f kill
     PATH="$k/rmonly:$k/fast:$PATH" exec "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" ) > "$k/out" 2>&1 & rpid=$!
   set +m
@@ -391,8 +396,9 @@ if [ -x "$k/rmonly/rm" ] && [ -x "$k/stubs/rm" ]; then
   assert_contains "$out" "run.sh: gave up on process group $P: still there 10s after KILL" \
     "stuck group: no 'run.sh: gave up on process group $P' in: $out"
   assert_contains "$out" "run.sh: kept $R" "stuck group: no 'run.sh: kept $R' in: $out"
-  assert_eq "$(grep '^kill' "$k/log")" "$(printf 'kill\nkill\t-TERM\nkill\t--\nkill\t-%s\nkill\nkill\t-KILL\nkill\t--\nkill\t-%s' "$P" "$P")" \
-    "stuck group: not a TERM, then a KILL, to -$P: $(grep '^kill' "$k/log")"
+  assert_eq "$(grep '^kill' "$k/log")" \
+    "$(printf 'kill\nkill\t-TERM\nkill\t--\nkill\t-%s\nkill\tlive\nkill\nkill\t-KILL\nkill\t--\nkill\t-%s\nkill\tlive' "$P" "$P")" \
+    "stuck group: not a TERM, then a KILL, to -$P while it was alive: $(grep '^kill' "$k/log")"
   gone=$(awk -F'\t' -v r="$R" '$1 == "rm" && index($2, r) == 1' "$k/log")
   [ -n "$R" ] && [ -z "$gone" ] || fail "stuck group: an rm named the root or a dir in it ('$R'): $gone"
   clean_log "stuck group"

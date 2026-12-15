@@ -219,7 +219,7 @@ Where each decision of round 2 is covered (design.md "Decisions", "2026-12-14: P
 | design.md states what a stop leaves | none: propose did it in this amendment |
 | Ride-along text fixes | 11.3 (the leftover-check comment), 11.5 (the header line); the design.md ones: none, propose did them |
 
-- [ ] 11.1 Case 13's red step: the `live` check, written before the child ignores TERM (design.md "Cases", case 13). Test lock as above.
+- [x] 11.1 Case 13's red step: the `live` check, written before the child ignores TERM (design.md "Cases", case 13). Test lock as above.
   - Before forwarding a call, the fake `kill` runs `builtin kill -0` on its last argument. After the argument lines it logs `kill<TAB>live` or `kill<TAB>gone`, with builtins only.
   - The log assertion expects a TERM, then a KILL, each to `-<shell pid>` and each followed by `kill<TAB>live`.
   - The comment's description of the log names the new line.
