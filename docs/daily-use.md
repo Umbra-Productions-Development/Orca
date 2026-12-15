@@ -88,7 +88,7 @@ Ownership moves forward: only the owner edits the tree, because every session of
 
 Apply implements `tasks.md`, commit by commit. While it works:
 
-- `orca-lc test-affected` runs only the tests the diff reaches: the fast inner loop. Set `testFiles` in the config to keep non-test files out: codegraph also counts a changed helper or runner as affected, and `test-affected` names those as left out instead of handing them to `testCommand`.
+- `orca-lc test-affected` runs only the tests the diff reaches: the fast inner loop.
 - `orca-lc test-affected` and `orca-lc evidence` measure against `origin/<baseBranch>`, fetched first, so a stale local base branch does not leak its missing commits into the diff. With no `origin/<baseBranch>` at all they fall back to the local base branch, labelled `local; fetch failed`, and a stale one does leak; `evidence <base>` uses the base you give it as is, and the evidence file's header names the base and merge base it used.
 - Editing a test file is blocked. When a test is genuinely wrong, run `orca-lc test-lock on` in the worktree that holds the test, change it, say why in the commit body, `orca-lc test-lock off`.
 - Before the gate it runs every entry in `applyChecks`.

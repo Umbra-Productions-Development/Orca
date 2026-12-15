@@ -159,37 +159,3 @@ assert_contains "$out" "mine.txt" "no base: own change listed"
 out=$(cd "$r" && orca-lc test-affected 2>&1)
 assert_contains "$out" "mine.txt" "no base: test-affected own change"
 assert_not_contains "$out" "upstream.txt" "no base: test-affected reached past HEAD~1"
-
-# 15-17. test-affected with testFiles: only the affected paths it matches reach testCommand, and the others are named
-# as left out. testCommand is a stub that records each call and its arguments, never tests/run.sh, so a regression
-# cannot hand the runner itself to the runner.
-printf '#!/bin/sh\necho call >> "%s"; for a in "$@"; do echo "$a" >> "%s"; done\n' "$TMPDIR/tc.log" "$TMPDIR/tc.log" > "$TMPDIR/tc"
-chmod +x "$TMPDIR/tc"
-# tf_repo <testFiles> <path>… -> a repo on t-1/work whose diff against origin/main is the given paths
-tf_repo() {
-  local r p; r=$(new_repo "$(jq -nc --arg tc "$TMPDIR/tc" --arg tf "$1" '{project:"proj",gate:"true",testCommand:$tc,testFiles:$tf}')")
-  shift; git -C "$r" checkout -q -b t-1/work
-  for p in "$@"; do mkdir -p "$r/$(dirname "$p")"; echo x > "$r/$p"; done
-  git -C "$r" add -A; git -C "$r" commit -qm change; echo "$r"
-}
-# 15. (a) testFiles \.test\.sh$, with the runner, a helper and a test changed: only the test is run
-: > "$TMPDIR/tc.log"; r=$(tf_repo '\.test\.sh$' tests/run.sh tests/lib.sh tests/a.test.sh)
-out=$(cd "$r" && orca-lc test-affected 2>&1); assert_status $? 0 "testFiles: $out"
-assert_eq "$(cat "$TMPDIR/tc.log")" "call
-tests/a.test.sh" "testFiles: testCommand did not get tests/a.test.sh alone"
-left=$(grep '^orca-lc: left out, not matching testFiles: ' <<<"$out")
-assert_contains "$left" "tests/run.sh" "testFiles: tests/run.sh not named as left out: $out"
-assert_contains "$left" "tests/lib.sh" "testFiles: tests/lib.sh not named as left out: $out"
-assert_not_contains "$left" "tests/a.test.sh" "testFiles: the matching file named as left out"
-# 16. (b) testFiles matches none of the affected files: nothing runs, and that is no failure
-: > "$TMPDIR/tc.log"; r=$(tf_repo '\.test\.sh$' tests/lib.sh)
-out=$(cd "$r" && orca-lc test-affected 2>&1); assert_status $? 0 "testFiles, nothing left: $out"
-assert_contains "$out" "orca-lc: no affected test files"
-assert_contains "$out" "orca-lc: left out, not matching testFiles: tests/lib.sh"
-[ ! -s "$TMPDIR/tc.log" ] || fail "testFiles, nothing left: testCommand ran: $(cat "$TMPDIR/tc.log")"
-# 17. (c) testFiles not a valid regex: dies naming it, before anything runs
-: > "$TMPDIR/tc.log"; r=$(tf_repo '(' tests/a.test.sh)
-out=$(cd "$r" && orca-lc test-affected 2>&1); st=$?
-[ "$st" != 0 ] || fail "testFiles '(': test-affected exited 0: $out"
-assert_contains "$out" "testFiles is not a valid regex: ("
-[ ! -s "$TMPDIR/tc.log" ] || fail "testFiles '(': testCommand ran: $(cat "$TMPDIR/tc.log")"

@@ -7,7 +7,7 @@ USAGE='usage: orca-lc <command> [args]
   context                          state for this session (SessionStart runs it)
   gate [--inline] [--force]        run the project gate, write the marker (skipped when the marker is fresh)
   gate-fresh                       exit 0 when the marker matches the tree
-  test-affected                    run only test files affected by the diff (those matching testFiles, when set)
+  test-affected                    run only test files affected by the diff
   evidence [base]                  write blast radius + affected tests for the diff
   leak-check [range]|--pre-push    scan commits for denylisted terms (location + denylist line, never the term)
   leak-check --file <path>...|--stdin <label>   scan files (as file:<n>, the path as file path:1) or stdin (as <label>:<n>)
@@ -385,18 +385,10 @@ cbm_project() { echo "$PWD" | sed 's|^/||; s|/|-|g'; }
 cmd_test_affected() {
   local tc; tc=$(cfg '.testCommand'); [ -n "$tc" ] || die "set testCommand in .orca/config.json"
   has codegraph || die "test-affected needs codegraph"
-  # testFiles keeps what codegraph counts as affected but is no test (a helper, the runner itself) away from testCommand.
-  local tf; tf=$(cfg '.testFiles')
-  if [ -n "$tf" ]; then grep -qE -- "$tf" </dev/null 2>/dev/null; [ $? -le 1 ] || die "testFiles is not a valid regex: $tf"; fi
   local r; r=$(root) || die "not in a repo"; cd "$r" || exit 1; load_env; ensure_graphs
   local base base_label base_branch mb; pick_base; mb=$(git merge-base HEAD "$base" 2>/dev/null) || mb=$(git rev-parse HEAD~1)
-  local files left=; files=$( { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | sort -u | codegraph affected --stdin --quiet 2>/dev/null)
-  if [ -n "$tf" ] && [ -n "$files" ]; then
-    left=$(grep -vE -- "$tf" <<<"$files" | tr '\n' ' '); left=${left% }; files=$(grep -E -- "$tf" <<<"$files")
-    [ -z "$left" ] || left="orca-lc: left out, not matching testFiles: $left"
-  fi
-  [ -n "$files" ] || { echo "orca-lc: no affected test files"; [ -z "$left" ] || echo "$left"; return 0; }
-  [ -z "$left" ] || echo "$left"
+  local files; files=$( { git diff --name-only "$mb"; git ls-files --others --exclude-standard; } | sort -u | codegraph affected --stdin --quiet 2>/dev/null)
+  [ -n "$files" ] || { echo "orca-lc: no affected test files"; return 0; }
   echo "$files"; bash -c "$tc $(echo "$files" | tr '\n' ' ')"
 }
 cmd_evidence() {
@@ -1040,7 +1032,7 @@ cmd_role() {
 # Every key of orca.example.json, in its order, with values that work in any project (none of the
 # example's samples). $1 main checkout, $2 the {testGlob, sourceGlob} object from init_langs.
 init_defaults() { jq -n --arg p "$(basename "$1")" --arg s "$1/.orca" --argjson l "$2" '{project: $p, sharedDir: $s,
-  baseBranch: "main", gate: "", leakCheck: false, gateTimeoutMin: 30, testCommand: "", testFiles: "", testGlob: $l.testGlob, sourceGlob: $l.sourceGlob, toolAdvice: true,
+  baseBranch: "main", gate: "", leakCheck: false, gateTimeoutMin: 30, testCommand: "", testGlob: $l.testGlob, sourceGlob: $l.sourceGlob, toolAdvice: true,
   ticketPattern: "[A-Z]+-[0-9]+", tracker: "",
   roles: {Orchestrator: "orchestrator", Propose: "propose", Apply: "apply", Review: "review"},
   reviewPasses: ["security-review"], applyChecks: [], reviewChecks: [],
