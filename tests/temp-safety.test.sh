@@ -371,14 +371,18 @@ clean_log "run.sh refusal"
 # exits 1. No process can be made to outlive a KILL portably, so run.sh inherits a kill function that fakes only
 # kill -0, and the group never looks gone. Every other call is logged (kill, one "kill<TAB><arg>" line per argument,
 # then "kill<TAB>live" or "kill<TAB>gone": whether builtin kill -0 found its last argument alive just before it is
-# forwarded; builtins only) and goes to the builtin with the same arguments, so the only real signals are run.sh's
-# own, to the fixture's group. The function is defined only in the subshell that execs run.sh, so this file's kill
-# stays the builtin. The fixture leaves a child and ends, so run.sh's leftover check runs stop_running. A sleep stub
-# on run.sh's PATH, after the recording rm, cuts its 0.1s polls to 0.01s; the 60s bound does not rely on it. On
+# forwarded; builtins only) and goes to the builtin with the same arguments. The function is defined only in the
+# subshell that execs run.sh, so this file's kill stays the builtin. The fake kill -0 alone makes run.sh's leftover
+# check run stop_running. The fixture starts its child with TERM ignored (trap '' TERM before it, trap - TERM after;
+# an ignored signal stays ignored across fork and exec, and a ( trap '' TERM; exec … ) subshell would leave a moment
+# before its trap in which the TERM could end it). So run.sh's TERM and KILL both reach the fixture's group while it
+# is alive: the child keeps the group alive for the KILL, and its pid serves the check that nothing is left. A sleep
+# stub on run.sh's PATH, after the recording rm, cuts its 0.1s polls to 0.01s; the 60s bound does not rely on it. On
 # overrun, or a recorded pid still alive 5s after run.sh, the case fails and KILLs it.
 kit c13; mkstub "$k/stubs/sleep" "exec '$real_sleep' \"\$@\""
 mkdir "$k/fast"; mkstub "$k/fast/sleep" "exec '$real_sleep' 0.01"
-fixture '' "echo \$\$ > '$k/shell'; echo \"\$ORCA_TEST_ROOT\" > '$k/root'; sleep 47 & echo \$! > '$k/child'"
+fixture '' "echo \$\$ > '$k/shell'; echo \"\$ORCA_TEST_ROOT\" > '$k/root'
+trap '' TERM; sleep 47 & echo \$! > '$k/child'; trap - TERM"
 if [ -x "$k/rmonly/rm" ] && [ -x "$k/stubs/rm" ]; then
   set -m
   ( eval "kill() { if [ \"\${1:-}\" = -0 ]; then return 0; fi; local a= s=gone; echo kill >> '$k/log'
