@@ -51,6 +51,14 @@ outside() { awk -F'\t' -v t="$TMPDIR/" 'NF > 1 && $2 !~ /^-/ && index($2, t) != 
 clean_log() { local o; o=$(outside); [ -z "$o" ] || fail "$1: a stub got a path outside this file's TMPDIR:
 $o"; }
 
+# kill_child <pid> <group>: KILL a fixture's recorded child <pid> only while ps shows it still in <group>, the
+# fixture's shell pid. Once run.sh has exited, a live recorded pid may be a process that took the number after the
+# fixture's was reaped, so a pid whose group cannot be read (Git Bash has no ps -o) or is another gets no signal.
+kill_child() { local g
+  [ -n "$1" ] && [ -n "$2" ] || return 0
+  g=$(ps -o pgid= -p "$1" 2>/dev/null | tr -d ' ')
+  if [ "$g" = "$2" ]; then kill -KILL "$1" 2>/dev/null; fi; }
+
 # stopped <label> <reason>: the case's marker is absent, temp_dir's stop line carries <reason>, the nested run.sh
 # failed the file, and the stubs saw only this TMPDIR.
 stopped() {
@@ -99,7 +107,8 @@ stopped "\$(new_repo), mktemp gave a dir outside the root" "gave '$k/outside' (s
 
 # Case 6: a TERM, HUP or INT to run.sh's pid alone, as a tool killing the command sends, ends the running file's shell
 # and the child it waits on before run.sh exits 128+signal. run.sh starts under set -m: a background job started
-# without it ignores INT, and bash cannot trap a signal ignored on entry. Any recorded pid still alive is KILLed.
+# without it ignores INT, and bash cannot trap a signal ignored on entry. A recorded pid still alive fails the case;
+# the child is KILLed only through kill_child, and the shell's pid gets no signal.
 for sig in TERM HUP INT; do
   case $sig in TERM) want=143;; HUP) want=129;; INT) want=130;; esac
   kit "c6-$sig"; mkstub "$k/stubs/sleep" "exec '$real_sleep' \"\$@\""
@@ -112,9 +121,12 @@ for sig in TERM HUP INT; do
   if kill -0 "$rpid" 2>/dev/null; then fail "$sig: run.sh still running 20s after the signal"; kill -KILL -- "-$rpid" 2>/dev/null; fi
   wait "$rpid" 2>/dev/null; st=$?
   assert_status "$st" "$want" "$sig: run.sh exited $st, expected $want"
+  P=$(cat "$k/shell" 2>/dev/null)
   for p in shell child; do q=$(cat "$k/$p" 2>/dev/null)
     if [ -z "$q" ]; then fail "$sig: the fixture never wrote its $p pid"
-    elif kill -0 "$q" 2>/dev/null; then fail "$sig: the fixture's $p ($q) outlived run.sh"; kill -KILL "$q" 2>/dev/null; fi
+    elif kill -0 "$q" 2>/dev/null; then fail "$sig: the fixture's $p ($q) outlived run.sh"
+      if [ $p = child ]; then kill_child "$q" "$P"; fi
+    fi
   done
   [ ! -e "$k/mark" ] || fail "$sig: the fixture ran past its wait"
   clean_log "$sig"
@@ -378,7 +390,8 @@ clean_log "run.sh refusal"
 # before its trap in which the TERM could end it). So run.sh's TERM and KILL both reach the fixture's group while it
 # is alive: the child keeps the group alive for the KILL, and its pid serves the check that nothing is left. A sleep
 # stub on run.sh's PATH, after the recording rm, cuts its 0.1s polls to 0.01s; the 60s bound does not rely on it. On
-# overrun, or a recorded pid still alive 5s after run.sh, the case fails and KILLs it.
+# overrun the case fails and KILLs run.sh's group. A recorded pid still alive 5s after run.sh fails the case; the
+# child is KILLed only through kill_child, and the shell's pid gets no signal.
 kit c13; mkstub "$k/stubs/sleep" "exec '$real_sleep' \"\$@\""
 mkdir "$k/fast"; mkstub "$k/fast/sleep" "exec '$real_sleep' 0.01"
 fixture '' "echo \$\$ > '$k/shell'; echo \"\$ORCA_TEST_ROOT\" > '$k/root'
@@ -409,6 +422,8 @@ if [ -x "$k/rmonly/rm" ] && [ -x "$k/stubs/rm" ]; then
   for p in shell child; do q=$(cat "$k/$p" 2>/dev/null)
     if [ -z "$q" ]; then fail "stuck group: the fixture never wrote its $p pid"; continue; fi
     n=0; while kill -0 "$q" 2>/dev/null && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
-    if kill -0 "$q" 2>/dev/null; then fail "stuck group: the fixture's $p ($q) still running 5s after run.sh"; kill -KILL "$q" 2>/dev/null; fi
+    if kill -0 "$q" 2>/dev/null; then fail "stuck group: the fixture's $p ($q) still running 5s after run.sh"
+      if [ $p = child ]; then kill_child "$q" "$P"; fi
+    fi
   done
 else fail "$k: no recording rm, nested run.sh not started"; fi

@@ -233,7 +233,7 @@ Where each decision of round 2 is covered (design.md "Decisions", "2026-12-14: P
     - say that the fake `kill -0` alone makes the leftover check run `stop_running`;
     - say that the child keeps the group alive for the KILL, and its pid serves the check that nothing is left.
   - Test: case 13.
-- [ ] 11.4 The recorded-pid checks in cases 6 and 13 (design.md "Containment", "Recorded pids"). Test lock as above.
+- [x] 11.4 The recorded-pid checks in cases 6 and 13 (design.md "Containment", "Recorded pids"). Test lock as above.
   - A recorded pid still alive fails the case, as now.
   - The shell's pid gets no signal.
   - The child is KILLed only when `ps -o pgid= -p <child>`, spaces stripped, is the shell's pid. An unreadable or other group means no signal.
