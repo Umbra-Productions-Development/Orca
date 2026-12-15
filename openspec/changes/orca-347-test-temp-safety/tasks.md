@@ -34,7 +34,7 @@ Where each Done-when item of issue #347 is covered:
   Test lock as above.
 - [x] 2.2 Cases 1–4: `sandbox` with TMPDIR gone, and with `mktemp` giving empty output, a regular file, or a directory outside the fixture's root. Assert the marker is absent, the FAIL reason is printed, the nested run.sh reports a failure, and the stub log is clean (design.md "Cases"). Test lock as above.
 - [x] 2.3 Case 5: a temp failure inside `$(new_repo)`, with `mktemp` printing a directory inside the test's TMPDIR but outside the fixture's root, never an empty one. Test lock as above.
-- [x] 2.4 Case 6: for TERM, HUP and INT, a nested run.sh started under `set -m` with its output to a file gets the signal at its pid only. Assert the exit status is 128+signal, the fixture shell and its background child are gone the moment run.sh has exited, the marker is absent, and the log is clean. KILL any recorded pid still alive on failure. Test lock as above.
+- [x] 2.4 Case 6: for TERM, HUP and INT, a nested run.sh started under `set -m` with its output to a file gets the signal at its pid only. Assert the exit status is 128+signal, the fixture shell and its background child are gone the moment run.sh has exited, the marker is absent, and the log is clean. KILL any recorded pid still alive on failure. Test lock as above. (11.4 narrows that KILL to the child, after a group check.)
 - [x] 2.5 Case 7: the tree check for `$(mktemp` and `rm -rf "$HOME"` in `tests/*.sh`, skipping its own file. Test lock as above. (9.4 widens it; the `reset_home` exception goes.)
 - [x] 2.6 Run `orca-lc test-affected`. Confirm cases 1–7 fail before groups 3–6 and that the stub logs show it, and say so in the commit body. This run reproduces the empty-`$d` path and is safe only through 2.1's stubs.
 
@@ -203,3 +203,42 @@ Where each decision of the PR #350 local review is covered (design.md "Decisions
   Tests: case 13, and case 6 for a normal stop.
 - [x] 10.4 Run `orca-lc test-affected`. Confirm case 13 and every other temp-safety case pass, and say so in the commit body.
 - [x] 10.5 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.
+
+## 11. Recorded pids (PR #350 local review round 2, 2026-12-14)
+
+Group 10's binding constraints still hold: gate runs use `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` (#259); stub `rm` first on PATH in regression fixtures; no ad-hoc test runs; never stop a running run; the last task is a gate pass on the final HEAD. test-affected exits 1 with `not a test file` lines for the harness files; read the per-file lines.
+
+Every task in group 11 edits `tests/temp-safety.test.sh`. Each one is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`.
+
+Where each decision of round 2 is covered (design.md "Decisions", "2026-12-14: PR #350 local review round 2"):
+
+| Decision | Tasks |
+|---|---|
+| Case 13 never signals a process outside its fixture | 11.1–11.4 |
+| Case 6 gets the same check; `signal_gate` is follow-up #351 | 11.4; the Risks entry: none, propose did it |
+| design.md states what a stop leaves | none: propose did it in this amendment |
+| Ride-along text fixes | 11.3 (the leftover-check comment), 11.5 (the header line); the design.md ones: none, propose did them |
+
+- [ ] 11.1 Case 13's red step: the `live` check, written before the child ignores TERM (design.md "Cases", case 13). Test lock as above.
+  - Before forwarding a call, the fake `kill` runs `builtin kill -0` on its last argument. After the argument lines it logs `kill<TAB>live` or `kill<TAB>gone`, with builtins only.
+  - The log assertion expects a TERM, then a KILL, each to `-<shell pid>` and each followed by `kill<TAB>live`.
+  - The comment's description of the log names the new line.
+  - The fixture stays as it is.
+  - Test: case 13.
+- [ ] 11.2 Run `orca-lc test-affected`. Confirm case 13 fails only on the KILL's `gone` line, because run.sh's TERM already ended the child, and that every other temp-safety case passes. Say so in the commit body. This run sends the old fixture's KILL once more, as every run since 10.1 has.
+- [ ] 11.3 Case 13's fixture: `trap '' TERM`, then `sleep 47 &` and its pid, then `trap - TERM`. Do not use a `( trap '' TERM; exec sleep 47 ) &` subshell. Test lock as above.
+  - Rewrite case 13's comment to match design.md "Containment" and "Cases":
+    - drop "the only real signals are run.sh's own, to the fixture's group";
+    - say that run.sh's TERM and KILL both reach the fixture's group while it is alive, because the child ignores TERM;
+    - say that the fake `kill -0` alone makes the leftover check run `stop_running`;
+    - say that the child keeps the group alive for the KILL, and its pid serves the check that nothing is left.
+  - Test: case 13.
+- [ ] 11.4 The recorded-pid checks in cases 6 and 13 (design.md "Containment", "Recorded pids"). Test lock as above.
+  - A recorded pid still alive fails the case, as now.
+  - The shell's pid gets no signal.
+  - The child is KILLed only when `ps -o pgid= -p <child>`, spaces stripped, is the shell's pid. An unreadable or other group means no signal.
+  - Update case 6's comment, which says any recorded pid still alive is KILLed, and case 13's last sentence, which says the same.
+  - Tests: cases 6 and 13. A passing run never reaches these KILLs; pid reuse cannot be forced, so there is no red step.
+- [ ] 11.5 Rewrap temp-safety.test.sh's header comment to the block's width. Its fourth line runs to 162 characters. Words only, no meaning change. Test lock as above.
+- [ ] 11.6 Run `orca-lc test-affected`. Confirm case 13 (`live` for both signals), case 6 and every other temp-safety case pass, and that no `sleep 47` or nested run.sh is left. Say so in the commit body.
+- [ ] 11.7 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.

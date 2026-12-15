@@ -1,4 +1,4 @@
-This is the design as built, amended after PR #350's local review (2026-12-14). It describes one current design: where a later decision replaced an earlier one, only the current form appears below, and "Decisions" at the end keeps the history. Line numbers marked "base" are this change's base branch, the lines issue #347 cites. The others are this branch's as of 2026-12-14.
+This is the design as built, amended after the two rounds of PR #350's local review (2026-12-14). It describes one current design: where a later decision replaced an earlier one, only the current form appears below, and "Decisions" at the end keeps the history. Line numbers marked "base" are this change's base branch, the lines issue #347 cites. The others are this branch's as of 2026-12-14.
 
 ## Goal and rules
 
@@ -38,7 +38,9 @@ Before it makes its root, run.sh does these, in order. Each failure prints its l
 | `sandbox` | `$d` | right after `temp_dir d` | `stop_file` |
 
 - The marker never goes into a HOME. install.test.sh's exact listing of `$HOME` and its snapshots therefore see nothing new.
-- `temp_dir` marks nothing. Its dirs are never deleted one by one; they go with the file's dir.
+- `temp_dir` marks nothing. Most of its dirs go with the file's dir, but some are deleted one by one:
+  - the sandbox `$d`, which `sandbox` marks and `one()`'s trap deletes through `safe_rm`;
+  - case code's own fixtures, such as handoff.test.sh's `rm -rf "$nf"` (:60 and :100). See "Harness deletes".
 
 ### Temp root
 
@@ -112,7 +114,13 @@ Two things run `stop_running`:
   - a closing terminal's HUP and Ctrl-C's INT go to the foreground group.
 - **Leftovers.** A file's shell may exit, normally or not, while its group still has members: a background child the file left behind. `stop_running` then runs before `safe_rm "$root/<n>"`.
 
-A file that is stopped leaves no `.ok` marker, so run.sh prints its `FAIL: failed asserts, or exited before its end` line.
+What a stop leaves depends on which path ran it:
+
+- **A leftover stop.** The file's shell has already exited, so the file keeps its own result. It passed if it wrote `$root/<n>.ok`; otherwise run.sh prints its `FAIL: failed asserts, or exited before its end` line. A child left running does not fail a file whose asserts passed.
+- **A signal.** run.sh exits 128+signal right after the stop. It prints no FAIL line and no `N/M test files passed` summary.
+- **A stop that gives up.** `keep_root` exits 1, again with no FAIL line and no summary.
+
+A file that ends itself through `stop_file` is different: its shell dies before it can write `.ok`, so it gets the FAIL line.
 
 ## `safe_rm` (`tests/safe-rm.sh`)
 
@@ -190,7 +198,7 @@ It then assigns the result to `<var>` with `printf -v`. Anything else ends in `s
 
 It assigns by name instead of printing because `exit` inside `$(...)` ends only the substitution. Callers that run inside one include:
 
-- 42 `$(new_repo)` calls in 23 files;
+- 43 `$(new_repo)` calls in 23 files, not counting temp-safety.test.sh, which names it in a fixture and comments;
 - base.test.sh's `stale_repo`;
 - init.test.sh's `fresh`.
 
@@ -334,7 +342,8 @@ The cases' own removals stay as they are, outside `safe_rm`. Among them:
 
 - `rm -rf "$d/cfg"`, `"$T"` and `"$C/skills"` in install.test.sh;
 - `"$r/.orca"` and `rm "$HOME/.claude.json"` in init.test.sh;
-- `"$sk/…"` in install-keep.test.sh and install-config-dir.test.sh.
+- `"$sk/…"` in install-keep.test.sh and install-config-dir.test.sh;
+- `rm -rf "$nf"` in handoff.test.sh (:60 and :100), a dir from `temp_dir`.
 
 Each deletes a fixture inside a dir the harness built and checked, and none names a HOME whole. Case 7 keeps it that way.
 
@@ -400,8 +409,13 @@ These rules keep a regression from ever reaching the real `rm` or a path outside
 - The fixture redefines `wrap` and `stub` so they only record. The real ones write `> "$d/bin/$1"`, a shell redirect that no PATH stub can intercept; with an empty `$d` that is `/bin/<tool>`.
 - The sandbox cases run in link mode. Copy mode writes `$d/bin/ln` through the same kind of redirect. The fixture sets `links_ok=1` so link mode also runs where symlinks are missing.
 - There is no root skip. Under these rules a regression running as root still reaches only stubs.
-- A nested run.sh that might leave a process behind writes its output to a file, not a `$(...)`, so a stray fixture cannot hold the test open. Such a case waits for it with a bound, and on overrun KILLs it and any recorded pid still alive.
-- Case 13's nested run.sh inherits an exported `kill` function. It fakes only `kill -0`; every other call goes to `builtin kill` with the same arguments. So the only real signals are the ones run.sh sends to the fixture's own group.
+- A nested run.sh that might leave a process behind writes its output to a file, not a `$(...)`, so a stray fixture cannot hold the test open. Such a case waits for it with a bound, and on overrun KILLs run.sh's group. After run.sh has exited, a recorded pid gets a signal only as "Recorded pids" allows.
+- **Recorded pids.** Cases 6 and 13 record the fixture's shell pid, P, which is also its group id, and its background child's pid. A recorded pid still alive once run.sh has exited fails the case. Then:
+  - **The shell's pid P gets no signal.** A live P is either the fixture's shell or a process that took the number after the shell was reaped. A group check cannot tell them apart, since any group leader with pid P has group P. The shell needs no signal anyway: it ends once its child is gone. Case 6's shell waits only on its child, and case 13's waits on nothing.
+  - **The child is KILLed only while it is still in the fixture's group.** The test reads the child's group with `ps -o pgid= -p <pid>`, spaces stripped, and KILLs it only when that is P. A pid whose group cannot be read gets no signal, and neither does one in another group. Git Bash has no `ps -o`, as `nested_agent` in `bin/orca-lc` already notes, so there the child is never KILLed. In that case the test still fails, and a real leftover `sleep 47` ends on its own.
+
+  A reused child pid passes the check only if P has also been reused, as the group id of the process that took the child's pid.
+- Case 13's nested run.sh inherits an exported `kill` function. It fakes only `kill -0`; every other call goes to `builtin kill` with the same arguments. run.sh's real signals are a TERM and then a KILL, both to `-P`. Both reach the fixture's own group while it is alive. Its child ignores TERM, so the group still has a member when the KILL goes out, and a live group's id cannot be handed out again. After that KILL, run.sh sends no real signal.
 
 ### Cases
 
@@ -438,7 +452,7 @@ It asserts:
 - the fixture's marker is absent;
 - the stub log is clean.
 
-On failure the test KILLs any recorded pid that is still alive, so a regression leaves nothing running. The pattern follows `signal_gate` in gate.test.sh.
+On failure the test KILLs the recorded child only as "Recorded pids" allows, and never signals the shell's pid. The pattern came from `signal_gate` in gate.test.sh, which has no such check (see Risks).
 
 **Case 7: tree check.** It reads `tests/*.sh`, skipping its own file, which names the patterns. Comments count.
 
@@ -573,9 +587,19 @@ The sandbox's marker needs no case of its own: install.test.sh proves it. Withou
 
 - The nested run.sh inherits an exported `kill` function.
   - `kill -0 …` always succeeds, so the group never looks gone.
-  - Every other call appends `kill`, then one `kill<TAB><arg>` line per argument, to the log, with the log path baked in and builtins only. It then runs `builtin kill` with the same arguments.
+  - Every other call appends three things to the log, with the log path baked in and builtins only:
+    - a `kill` line;
+    - one `kill<TAB><arg>` line per argument;
+    - `kill<TAB>live` or `kill<TAB>gone`: whether `builtin kill -0` on its last argument succeeded just before.
+
+    It then runs `builtin kill` with the same arguments.
   - The function is defined and exported only in the subshell that execs the nested run.sh, so the test's own `kill` stays the builtin. The fixture inherits it too, and calls no `kill`.
-- The fixture body runs with `$k/stubs` and a `sleep` stub that runs the real one, as in case 6. It records `$$` and `$ORCA_TEST_ROOT`, starts a background `sleep 47`, records its pid, and ends normally. run.sh's leftover check then sees the group, through the fake `kill -0`, and runs `stop_running`.
+- The fixture body runs with `$k/stubs` and a `sleep` stub that runs the real one, as in case 6. It does these, then ends normally:
+  - records `$$` and `$ORCA_TEST_ROOT`;
+  - runs `trap '' TERM`, starts a background `sleep 47` and records its pid;
+  - runs `trap - TERM`.
+- The child starts with TERM already ignored, and an ignored signal stays ignored across `fork` and `exec`. So run.sh's TERM leaves it running, and the group stays alive until run.sh's KILL. `( trap '' TERM; exec sleep 47 ) &` would not do: before its trap ran, there would be a moment in which run.sh's TERM could still end it.
+- The fake `kill -0` alone makes run.sh's leftover check see the group and run `stop_running`. The child has two jobs: it keeps the group alive for the KILL, and its pid serves the check that nothing is left.
 - A second `sleep` stub goes on run.sh's own PATH, after `$k/rmonly` so the recording `rm` stays first. It sleeps 0.01s whatever it is asked, so run.sh's 200 polls take about two seconds instead of twenty. The test's bound does not rely on it.
 - The test starts run.sh as case 6 does: under `set -m`, in the background, with its output to `$k/out`. It waits for run.sh for up to 60s. On overrun it fails with "run.sh still running" and KILLs run.sh's group.
 
@@ -583,12 +607,12 @@ It asserts:
 
 - run.sh exits 1;
 - the output holds `run.sh: gave up on process group <shell pid>` and `run.sh: kept <root>`;
-- the log shows a TERM, then a KILL, each sent to `-<shell pid>`;
+- the log shows a TERM, then a KILL, each sent to `-<shell pid>` while that group was alive (`live`);
 - no `rm` names the root or a path in it, checked as in case 12;
 - the stub log is clean;
-- the recorded shell and child pids are gone. Nothing in run.sh checked that, so the test waits up to 5s for them. A pid still alive after that fails the case and is KILLed.
+- the recorded shell and child pids are gone. Nothing in run.sh checked that, so the test waits up to 5s for each. A pid still alive after that fails the case. The child is KILLed only as "Recorded pids" allows; the shell never is.
 
-Before the fix, run.sh polls forever. The case then fails at its own 60s bound and KILLs run.sh's group. Nothing is left running: run.sh's real TERM already ended the fixture's child. Both callers run the same routine, so this one case covers the signal path too, and case 6 still covers a normal stop.
+Before the fix, run.sh polls forever. The case then fails at its own 60s bound and KILLs run.sh's group. Nothing is left running: run.sh's real KILL already ended the fixture's child. Both callers run the same routine, so this one case covers the signal path too, and case 6 still covers a normal stop.
 
 ### `testFiles` cases (`tests/base.test.sh`)
 
@@ -608,6 +632,7 @@ Each case is written before its fix and seen failing, then passing after it:
 - Case 8 came before run.sh's refusal. Until that refusal landed, test-affected fork-bombed this branch, so the gate (`env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate`) ran it.
 - Case 7's widening and cases 9–12 came before their fixes, run through test-affected.
 - Case 13 comes before the bounded wait. Against the unbounded wait it must fail at its own bound and leave no process.
+- Case 13's `live` check comes before its child ignores TERM. With a child that does not ignore TERM, it must fail on the KILL's line: run.sh's TERM has already ended the child, so the KILL finds the group gone. The group checks in "Recorded pids" have no such step. They guard a KILL that only a regression reaches, and pid reuse cannot be forced.
 
 ## README
 
@@ -726,11 +751,32 @@ Two user decisions, taken after PR #350's local review, and what propose settled
 - Case 13 is written and seen failing before the fix: against the unbounded wait it fails at its own bound and leaves no process — propose, following the first round's order.
 - README stays as it is. Its sentence, that a signal stops the file's group before the temp root is removed, still holds: a group that is not stopped keeps the root — propose.
 
+### 2026-12-14: PR #350 local review round 2
+
+The user picked the recommended fix for each finding below. Propose settled how to carry them out.
+
+- Case 13 must never signal a process outside its fixture. The fixture's leftover child ignores TERM, so the fixture's group is still alive when run.sh's real KILL lands, and a live group's id cannot be handed out again. Before any KILL of a recorded pid, the test checks that the pid is still in the fixture's group (pgid = P). The test comment and design.md stop claiming that the only real signals are run.sh's own, to the fixture's group. This fixes the review's Blocker — user (PR #350 local review round 2, 2026-12-14).
+- Case 6 gets the same check before it KILLs a recorded pid. Risks records that gate.test.sh's `signal_gate` on main keeps the old pattern, and #351 follows it up; #347 does not touch that file — user (PR #350 local review round 2, 2026-12-14).
+- design.md states what a stop leaves, with no code change. A leftover stop keeps the file's pass or fail result. A run a signal interrupts exits 128+signal. A stop that gives up exits 1 through `keep_root` — user (PR #350 local review round 2, 2026-12-14).
+- Four text fixes ride along:
+  - design.md no longer says `temp_dir`'s dirs are never deleted one by one;
+  - the `$(new_repo)` count is now 43 calls in 23 files;
+  - case 13's comment gives the right reason the leftover check runs;
+  - temp-safety.test.sh's long header line is rewrapped.
+
+  — user (PR #350 local review round 2, 2026-12-14).
+- The round's other suggestions stay as they are, as the user chose in round 1 — user (PR #350 local review round 2, 2026-12-14).
+- The fixture runs `trap '' TERM` before it starts `sleep 47 &`, then `trap - TERM`, so the child starts with TERM ignored. The form `( trap '' TERM; exec sleep 47 ) &` leaves a moment, before the subshell's trap runs, in which run.sh's TERM could still end the child and free the group — propose, following the round's first decision.
+- The shell's recorded pid P gets no signal; only the child is KILLed, after the group check. A group check cannot tell the fixture's shell from any later group leader that takes the pid P. The shell needs no signal, since it ends once its child is gone — propose, following the round's first decision.
+- The group check reads `ps -o pgid= -p <pid>`. A pid whose group cannot be read gets no signal. That covers Git Bash, which has no `ps -o`, as `nested_agent` in `bin/orca-lc` already does — propose, following the round's first decision.
+- Case 13's red step is a `live` check. Before forwarding each signal, the fake `kill` logs whether its target group was alive, and the case expects `live` for both the TERM and the KILL. It is written and seen failing before the child ignores TERM. The group checks have no red step, since pid reuse cannot be forced — propose, following the handoff's request for a red step if a meaningful one exists.
+- The overrun KILL of run.sh's own group in cases 6 and 13 stays as it is, and Risks records its narrow window — propose, from the review's Should fix on case 6, which called it only a narrow race.
+
 ## Risks
 
 - **`set -m` portability.** `run_gate` already relies on `set -m` and group kills on Linux, macOS bash 3.2 and Git Bash. bash ≥3.1 has `printf -v`.
 - **stdin.** Test files now read stdin from `/dev/null`. Under `orca-lc gate` they already did; only a bare `tests/run.sh` at a terminal changes.
-- **TERM ignored.** A test that ignores TERM delays a stop by up to 10s, then gets KILLed. No test traps TERM, HUP or INT today.
+- **TERM ignored.** A test that ignores TERM delays a stop by up to 10s, then gets KILLed. No test file traps TERM, HUP or INT today. Case 13's nested fixture is the one exception: it starts a child with TERM ignored on purpose, and its nested run.sh KILLs it.
 - **A group that outlives its KILL.** run.sh gives up 10s after the KILL, names the group, keeps its root and exits 1. The stuck process stays; ending it is the user's call, and a process in D state may need its I/O to finish or a reboot. Nothing is deleted.
 - **A slow poll.** The limits count polls, so a slow fork stretches them: on Git Bash, 200 polls may outlast the 30s between the gate timeout's TERM and its KILL. That KILL then ends run.sh before its give-up line. The EXIT trap never runs, so the root is kept all the same.
 - **Processes outside the group.** The group kill does not reach processes that left the group: a `setsid`, or `orca-lc gate`'s own `set -m` group inside gate tests. `run_gate`'s trap forwards to its group, and the `setsid` tests clean up after themselves.
@@ -749,3 +795,5 @@ Two user decisions, taken after PR #350's local review, and what propose settled
   Accepted, not fixed in this change (PR #350 local review, 2026-12-14).
 - **A missing marker stops a file.** A `sandbox` that fails to write its marker stops the file, and a marker lost mid-case makes `one()`'s cleanup refuse and stop it too. That is a loud failure that leaves a temp dir behind, never a delete.
 - **#342's job dirs.** A parallel runner that deletes its job dirs with a bare `rm` would fail case 7. #342 must use `safe_rm` and mark each job dir.
+- **`signal_gate` on main.** Case 6's pattern came from `signal_gate` in gate.test.sh. That function still sends a TERM to the recorded pid it finds alive 3s after its signal (`kill "$(cat "$pf")"`), with no check that the pid is still the fixture's. On a host that hands pids out again quickly, it could reach a process outside its fixture. #347 does not touch gate.test.sh; follow-up issue #351.
+- **The overrun KILL.** On overrun, cases 6 and 13 KILL run.sh's group right after a `kill -0` found run.sh alive. Bash reaps a finished background job on its own, so the KILL could reach a stranger's group only if run.sh ended between those two builtins and its group id were handed out again at once. Not narrowed in this change.
