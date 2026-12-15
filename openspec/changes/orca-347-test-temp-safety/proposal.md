@@ -32,8 +32,8 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - refuses to start when `${TMPDIR:-/tmp}` does not resolve, and checks its own `mktemp -d`: the root must be a directory strictly inside the resolved TMPDIR;
   - marks its root and each file's dir with the token, and deletes them only through `safe_rm`. A refusal keeps the root and exits 1. There is no EXIT trap: the root goes only at the normal end and in the signal handler;
   - skips any argument that is not a `*.test.sh`, uncounted and never sourced, with `SKIP: <file> is not a test file`;
-  - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor runs the test, KILLs its group at once on a signal, and KILLs it again as its last act, so nothing the file left in its group outlives it;
-  - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor, removes its root and exits 128+signal.
+  - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor runs the test in the foreground, as one side of a pipeline, so the test keeps INT and QUIT at their default on bash 3.2 too. A watcher on the pipeline's other side KILLs the group at once on a signal to it, and the anchor KILLs the group again as its last act, so nothing the file left in its group outlives it;
+  - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor with `wait %%`, removes its root and exits 128+signal. Both of its waits are `wait %%`, so a finished anchor leaves the job table.
 - **`tests/lib.sh`**
   - refuses to start unless `$TMPDIR` is an existing directory and run.sh's env is set;
   - names the sandbox HOME `SANDBOX_HOME`;
@@ -48,13 +48,14 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - `one()` deletes its sandbox only through `safe_rm`, and the `links_ok` probe deletes nothing.
 - **New `tests/temp-safety.test.sh`** holds the regression tests. They run under recording stubs only, with the stub `rm` first on PATH, and cover:
   - `sandbox` with an unusable TMPDIR or a bad `mktemp` result, and a temp failure inside `$(new_repo)`;
-  - a runner ended by TERM, HUP or INT (case 6; its bounded waits are #352's);
+  - a runner ended by TERM, HUP or INT (case 6; its bounded waits are #352's). On bash 3.2 its INT round passes only because the anchor leaves the test's INT at its default;
   - a check of the tree: `$(mktemp` and `` `mktemp `` only in their helpers, and the guard line in every test file. Its HOME-`rm` and harness-`rm` rules go only if a behaviour test catches each of their mutations;
   - run.sh skipping a non-test file;
   - `safe_rm`'s refusals, `reset_home`, `guard` for HOME and `CLAUDE_CONFIG_DIR`, the markers and run.sh's refusal;
   - run.sh's own `mktemp -d` checks under a stub `mktemp`;
-  - the stop before the delete, and the anchor's final KILL, through a probe `rm` that asks whether the file still has a live process;
-  - run.sh refusing to start with TERM ignored.
+  - the stop before the delete, on TERM and on USR1, and the anchor's final KILL, through a probe `rm` that asks whether the file still has a live process;
+  - run.sh refusing to start with TERM ignored;
+  - a TERM the file sends to its own group, which the anchor turns into the group KILL.
 - **README Contributing** says the suite never deletes a HOME, what guards the real one, and only what the tree check checks.
 
 ## Requirements
@@ -63,7 +64,7 @@ The change has `skip_specs: true`, so the requirements it changes are written he
 
 ### Requirement: run.sh stops a file by KILL through the job table
 
-`tests/run.sh` SHALL start each test file's anchor under `set -m` and SHALL signal it only through `%%`, while the anchor is alive. The anchor SHALL refuse to run the file unless it leads its own process group, SHALL KILL its own group at once on a signal, and SHALL end with `kill -KILL 0`. Nothing SHALL wait on a timer, poll, or keep a pid.
+`tests/run.sh` SHALL start each test file's anchor under `set -m`, SHALL signal it only through `%%`, while the anchor is alive, and SHALL wait for it only with `wait %%`. The anchor SHALL refuse to run the file unless it leads its own process group, SHALL run the test in the foreground, SHALL KILL its own group at once on a signal to the group, and SHALL end with `kill -KILL 0`. Nothing SHALL wait on a timer, poll, or keep a pid.
 
 #### Scenario: a file leaves a process behind
 - **WHEN** a test file ends and leaves a background child in its group
@@ -71,7 +72,15 @@ The change has `skip_specs: true`, so the requirements it changes are written he
 
 #### Scenario: run.sh is signalled while a file runs
 - **WHEN** run.sh receives TERM while a test file runs
-- **THEN** it sends `kill -KILL %%`, waits for the anchor, and only then deletes its root
+- **THEN** it sends `kill -KILL %%`, waits for the anchor with `wait %%`, and only then deletes its root
+
+#### Scenario: a signal to the file's group
+- **WHEN** a test file sends TERM to its own group and has left a child that ignores TERM
+- **THEN** the anchor KILLs the group, the child included, before run.sh deletes the file's dir, and the file counts as a FAIL
+
+#### Scenario: INT at its default
+- **WHEN** a test file runs under run.sh, on bash 3.2 too
+- **THEN** the test starts with INT and QUIT at their default, as it would at a prompt
 
 #### Scenario: stop_file
 - **WHEN** a test file calls `stop_file`
@@ -157,7 +166,7 @@ Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$
   - A process that starts its own process group or session survives the stop: `orca-lc gate`'s own `set -m` group (`bin/orca-lc:159`) and `setsid` (`gate.test.sh:59`). #354 owns it.
   - A run.sh ended by an unlisted signal or by KILL keeps its root in TMPDIR.
   - `testFiles`, the filter in `orca-lc test-affected` itself: #301.
-  - gate.test.sh's `signal_gate`: #351. This change does not touch gate.test.sh.
+  - gate.test.sh's `signal_gate` (:57-66), which signals through a saved pid: #351. In gate.test.sh this change touches only :28, which makes `HERDR_STUB` with `temp_dir`, and the guard line.
   - temp-safety case 6's bounded waits, its signal to run.sh's pid and its overrun KILL: #352. They stay as they are here.
   - `install.sh`'s own unchecked `mktemp` calls. That is product code; a follow-up covers it.
   - Held by the user until this round is developed and reviewed: `clone-dirs` and the probe dir, `SANDBOX_HOME`, `sandbox`'s final HOME check, `reset_home`'s checks, `temp-safety.test.sh:8`'s wording, README's "never set TMPDIR", case 10's real PATH, design.md's length, the small simplifications and the PR body.

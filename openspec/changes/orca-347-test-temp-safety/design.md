@@ -1,4 +1,4 @@
-This is the design as built, with the decisions from Excalimbito's PR #350 review (2026-12-15) carried in. It describes one current design: where a later decision replaced an earlier one, only the current form appears below. "Decisions" at the end lists the decisions in force, each with who made it. Line numbers marked "base" are this change's base branch, the lines issue #347 cites. The others are this branch's as of 2026-12-15; the guard line moves most test files' lines down by one or two.
+This is the design as built, with the decisions from Excalimbito's PR #350 review (2026-12-15) and the fixes from the proposal review of the same day carried in. It describes one current design: where a later decision replaced an earlier one, only the current form appears below. "Decisions" at the end lists the decisions in force, each with who made it. Line numbers marked "base" are this change's base branch, the lines issue #347 cites. The others are this branch's as of 2026-12-15; the guard line moves most test files' lines down by one or two.
 
 ## Goal and rules
 
@@ -24,7 +24,7 @@ Under those rules sit the runner's fixes. A lost or bad temp dir stops the test 
 
 Before it makes its root, run.sh does these, in order. Each failure prints its line on stderr and exits 1.
 
-1. It refuses to start when TERM is ignored on entry: `run.sh: TERM is ignored on entry; not started`. The check is a probe, `"$BASH" -c 'kill -TERM $$; echo ignored'` with its stderr dropped: the child inherits run.sh's dispositions, so it prints `ignored` only when TERM is ignored. `trap -p TERM` cannot tell, because bash 3.2 prints nothing for a signal ignored on entry. Only TERM is checked: INT is ignored for any background start without job control, and HUP under `nohup`, and both are legitimate.
+1. It refuses to start when TERM is ignored on entry: `run.sh: TERM is ignored on entry; not started`. The check is a captured probe: `[ "$("$BASH" -c 'kill -TERM $$; echo ignored' 2>/dev/null)" = ignored ]`. The child inherits run.sh's dispositions, so it prints `ignored` only when TERM is ignored. The capture matters: run as a plain command, with only the child's stderr dropped, the probe makes run.sh print a `Terminated` job-status line on every run (scratch, bash 5.3 and 3.2). `trap -p TERM` cannot tell, because bash 3.2 prints nothing for a signal ignored on entry. Only TERM is checked: INT is ignored for any background start without job control, and HUP under `nohup`, and both are legitimate.
 2. It sources `safe-rm.sh`.
 3. `ORCA_TEST_REAL_HOME` is run.sh's own `HOME`, resolved through `resolve_dir`.
    - It is always run.sh's own: an inherited value is overwritten, so a caller cannot point it elsewhere.
@@ -71,22 +71,34 @@ For each file, run.sh makes `$root/<n>` and marks it. It then starts the file's 
 - `set -m`
 - `ORCA_TEST_TMP="$root/<n>" "$BASH" -c '<anchor>' _ "$here/lib.sh" "$f" "$root/<n>.ok" "<signal list>" </dev/null &`
 - `set +m`
-- `{ wait; } 2>/dev/null`
+- `{ wait %%; } 2>/dev/null`
 
 run.sh keeps no pid: `%%` names the anchor in the job table. `set -m` gives three things:
 
 - The anchor leads its own process group, so the group id is its pid. `$$` in the test file is the anchor's pid too, since `$$` in a subshell is the parent shell's. Every case subshell, every `$(...)` and every child the file starts is in that group, unless it moves itself out (#354).
-- The anchor starts with INT at its default. A job started without `set -m` ignores INT, and so do its children.
+- The anchor starts with INT and QUIT at their default. A job started without `set -m` ignores both, and so do its children.
 - stdin is `/dev/null`, so a file in a background group never stops on a terminal read. `run_gate` already gives `run.sh` `/dev/null`.
 
 The anchor does, in order:
 
 1. **It checks that it leads its group:** `kill -0 -- -$$`. A group with that id exists only if the anchor made it, since a process can join only a group that exists or one whose id is its own pid. Otherwise it prints `run.sh: <file> got no process group of its own; not run` and exits 1, so its `kill -KILL 0` can never reach run.sh's caller. The file then counts as a FAIL.
-2. **It traps each listed signal with `kill -KILL 0`**: its own group, itself included. It catches the signals rather than ignoring them, so the test it starts gets the default dispositions back.
-3. **It runs the test in the background and waits for it:** `( trap - INT QUIT; . lib.sh; cd "$TMPDIR" || exit 1; . "$f"; [ "$fails" = 0 ] && : > "$ok" ) &`, then `{ wait; } 2>/dev/null`. Bash runs a trap only after a foreground child returns, but `wait` returns as soon as a trapped signal arrives, so a signal to the group KILLs it at once. `trap - INT QUIT` undoes the ignore bash gives a background command without job control.
+2. **It traps each listed signal with `kill -KILL 0`**: its own group, itself included. It catches the signals rather than ignoring them: a subshell resets a caught signal to its default, so the test gets the default dispositions back.
+3. **It runs the test as the left side of a foreground pipeline, with a watcher on the right:**
+
+   ```
+   { { ( . "$lib"; cd "$TMPDIR" || exit 1; . "$f"; [ "$fails" = 0 ] && : > "$ok" ) >&3 2>&4 3>&- 4>&-; echo end; } |
+     { <a `kill -KILL 0` trap per listed signal>; read -r _; }
+   } 3>&1 4>&2 2>/dev/null
+   ```
+
+   - **INT and QUIT stay at their default for the test, on bash 3.2 too.** A pipeline element is not a background command. bash 3.2 ignores INT and QUIT in a background command started without job control, and there `trap - INT QUIT` cannot undo it; every process the test execs would inherit the ignore. Under a background-and-wait anchor, case 6's INT round got exit 0 instead of 130 on 3.2 (proposal review, should fix 1). Under this one it gets 130 on 5.3 and 3.2 (scratch).
+   - **The watcher makes the KILL immediate.** It sets the same traps as its first act, then waits in `read` on the pipe. Bash runs the anchor's own trap only after the pipeline returns, but a trapped signal interrupts `read` at once. So a listed signal to the group makes the watcher KILL the group at once, the anchor included, even while a test that ignores the signal runs on.
+   - **The anchor's trap holds the anchor until that KILL.** Without it, the anchor dies of the signal's default and run.sh's `wait %%` can return while the watcher's KILL is still to come. The anchor's trap also covers the moments before and after the pipeline.
+   - **Only `echo end` writes to the pipe.** The test's stdout and stderr are run.sh's, passed as fds 3 and 4, and the test gets neither fd 3 nor fd 4. So neither the test nor anything it leaves holds the pipe, and a test may use those fd numbers itself. When the test ends, the watcher reads `end` (or EOF, if the left side was killed) and the pipeline returns.
+   - **The pipeline's stderr is `/dev/null`.** No `Killed` or `Terminated` job-status line about the test's subshell or the watcher reaches the output.
 4. **Its last act is `kill -KILL 0`.** Whatever the file left behind in its group ends with the anchor. There is nothing to wait for and no grace to give: run.sh owns every temp dir, so a test has nothing of its own to clean up.
 
-Both waits drop stderr, so no `Killed` or `Terminated` job-status line reaches the output.
+run.sh's `wait %%` drops stderr too, so no job-status line about the anchor reaches the output either.
 
 After the anchor has gone:
 
@@ -95,9 +107,11 @@ After the anchor has gone:
 
 ### Stopping a file
 
-run.sh signals a file only through the job table, `%%`, and only while the anchor is alive. `%%` names the anchor until run.sh has waited for it; after that bash answers `no such job`. A group's id cannot be handed out again while the group has a member, and the anchor is one until the KILL ends it. So run.sh's signal always reaches the file's own group.
+run.sh signals a file only through the job table, `%%`. `%%` names the anchor from its start until run.sh's `wait %%` for it returns; after that bash answers `no such job`, so a stop between two files, or before the first, sends nothing. While the anchor is alive its group has a member, so the group's id cannot be handed out again, and run.sh's signal reaches the file's own group. run.sh starts no other job, so `%%` never names anything else.
 
-The stop is `kill -KILL %% 2>/dev/null`, then `{ wait; } 2>/dev/null`. It is the same KILL the anchor would send itself: no TERM first, no poll and no bound. A KILL cannot be caught, blocked or ignored, so `wait` returns once the anchor is dead.
+Both of run.sh's waits name the job: `wait %%`, never a bare `wait`. bash reaps a child in its SIGCHLD handler, and a job reaped before the `wait` that would report it stays in the job table with its stored group id. A bare `wait` leaves it there, and a later `kill %%` sends to that stored id, on bash 5.3 and 3.2 alike (scratch; strace on 5.3 shows the `kill` reaching the old group id and getting `ESRCH`). `wait %%` waits for that job by name and removes it from the table. The window that is left is described under Risks.
+
+The stop is `kill -KILL %% 2>/dev/null`, then `{ wait %%; } 2>/dev/null`. It is the same KILL the anchor would send itself: no TERM first, no poll and no bound. A KILL cannot be caught, blocked or ignored, so `wait %%` returns once the anchor is dead.
 
 **Signals.** run.sh traps each of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS, the catchable signals whose default ends a script. Each name is trapped on its own, as `on_signal <n>`, after `kill -l <name>` confirms the platform knows it, so a name one platform lacks sets no trap and prints nothing. The handler:
 
@@ -409,9 +423,9 @@ These rules keep a regression from ever reaching the real `rm` or a path outside
 - The fixture redefines `wrap` and `stub` so they only record. The real ones write `> "$d/bin/$1"`, a shell redirect that no PATH stub can intercept; with an empty `$d` that is `/bin/<tool>`.
 - The sandbox cases run in link mode. Copy mode writes `$d/bin/ln` through the same kind of redirect. The fixture sets `links_ok=1` so link mode also runs where symlinks are missing.
 - There is no root skip. Under these rules a regression running as root still reaches only stubs.
-- A nested run.sh that might leave a process behind writes its output to a file or a fifo, never a `$(...)`, so a stray fixture cannot hold the test open. Only case 6 waits with a bound and KILLs run.sh's group on overrun; those waits are #352's and stay as they are. Cases 14-17 wait on run.sh, on a fifo or on EOF, never on a bound.
+- A nested run.sh that might leave a process behind writes its output to a file or a fifo, never a `$(...)`, so a stray fixture cannot hold the test open. Only case 6 waits with a bound and KILLs run.sh's group on overrun; those waits are #352's and stay as they are. Cases 14-18 wait on run.sh, on a fifo or on EOF, never on a bound.
 - **Recorded pids.** Case 6 records the fixture's shell pid and its background child's pid. A recorded pid still alive once run.sh has exited fails the case. Nothing is signalled through a recorded pid: a leftover `sleep 47` ends on its own.
-- The harness uses no fds 6-9, so the cases may use them for their fifos. A nested run.sh and its files inherit them.
+- A test gets no fd above 2 from the harness: the anchor's fds 3 and 4 are closed for it. The cases use fds 6-9 for their fifos, and a nested run.sh and its files inherit them.
 
 ### Cases
 
@@ -436,7 +450,7 @@ The missing marker shows the stop reaches past the substitution. The case delibe
 **Case 6: runner signals.** It runs for each of TERM, HUP and INT:
 
 1. The fixture records `$$` and a background `sleep`'s pid, waits, and writes a marker after the wait.
-2. The test starts the nested run.sh in the background under `set -m`. Without job control a background job starts with INT ignored, and bash cannot trap a signal ignored on entry; `run_gate` has the same note.
+2. The test starts the nested run.sh in the background under `set -m`. Without job control a background job starts with INT ignored, and bash cannot trap a signal ignored on entry; `run_gate` has the same note. `set -m` can only keep INT at its default if the test itself has it there. On bash 3.2 that holds because the anchor runs the test as a pipeline element: under a background-and-wait anchor, the test started with INT ignored on 3.2, the nested run.sh inherited the ignore, and the INT round got exit 0 instead of 130 (proposal review, should fix 1). Under the pipeline anchor the round gets 130 on 5.3 and 3.2 (scratch).
 3. The test waits, bounded, for the pid file.
 4. It sends the signal to run.sh's pid only, as in the incident.
 5. It waits for run.sh, up to 20s.
@@ -553,19 +567,26 @@ Case number 13 is not reused.
 
 For each, the test asserts run.sh's message (`mktemp -d failed`, then `mktemp -d failed`, then `gave a dir outside`), exit 1, no `==` line, no `rm` in the log, and no marker in `$k/outside`. There is no empty-output shape: under the mutation it would mark `/` as `/.orca-test-dir`, and a test run as root would write it.
 
-**Case 15: the stop comes before the delete.** A probe `rm` first on the nested run.sh's PATH records its arguments, deletes nothing, and asks whether a fixture process is still alive:
+**Case 15: the stop comes before the delete.** A probe `rm` first on the nested run.sh's PATH records its arguments, deletes nothing, and asks whether a fixture process is still alive. The case runs twice: once with TERM and once with USR1, a signal outside TERM, HUP and INT.
 
-- The test holds a fifo pair: fd 9 read-write on `p1`, and fd 8 the read end of `P2` with no writer of its own.
-- The fixture's child opens `P2` for writing, prints `ready`, sends its output to `/dev/null`, then reads a line from fd 9, answers `alive` on `P2`, and reads again.
-- The probe `rm` checks it holds fds 8 and 9, sends `ping` on fd 9, and reads fd 8. A live child answers `alive`. A dead one has closed `P2`'s only writer, so the read ends at once on EOF: `none`.
-- run.sh's stdout and stderr go to a fifo `$k/out` that the test reads until `ready` or EOF. EOF means everything died before the fixture was ready: the case fails with `fixture never ready` and sends nothing. So nothing waits on a timer and nothing can hang.
-- Once `ready` is read, the test sends TERM to run.sh's pid alone (`kill -TERM %%` on a job started without `set -m`), waits for it, and reads the rest of `$k/out`. It holds `$k/out` open until run.sh has exited, so run.sh never gets a PIPE.
+- Each run makes its own fifos, `p1`, `P2` and `out`, under its own `$k`, so a `ping` or `bye` left in a fifo by one run never reaches the next run's child.
+- The test opens them as `exec 9<>p1; exec 7<>P2; exec 8<P2; exec 7>&-`. A plain `exec 8<P2` blocks until something opens `P2` for writing, which nothing would. Fd 7 holds a write end only for the open and is closed at once, so the test holds `P2`'s read end on fd 8 and no write end.
+- The fixture's child opens `P2` for writing, prints `ready`, and sends its output to `/dev/null`. It then reads lines from fd 9: `ping` gets `alive` on `P2`, and any other line ends it.
+- The probe `rm` checks it holds fds 8 and 9, sends `ping` on fd 9, and reads fd 8. A live child answers `alive`, and the probe prints `LIVE`. A dead one has closed `P2`'s only writer, so the read ends at once on EOF, and the probe prints `none`.
+- run.sh's stdout and stderr go to the fifo `out`, which the test reads until `ready` or EOF. EOF means everything died before the fixture was ready: the case fails with `fixture never ready` and sends nothing. So nothing waits on a timer and nothing can hang.
+- Once `ready` is read, the test sends the signal to run.sh's pid alone (`kill -<signal> %%` on a job started without `set -m`) and waits for it. It then sends `bye` on fd 9, reads the rest of `out`, and closes fds 8 and 9. It holds `out` open until run.sh has exited, so run.sh never gets a PIPE.
 
-It asserts exit 143, the probe's `none` for the root's `rm`, and no `LIVE` line.
+Each run asserts exit 128+signal (143 for TERM, and 128 plus `kill -l USR1` for USR1, 138 on Linux), the probe's `none` line for the root's `rm`, and no `LIVE` line. The `none` line is what the USR1 run checks: a run.sh that traps only TERM, HUP and INT still exits 138, because USR1's default ends it, but it never reaches the root's delete, so no `none` line is printed. Its file then runs on until the test's `bye` ends the child.
 
-**Case 16: the anchor KILLs what the file left.** The fixture leaves the same kind of child, started through `read -r _ < <(…)` so the file waits for `ready` before it ends and passes. The nested run.sh runs in the foreground with its output in a file; the probe `rm` runs at the file's own `safe_rm`. It asserts exit 0, `1/1 test files passed`, no `LIVE` line and no `Killed` or `Terminated` line. Without the anchor's final KILL the child is still there and answers `LIVE`, then ends after the next ping, so the mutation cannot hang the test. The test closes fds 8 and 9 after the case.
+The probe is a fifo ping, not `kill -0`. A KILLed process still answers `kill -0` until it is reaped, and the leftover is reaped by init, not by run.sh: in scratch a `kill -0` probe saw a dead child as alive in 4 of 40 runs on bash 3.2. Only live code answers `alive`, and a process's fds are closed when it dies, before it is reaped, so the fifo probe does not race the reap.
+
+**Case 16: the anchor KILLs what the file left.** The fixture leaves the same kind of child, started through `read -r _ < <(child)` so the file waits for `ready` before it ends and passes. The nested run.sh runs in the foreground with its output in a file; the probe `rm` runs at the file's own `safe_rm`. It asserts exit 0, `1/1 test files passed`, no `LIVE` line and no `Killed` or `Terminated` line. The test sends `bye` on fd 9 after run.sh has exited. Without the anchor's final KILL the child is still there at the delete and answers `LIVE`, then the `bye` ends it, so the mutation cannot hang the test. Each run of cases 16 and 18 makes fresh fifos and opens them as case 15 does, and the test closes fds 8 and 9 after it.
 
 **Case 17: TERM ignored on entry.** `( trap '' TERM; exec run.sh f.test.sh )`. It asserts exit 1, `TERM is ignored on entry`, no `==` line, no `rm` in the log, and no marker.
+
+**Case 18: a signal to the file's group from inside it.** The fixture leaves a child as in case 16, but one that runs `trap '' TERM` first, so TERM alone cannot end it. The file then runs `kill -TERM -- -$$`, which reaches every process in its group, and writes a marker after it. The nested run.sh runs in the foreground with its output in a file; the probe `rm` runs at the file's own `safe_rm`. It asserts exit 1, the file's FAIL line, `0/1 test files passed`, no marker and no `LIVE` line. Without a `kill -KILL 0` trap in the anchor or in its watcher, the anchor dies of the TERM before its last KILL, so the child is alive at the delete and answers `LIVE`; the test's `bye` then ends it.
+
+The children in cases 16 and 18 are shell functions, `child() { …; }`, started as `read -r _ < <(child)`. bash 3.2 cannot parse a `case` pattern without its opening `(` inside `<(…)` or `$(…)`: it stops with `syntax error near unexpected token ';;'`. A function, or the pattern written `(ping)`, parses on 3.2 (scratch). Case 15's `( … ) &` parses either way.
 
 ### Running the cases before their fixes
 
@@ -575,16 +596,18 @@ Each case is written before its fix and seen failing, then passing after it:
 - Case 8 came before run.sh's refusal. Until that refusal landed, test-affected fork-bombed this branch, so the gate (`env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate`) ran it.
 - Case 7's widening and cases 9–12 came before their fixes, run through test-affected.
 
-The cases Excalimbito's review changes or adds (tasks 12.2) fail first like this:
+The cases Excalimbito's review and the proposal review change or add (tasks 12.2) fail first like this:
 
 - case 8 on the counted `FAIL: not a test file`;
 - case 11 on the old `CLAUDE_CONFIG_DIR` check;
 - case 14 on Excalimbito's mutation, the mktemp checks replaced by `rr=$root`: shapes 1 and 2 fail on the message (`cannot mark`), shape 3 runs the file;
-- case 15 on the other mutation, `safe_rm` moved before the stop in the handler: the probe answers `LIVE`;
-- case 16 against the anchor without its last `kill -KILL 0`;
-- case 17 before the refusal.
+- case 15, both runs, on the other mutation, `safe_rm` moved before the stop in the handler: the probe answers `LIVE`;
+- case 15's USR1 run on run.sh trapping only TERM, HUP and INT: exit 138 with no `none` line for the root;
+- case 16 against the anchor without its last `kill -KILL 0`: `LIVE`;
+- case 17 before the refusal;
+- case 18 against the anchor with no `kill -KILL 0` trap in the anchor or in its watcher: `LIVE`.
 
-Cases 15 and 16 were run in scratch, on bash 5.3 and 3.2, against a toy runner of this shape: 30 to 60 runs each, all `none` with the fix and all `LIVE` with the mutation.
+Cases 15, 16 and 18 were run in scratch, on bash 5.3 and 3.2, against a toy runner of this shape with the pipeline anchor and fresh fifos for each run. With the fix: 30 runs of each case and of each of case 15's signals, all `none`, and case 18 never wrote its marker. Each mutation above: 5 runs on each version, all failing as listed. Neither of the anchor's two traps alone makes a mutation case 18 can see; Risks says why.
 
 ## README
 
@@ -615,7 +638,7 @@ The paragraph in Contributing, right after "Run the tests with `bash tests/run.s
   - traps INT and TERM but not HUP;
   - adds `tests/run.test.sh`.
 
-  A timeout kill is exactly what triggers this bug. Its rebase keeps the anchor, the signal list and the KILL before cleanup; its timeout, if the user's timer rule leaves it one, stops a file with `kill -KILL %%` and `wait`.
+  A timeout kill is exactly what triggers this bug. Its rebase keeps the anchor, the signal list and the KILL before cleanup; its timeout, if the user's timer rule leaves it one, stops a file with `kill -KILL %%` and `wait %%`.
 - **Both #342 and #296** name every fixture file their `tests/run.test.sh` passes to run.sh with a `.test.sh` ending. run.sh skips any other name.
 - **PR #325 (ORCA-302):** `lib.sh` env clearing, which keeps `ORCA_TEST_*`. It touches the lines next to the start checks.
 - **README line 173:** all three PRs edit it. The new paragraph goes after it, so the conflict is only one of adjacent lines.
@@ -692,7 +715,7 @@ User decisions taken after PR #350's local review, and what propose settled to c
 
 The user picked the recommended fix for each finding below. Propose settled how to carry them out.
 
-- Risks records that gate.test.sh's `signal_gate` on main keeps the old pattern, and #351 follows it up; #347 does not touch that file — user (PR #350 local review round 2, 2026-12-14).
+- Risks records that gate.test.sh's `signal_gate` on main keeps the old pattern, and #351 follows it up; #347 does not touch `signal_gate` — user (PR #350 local review round 2, 2026-12-14).
 - design.md states what a stop leaves. A file's own end keeps its pass or fail result. A run a signal interrupts exits 128+signal — user (PR #350 local review round 2, 2026-12-14).
 - Four text fixes ride along:
   - design.md no longer says `temp_dir`'s dirs are never deleted one by one;
@@ -719,28 +742,51 @@ The user picked the recommended fix for each finding below. Propose settled how 
 - run.sh's mktemp checks get a test with a stub `mktemp` in three shapes, and the stop before the delete gets a test with a recording `rm` that asks the running file whether it still lives. Each is shown failing on Excalimbito's mutation — user (Excalimbito's PR #350 review, should fix 7, 2026-12-15).
 - should fix 8 is answered by the timer rule: the poll is gone — user (Excalimbito's PR #350 review, should fix 8, 2026-12-15).
 - Case 7 keeps the `$(mktemp` rule, adds the backtick form and the guard-line check, and drops the home-rm and harness-rm rules, the tracker and the samples, each only if a behaviour test catches its mutations. README says only what is checked; deletes through `safe_rm` stay an authors' rule — user (Excalimbito's PR #350 review, suggestion case 7, option A, 2026-12-15).
-- The TERM refusal probes with a child bash that sends itself TERM, since bash 3.2's `trap -p` prints nothing for a signal ignored on entry — propose, following should fix 1.
+- The TERM refusal probes with a child bash that sends itself TERM, since bash 3.2's `trap -p` prints nothing for a signal ignored on entry. The probe's output is captured and compared, so run.sh prints no `Terminated` line — propose, following should fix 1 and the proposal review's suggestion E.
 - Each signal name is trapped on its own after `kill -l` knows it, so a name one platform lacks sets no trap and prints nothing — propose, following should fix 3.
 - The anchor refuses to run a file unless `kill -0 -- -$$` finds its own group, and the file counts as a FAIL — propose, following blocker 1.
-- The anchor runs the test in the background and waits, and the test's subshell runs `trap - INT QUIT` first — propose, following the timer rule.
 - run.sh's checks run in this order: a missing file is a counted FAIL, then a non-test name is skipped. The summary adds `, K skipped` when K is above 0 — propose, following suggestion `testFiles`.
 - The guard line is each file's first line that is neither blank nor a comment, so header comments stay first — propose, following should fix 2.
 - Only `CLAUDE_CONFIG_DIR` may name a dir that does not exist yet, since install.test.sh :154, :163, :392 and :474 need it; HOME must exist — propose, following should fix 6.
 - Case 11's `CLAUDE_CONFIG_DIR` rows are `$d/x/../..`, `$d/y/../..` without `y`, the symlink out, the fake real HOME and a missing `$d/cfg` — propose, following should fix 6.
-- The new tests are cases 14-17; the fixture's readiness reaches the test through a fifo read until `ready` or EOF, never a bound, and case 13's number is not reused — propose, following should fix 7 and the timer rule.
+- The new tests are cases 14-18; the fixture's readiness reaches the test through a fifo read until `ready` or EOF, never a bound, and case 13's number is not reused — propose, following should fix 7, the timer rule and the proposal review's should fix 3.
 - Case 14 has no empty-output shape: under `rr=$root` it would write `/.orca-test-dir` as root — propose, following should fix 7.
 - The mutation list for case 7's dropped rules is tasks 12.10 — propose, following suggestion case 7.
 - The changed requirements are written in proposal.md's `## Requirements`, because the change has `skip_specs: true` — propose, following the handoff.
 - Decision lines that a later decision replaced are removed, not marked — propose, following the handoff ("do not add history").
 
+### 2026-12-15: the proposal review
+
+The proposal review of the same day raised four should-fix points and three suggestions on this design. Propose settled each one below; the line on `signal_gate` waits for the user's confirmation.
+
+- The anchor runs the test as the left side of a foreground pipeline, with a watcher on the right that traps each listed signal with `kill -KILL 0` and waits in `read` on the pipe. The test never runs in the background, so it keeps INT and QUIT at their default on bash 3.2, and no `trap - INT QUIT` is needed — propose, following the proposal review's should fix 1 and the timer rule.
+- Both of run.sh's waits are `wait %%`, never a bare `wait`, so a job bash reaped before the wait leaves the job table. The window that is left, from bash's reap of the anchor to its next `wait %%` or `kill -KILL %%`, is recorded in Risks and not closed: no check without a timer closes it — propose, following the proposal review's should fix 4.
+- The 2026-12-14 line on `signal_gate` is about that function, not the whole file. #347 changes gate.test.sh at two places only: :28 makes `HERDR_STUB` with `temp_dir`, and the guard line goes in as in every test file. `signal_gate` (:57-66), with its signals through a saved pid at :62-65, stays as it is for #351. The line now says `signal_gate` in place of "that file"; for the user to confirm — propose, following the proposal review's should fix 2.
+- Case 15 runs a second time with USR1, and new case 18 sends TERM to the file's group from inside it. 12.9 shows each failing on its mutation: run.sh trapping only TERM, HUP and INT, and the anchor with no trap in either of its two shells — propose, following the proposal review's should fix 3.
+- Cases 15, 16 and 18 make fresh fifos for each run, open them as `exec 9<>p1; exec 7<>P2; exec 8<P2; exec 7>&-`, and end their child with a `bye` on fd 9 after run.sh has exited — propose, following the proposal review's suggestion D.
+- `stop_file`'s KILL, the leader check and each of the anchor's two traps alone have no check that fails without them; Risks records them as defence in depth. 12.10's root-delete mutation is two mutations, one for each of run.sh's root deletes — propose, following the proposal review's suggestion F.
+
 ## Risks
 
-- **`set -m` portability.** `run_gate` already relies on `set -m` and group kills on Linux, macOS bash 3.2 and Git Bash. bash ≥3.1 has `printf -v`. On bash 5.3 and 3.2 (scratch), `%%` is valid right after `&`, and `kill %%` after `wait` says `no such job`. Git Bash and macOS were not run.
+- **`set -m` portability.** `run_gate` already relies on `set -m` and group kills on Linux, macOS bash 3.2 and Git Bash. bash ≥3.1 has `printf -v`. On bash 5.3 and 3.2 (scratch), `%%` is valid right after `&`, and `kill %%` after `wait %%` says `no such job`. Git Bash and macOS were not run.
 - **stdin.** Test files now read stdin from `/dev/null`. Under `orca-lc gate` they already did; only a bare `tests/run.sh` at a terminal changes.
-- **A process in uninterruptible sleep.** A KILL is pending until a member in D state finishes its syscall. `wait` returns when the anchor dies; the stuck member may outlive run.sh's delete of the file's dir for that one syscall.
-- **A finished job not yet reported.** On bash 5.3, `kill %%` on a job bash has reaped but not reported uses the stored group id. Reaching a stranger in that window would take the group id being handed out again between bash's reap and the next command.
-- **bash 3.2 keeps INT ignored.** On 3.2, `trap - INT` in the test's subshell does not undo the ignore bash gives a background command, so test processes there start with INT ignored. The only test that needs INT at its default, gate.test.sh's (:75-83), sets it with `env --default-signal=INT`.
+- **A process in uninterruptible sleep.** A KILL is pending until a member in D state finishes its syscall. `wait %%` returns when the anchor dies; the stuck member may outlive run.sh's delete of the file's dir for that one syscall.
+- **A finished job not yet reported.** bash reaps a child in its SIGCHLD handler, at any moment, and the job stays in the job table until a `wait` names it or bash reports it. `kill %%` on that job sends to its stored group id, on bash 5.3 and 3.2 alike (scratch; strace on 5.3 shows the `kill` reaching the old id and getting `ESRCH`). After a bare `wait` the entry stays, which is why run.sh's waits are `wait %%`. Even so, a window is left:
+  - at the start, from the reap to the `wait %%`, with only `set +m` between;
+  - in the handler, when the signal interrupts `wait %%` just as the anchor dies, until `kill -KILL %%`.
+
+  Reaching a stranger in that window takes every member of the group gone and its id handed out again to a new group leader, inside those few builtins. Linux hands pids out in order, so that means the pid counter wrapping round within the window. No check without a timer closes it: `jobs -r` before the kill is a check, then an act. Accepted (proposal review, should fix 4).
+- **INT and QUIT on bash 3.2.** bash 3.2 ignores INT and QUIT in a command it starts in the background without job control; `trap -` cannot undo that, and every process the command execs inherits it. So the anchor never starts the test in the background: as a pipeline element the test keeps both at their default on 3.2 and 5.3 (scratch). A later change that moves the test into a background command brings the ignore back, and only a 3.2 run shows it: on 5.x, case 6's INT round passes either way. gate.test.sh's INT block (:73-84) keeps its own `env --default-signal=INT`; this change does not touch it.
+- **A signal to the anchor's pid alone.** A listed signal sent to the anchor's pid, not to its group, is caught by the anchor's trap, which bash runs only after the pipeline returns. The KILL then waits until the test ends. Nothing sends one: run.sh sends only `kill -KILL %%`, and a signal to the group reaches the watcher too.
 - **The anchor KILLed alone.** A KILL sent to the anchor's pid alone, by something outside run.sh, ends it while the test runs on; run.sh then deletes the file's dir under it. The guard and `temp_dir` stop the file at its next temp step.
+- **Protections no case can fail.** Some protections have no check that fails when they go:
+  - `stop_file`'s KILL. With TERM in its place, cases 1–5 and 10 still pass: the TERM reaches the watcher, whose trap turns it into the group KILL. The KILL stays so that `stop_file` does not rest on the anchor's traps.
+  - The anchor's leader check. It fires only when run.sh starts the anchor without `set -m`. With the check gone as well, the anchor's `kill -KILL 0` would reach run.sh's own group and its caller, so the pair cannot be mutated safely in a test.
+  - Each of the anchor's two traps alone. Case 18 fails only when both go:
+    - With only the anchor's trap, the TERM ends the test and the watcher, the pipeline returns, and the anchor's deferred trap KILLs the group before run.sh's delete, so case 18 passes (5 of 5 runs, 5.3 and 3.2). The watcher's trap is what matters when the test does not end on the signal: in scratch, a test that caught the signal ran on to its end without the watcher's trap, and was KILLed at once with it.
+    - With only the watcher's trap, the anchor dies of the signal while the watcher's KILL is on its way, and run.sh's delete races that KILL: case 18 failed 1 run in 5 on 3.2 and none on 5.3.
+
+    A case that showed either trap missing would have to wait on a timer, or would hang under its mutation, so neither is written.
 - **Processes outside the group.** The group KILL does not reach a process that left the group: a `setsid` (`gate.test.sh:59`), or `orca-lc gate`'s own `set -m` group (`bin/orca-lc:159`). #354 owns it. `run_gate`'s trap forwards to its group, and the `setsid` tests clean up after themselves.
 - **A run.sh killed outside its list.** An unlisted signal or a KILL to run.sh keeps the root in TMPDIR. The anchor still KILLs its group when the test ends.
 - **Orphans after a group KILL.** The test's subshell and its children are reaped by init or a subreaper, not by run.sh. Case 6's "already gone when run.sh has exited" relies on that reaping being prompt; 600 scratch runs on bash 5.3 and 3.2 left no zombie.
@@ -758,5 +804,5 @@ The user picked the recommended fix for each finding below. Propose settled how 
   Accepted, not fixed in this change (PR #350 local review, 2026-12-14).
 - **A missing marker stops a file.** A `sandbox` that fails to write its marker stops the file, and a marker lost mid-case makes `one()`'s cleanup refuse and stop it too. That is a loud failure that leaves a temp dir behind, never a delete.
 - **#342's job dirs.** A parallel runner that deletes its job dirs with a bare `rm` breaks the authors' rule, and case 7 catches it only while the harness rule stays. #342 must use `safe_rm` and mark each job dir.
-- **`signal_gate` on main.** Case 6's pattern came from `signal_gate` in gate.test.sh. That function still sends a TERM to the recorded pid it finds alive 3s after its signal (`kill "$(cat "$pf")"`), with no check that the pid is still the fixture's. On a host that hands pids out again quickly, it could reach a process outside its fixture. #347 does not touch gate.test.sh; follow-up issue #351.
+- **`signal_gate` on main.** Case 6's pattern came from `signal_gate` in gate.test.sh (:57-66). That function still signals through a saved pid (:62-65): it sends a TERM to the recorded pid it finds alive 3s after its signal (`kill "$(cat "$pf")"`), with no check that the pid is still the fixture's. On a host that hands pids out again quickly, it could reach a process outside its fixture. #347 does not touch `signal_gate`; follow-up issue #351. In gate.test.sh, #347 changes only :28, which makes `HERDR_STUB` with `temp_dir`, and adds the guard line.
 - **The overrun KILL.** On overrun, case 6 KILLs run.sh's group right after a `kill -0` found run.sh alive. Bash reaps a finished background job on its own, so the KILL could reach a stranger's group only if run.sh ended between those two builtins and its group id were handed out again at once. #347 leaves it as it is; it is open in follow-up #352, which owns a better solution.
