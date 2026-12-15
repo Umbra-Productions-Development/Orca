@@ -109,7 +109,11 @@ The anchor does, in order:
    - **The pipeline's stderr is `/dev/null`.** No `Killed` or `Terminated` job-status line about the test's subshell or the watcher reaches the output.
 4. **Its last act is `kill -KILL 0`.** Whatever the file left behind in its group ends with the anchor. There is nothing to wait for and no grace to give: run.sh owns every temp dir, so a test has nothing of its own to clean up. At a file's own end the watcher's PIPE trap usually KILLs first; this line stays for a watcher KILLed alone after `ready` (Risks).
 
-run.sh's `wait %% 2>/dev/null` drops stderr too, so no job-status line about the anchor reaches the output either. The redirection sits on `wait` itself, a simple command, never on a `{ …; }` group around it. A trap handler inherits the redirections of a compound command the signal interrupts, so under `{ wait %%; } 2>/dev/null` the handler's own `safe_rm: refused …` and `run.sh: kept <root>` went to `/dev/null`. bash undoes a simple command's redirection before it runs the trap, so the handler writes on run.sh's own stderr, and the job-status lines stay hidden all the same (scratch, 5.3 and 3.2, the third proposal review). Case 21 shows it.
+run.sh's `wait %% 2>/dev/null` drops stderr too, so no job-status line about the anchor reaches the output either. The redirection sits on `wait` itself, a simple command, never on a `{ …; }` group around it. A trap handler inherits the redirections of a compound command the signal interrupts, so under `{ wait %%; } 2>/dev/null` the handler's own `safe_rm: refused …` and `run.sh: kept <root>` went to `/dev/null`. bash undoes a simple command's redirection before it runs the trap, so the handler writes on run.sh's own stderr (scratch, 5.3 and 3.2, the third proposal review). Case 21 shows it.
+
+The rule holds for every command run.sh can be inside when a signal lands, not only its waits: in run.sh and in every function it calls, `safe_rm` and `resolve_dir` among them, a redirection sits only on a simple command, never on a `{ …; }` group, a loop or any other compound command. `safe_rm` reads its marker's token with `read -r … 2>/dev/null < <marker>`. Under the group form, `{ read -r … < <marker>; } 2>/dev/null`, a TERM that landed at the marker's open, in a file's own delete, sent both of the handler's lines to `/dev/null` (the fourth proposal review, S6, strace on 5.3). The simple form keeps a failed open just as quiet.
+
+The job-status lines stay hidden, with one exception. A listed signal that reaches run.sh just as the anchor dies can make bash report the dead anchor, `<pid> Killed …`, on run.sh's own stderr before the handler's first command, outside every redirection run.sh holds. It showed in about 1 run in 100 (the fourth proposal review, S5) and is cosmetic: the handler still deletes the root and exits 128+signal. See Risks, "A finished job not yet reported".
 
 After the anchor has gone:
 
@@ -131,7 +135,9 @@ The stop is `kill -KILL %% 2>/dev/null`, then `wait %% 2>/dev/null`. It is the s
 3. runs `safe_rm "$root" "$base" || keep_root`;
 4. exits 128+signal: HUP 129, INT 130, TERM 143, and so on.
 
-The handler writes on run.sh's own stderr, since the signal interrupts a `wait` whose redirection is on the simple command (above). A refused root delete therefore prints `safe_rm: refused <root>: <reason>` and `run.sh: kept <root>` there and exits 1, as at the normal end (case 21).
+The handler runs inside whatever function the signal interrupted, and bash's locals are dynamic: a local of that function hides run.sh's own name of the same spelling. A signal at a file's own delete, `safe_rm "$root/<n>"`, runs the handler inside `safe_rm`. So `safe_rm`'s locals carry a `_safe_rm_` prefix, as `resolve_dir`'s and `temp_dir`'s do, and no function run.sh calls makes `root` or `base` local. With plain names, the handler's `$base` read `safe_rm`'s own `base`, which defaults to `ORCA_TEST_ROOT`: the root's delete was refused as `is not strictly under <root>`, and run.sh exited 1 (the fourth proposal review, should fix D; scratch, 5.3 and 3.2). Case 24 shows it.
+
+The handler writes on run.sh's own stderr, since no command run.sh can be inside when the signal lands carries a redirection on a compound command (above). A refused root delete therefore prints `safe_rm: refused <root>: <reason>` and `run.sh: kept <root>` there and exits 1, as at the normal end (case 21).
 
 The handler is needed because a signal reaches the file's group only when it is sent there:
 
@@ -158,6 +164,7 @@ The file holds two functions:
   - Its locals carry a `_resolve_dir_` prefix, as `temp_dir`'s do.
   - run.sh and `guard` use it too.
 - **`safe_rm <dir> [<base>]`** deletes `<dir>` only when every check below holds. `<base>` defaults to `ORCA_TEST_ROOT`.
+  - Its locals carry a `_safe_rm_` prefix. run.sh's signal handler can run inside it, and reads run.sh's own `root` and `base` (see "Signals").
 
 `safe_rm` makes its checks in this order, all before any `rm`. The first that fails gives the reason:
 
@@ -176,7 +183,7 @@ The file holds two functions:
    - `<dir>/.orca-test-dir` is not a symlink (`its .orca-test-dir is a symlink`);
    - it exists (`has no .orca-test-dir marker`);
    - it is a regular file (`its .orca-test-dir is not a regular file`);
-   - its first line (`read -r <`) is exactly `ORCA_TEST_TOKEN` (`its .orca-test-dir holds another token`).
+   - its first line, read with the simple command `read -r … 2>/dev/null <` (see "One process group per file: the anchor"), is exactly `ORCA_TEST_TOKEN` (`its .orca-test-dir holds another token`).
 
 Then it runs `rm -rf -- <resolved dir>` and returns rm's status.
 
@@ -487,7 +494,7 @@ These rules keep a regression from ever reaching the real `rm` or a path outside
 - The fixture redefines `wrap`, `wrap_at` and `stub` so they only record. The real ones write `$d/bin/<tool>` through a shell redirect that no PATH stub can intercept; with an empty `$d` that is `/bin/<tool>`.
 - The sandbox cases run in link mode. Copy mode calls `wrap_at` for `$d/bin/ln` directly, through the same kind of redirect; the redefinition records that call too. The fixture sets `links_ok=1` so link mode also runs where symlinks are missing.
 - There is no root skip. Under these rules a regression running as root still reaches only stubs.
-- A nested run.sh that might leave a process behind writes its output to a file or a fifo, never a `$(...)`, so a stray fixture cannot hold the test open. Only case 6 waits with a bound and KILLs run.sh's group on overrun; those waits are #352's and stay as they are. Cases 14-18 and 20-23 wait on run.sh, on a fifo or on EOF, never on a bound, and each ends under its own mutations in task 12.9. One mutation of the anchor would leave case 16 with no end: the test's stdin left on the pipe in place of `/dev/null`. It is not one of 12.9's (Risks, "Protections no case can fail"). Case 19's stand-in refuses a second entry, so a loop under its mutation ends in a FAIL.
+- A nested run.sh that might leave a process behind writes its output to a file or a fifo, never a `$(...)`, so a stray fixture cannot hold the test open. Only case 6 waits with a bound and KILLs run.sh's group on overrun; those waits are #352's and stay as they are. Cases 14-18 and 20-24 wait on run.sh, on a fifo or on EOF, never on a bound, and each ends under its own mutations in task 12.9. One mutation of the anchor would leave case 16 with no end: the test's stdin left on the pipe in place of `/dev/null`. It is not one of 12.9's (Risks, "Protections no case can fail"). Case 19's stand-in refuses a second entry, so a loop under its mutation ends in a FAIL.
 - **Recorded pids.** Case 6 records the fixture's shell pid and its background child's pid. A recorded pid still alive once run.sh has exited fails the case. Nothing is signalled through a recorded pid: a leftover `sleep 47` ends on its own.
 - A test gets no fd above 2 from the harness: the anchor's fds 3 and 4 are closed for it. The cases use fds 6-9 for their fifos, and a nested run.sh and its files inherit them.
 
@@ -686,6 +693,8 @@ On a test side that does not wait for `ready`, or on an anchor without the hands
 1. The fixture runs `set -- x x "$TMPDIR/none/ok" x` at its top level, with no `$TMPDIR/none`, and asserts nothing. The case asserts exit 0 and `1/1 test files passed`. An anchor that wrote `"$3"` after sourcing would try `$TMPDIR/none/ok`, fail, and count the file as a FAIL.
 2. The fixture runs `_anchor_ok=$k/elsewhere`, a path under the test's TMPDIR, at its top level, and asserts nothing. The assignment fails and ends the test's subshell, so no marker is written. The case asserts `readonly variable` in the output, the file's FAIL line, `0/1 test files passed`, exit 1, and no `$k/elsewhere`. With plain names in place of readonly ones, the assignment holds, the anchor writes `$k/elsewhere`, and the case sees that file.
 
+**Case 24: a signal at a file's own delete still deletes the root.** The fixture passes and leaves no process behind. The nested run.sh runs in the foreground with its output in a file, and a probe `rm` first on its PATH. The probe prints its arguments on stdout and deletes nothing. At its call for the file's dir, `$ORCA_TEST_ROOT/1`, it also sends `kill -TERM $PPID` once, as case 22's probe sends HUP, and a file `$k/sent` marks that the TERM was sent. The handler then runs inside the `safe_rm` that made that call. The case asserts exit 143, a probe line for `<root>/1`, exactly one probe line for `<root>`, and no `refused` or `kept` line. A `safe_rm` whose `base` hides run.sh's refuses the root as `is not strictly under <root>`: exit 1, both lines, and no probe line for the root. Nothing waits: the TERM is sent from inside the file's own delete, after the anchor has gone.
+
 ### Running the cases before their fixes
 
 Each case is written before its fix and seen failing, then passing after it:
@@ -710,7 +719,8 @@ The cases Excalimbito's review, the proposal reviews and the user's 2026-12-15 c
 - case 20 on a test side without its `read -r _`: the marker is written and the file passes. Case 20 also fails on the run.sh it is written against, which has no anchor yet;
 - case 21 on the run.sh it is written against, whose handler runs inside `{ wait "$pid"; } 2>/dev/null`: exit 1 with neither line in `out`. Its mutation is run.sh's `wait %% 2>/dev/null` put back as `{ wait %%; } 2>/dev/null`, with the same result;
 - case 22 on a handler without its first step: exit 129 and two probe lines for the root. The run.sh it is written against ignores HUP in its handler, so case 22 passes there;
-- case 23 on the run.sh it is written against, which writes `"$3"` after sourcing and binds no readonly name: both fixtures fail it. Its mutations are an anchor that writes `: > "$3"` after sourcing, which fails fixture 1, and an anchor whose first line binds plain names, which fails fixture 2.
+- case 23 on the run.sh it is written against, which writes `"$3"` after sourcing and binds no readonly name: both fixtures fail it. Its mutations are an anchor that writes `: > "$3"` after sourcing, which fails fixture 1, and an anchor whose first line binds plain names, which fails fixture 2;
+- case 24 on the run.sh it is written against, whose EXIT trap runs `safe_rm "$root" "$base"` inside the file's own `safe_rm` once the handler exits: exit 1 with `safe_rm: refused <root>: is not strictly under <root>` and `run.sh: kept <root>` (the fourth proposal review, on its copy of that run.sh). Its mutation is `safe_rm`'s `_safe_rm_base` named `base` again, with the same result.
 
 The old `wrap` goes into case 19's own call, never into lib.sh. In lib.sh it would write install.test.sh's wraps too, and the mutation run reaches install.test.sh: on a host whose PATH has an `rm` guard, its copy cases would loop as apply's run did. The first-candidate writer is safe in lib.sh: there install.test.sh's `rm` ends in the 126 line, not a loop. Case 19 has no red run on the tree before task 12.0: until the writer is in, any run that reaches install.test.sh can loop. Its red runs are the two mutations above and the scratch runs.
 
@@ -719,6 +729,8 @@ Cases 15, 16 and 18 were run in scratch, on bash 5.3 and 3.2, against a toy runn
 Cases 19 and 20 ran in scratch on bash 5.3.9 and 3.2.57, with the same results on each. Case 19 gave its three shapes under a prototype writer, 97 in shapes 1 and 2 under the old `wrap`, and 126 in shape 1 under the first-candidate writer. Case 20 gave the message and no marker under the handshake anchor, and the marker under a test side without its `read` and under a pipeline without the handshake.
 
 The shapes of cases 21-23 and of case 19's new shape and dir ran in scratch on bash 5.3.9 and 3.2.57, with the same results on each (the third proposal review and propose). A handler that refuses the root delete printed both lines under `wait %% 2>/dev/null`, and nothing under `{ wait %%; } 2>/dev/null` or the shape of the run.sh the cases are written against. A probe that sends HUP once at the root delete gave exit 143 and one root line with the ignore, and 129 and two lines without it. A top-level `set --` left the readonly anchor's marker in place and made a `"$3"` anchor's write fail. An assignment to `_anchor_ok` stopped the test with `readonly variable`, and with plain names it wrote the marker where the test pointed. A stub whose candidate path holds a `'` ran its candidate when written with `'\''`, and exited 2 on a syntax error when written raw.
+
+Case 24's shape ran in scratch on bash 5.3.9 and 3.2.57 (propose, after the fourth proposal review), against a toy of the design's run.sh with a probe that sends TERM at the file's own delete. With `safe_rm`'s locals prefixed, 30 of 30 runs on each version exited 143 with one probe line for the root and no `refused` line. With them plain, 30 of 30 exited 1 with the refusal and `kept`, and no probe line for the root.
 
 ## README
 
@@ -911,6 +923,14 @@ The third proposal review raised three should-fix points and four suggestions. P
 - The writer writes each candidate with its `'` escaped as `'\''`, and case 19's recording `rm` sits in a dir whose name holds a `'` — propose, following suggestion S2.
 - The PATH order in "The stub writer" is `$TMPDIR/bin`, then `$ORCA_SRC/bin`, and task 12.3 names its base as the merge-base with main, not a sha — propose, following suggestions S3 and S4.
 
+### 2026-12-15: the fourth proposal review
+
+The fourth proposal review raised one should-fix point and two suggestions. Propose fixed the should-fix point and took both suggestions; none changes a user decision.
+
+- `safe_rm`'s locals carry a `_safe_rm_` prefix, as `resolve_dir`'s and `temp_dir`'s do, and no function run.sh calls makes `root` or `base` local. A signal at a file's own delete runs the handler inside `safe_rm`, where a plain `base` hid run.sh's and the root's delete was refused. The prefix is the fix, not a new name in the handler: it keeps every trap that runs inside `safe_rm` reading run.sh's names, `root` included. New case 24 sends TERM from the probe at the file's own delete, and 12.9 lists its mutation. The fault predates the change, through the current run.sh's EXIT trap; the change owns the fix because it rewrites the handler — propose, following the fourth proposal review's should fix D.
+- A listed signal that reaches run.sh just as the anchor dies can print the anchor's `Killed` line on run.sh's stderr. design.md says so where the waits are described and in Risks. run.sh leaves the line: hiding it would take bash's own reports off run.sh's stderr for the whole loop — propose, following suggestion S5.
+- No command run.sh can be inside when a signal lands carries a redirection on a compound command, not only its waits. `safe_rm` reads its marker's token with the simple command `read -r … 2>/dev/null <` — propose, following suggestion S6.
+
 ## Risks
 
 - **`set -m` portability.** `run_gate` already relies on `set -m` and group kills on Linux, macOS bash 3.2 and Git Bash. bash ≥3.1 has `printf -v`. On bash 5.3 and 3.2 (scratch), `%%` is valid right after `&`, and `kill %%` after `wait %%` says `no such job`. Git Bash and macOS were not run.
@@ -921,6 +941,8 @@ The third proposal review raised three should-fix points and four suggestions. P
   - in the handler, when the signal interrupts `wait %%` just as the anchor dies, until `kill -KILL %%`.
 
   Reaching a stranger in that window takes every member of the group gone and its id handed out again to a new group leader, inside those few builtins. Linux hands pids out in order, so that means the pid counter wrapping round within the window. No check without a timer closes it: `jobs -r` before the kill is a check, then an act. Accepted (proposal review, should fix 4).
+
+  The second window can also be seen on run.sh's stderr. bash may report the dead anchor, `<pid> Killed …`, before the handler's first command, outside every redirection run.sh holds, and the handler's own `wait %%` then returns 127. It showed in 4 of 400 runs on 5.3.9 and 3 of 400 on 3.2.57 (the fourth proposal review, S5). The line is cosmetic, and run.sh leaves it: hiding it would mean keeping bash's own reports off run.sh's stderr for the whole loop, for example by writing run.sh's lines on a saved fd.
 - **INT and QUIT on bash 3.2.** bash 3.2 ignores INT and QUIT in a command it starts in the background without job control; `trap -` cannot undo that, and every process the command execs inherits it. So the anchor never starts the test in the background: as a pipeline element the test keeps both at their default on 3.2 and 5.3 (scratch), as long as run.sh has them there. A run.sh started with `&` by a script without job control hands both on ignored, and nothing in the anchor can undo that. A later change that moves the test into a background command brings the ignore back, and only a 3.2 run shows it: on 5.x, case 6's INT round passes either way. gate.test.sh's INT block (:73-84) keeps its own `env --default-signal=INT`; this change does not touch it.
 - **A signal to the anchor's pid alone.** A listed signal sent to the anchor's pid, not to its group, is caught by the anchor's trap, which bash runs only after the pipeline returns. The KILL then waits until the test ends. Nothing sends one: run.sh sends only `kill -KILL %%`, and a signal to the group reaches the watcher too.
 - **The watcher KILLed alone after `ready`.** A KILL sent to the watcher's pid alone, by something outside run.sh, once the test side has read `ready`, leaves the test running without the watcher. An INT the test catches is then KILLed only when the test ends, as under the previous risk. At the test's end no PIPE trap fires, and the anchor's last `kill -KILL 0` ends the group. The outcome is safe: run.sh waits for the anchor before any delete, so nothing is deleted under the running test; only the KILL is late. Nothing in the harness signals the watcher alone. Before `ready`, the same KILL makes the file a FAIL without running it (case 20).

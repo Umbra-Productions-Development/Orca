@@ -33,7 +33,7 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - marks its root and each file's dir with the token, and deletes them only through `safe_rm`. A refusal keeps the root, says why on run.sh's stderr, in the signal handler too, and exits 1. There is no EXIT trap: the root goes only at the normal end and in the signal handler;
   - skips any argument that is not a `*.test.sh`, uncounted and never sourced, with `SKIP: <file> is not a test file`;
   - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor binds its arguments to readonly names on its first line, so a test cannot move the path its marker goes to. The anchor runs the test in the foreground, as one side of a pipeline, so the test keeps INT and QUIT at their default on bash 3.2 too, when run.sh itself has them there. A watcher on the pipeline's other side sets its traps and writes `ready` before the test starts: the test side starts the test only once it has read `ready`, and a watcher gone before that makes the file a FAIL without running it. The watcher KILLs the group at once on a signal to it and when the test side ends, and the anchor KILLs the group again as its last act, so nothing the file left in its group outlives it;
-  - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor with `wait %%`, removes its root and exits 128+signal. Its handler ignores every listed signal first, so a repeat cannot run it twice. Both of its waits are `wait %% 2>/dev/null`, so a finished anchor leaves the job table, and the redirection on the simple command leaves the handler run.sh's own stderr.
+  - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor with `wait %%`, removes its root and exits 128+signal. Its handler ignores every listed signal first, so a repeat cannot run it twice. Both of its waits are `wait %% 2>/dev/null`, so a finished anchor leaves the job table. In run.sh and `safe_rm` a redirection sits only on a simple command, so the handler writes on run.sh's own stderr wherever the signal lands. `safe_rm`'s locals carry a prefix, so a handler run inside it, at a file's own delete, reads run.sh's own root and base. A signal that lands just as the anchor dies can still print bash's `Killed` line for it.
 - **`tests/lib.sh`**
   - refuses to start unless `$TMPDIR` is an existing directory and run.sh's env is set;
   - names the sandbox HOME `SANDBOX_HOME`;
@@ -62,6 +62,7 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - a watcher gone before `ready`, which makes the file a FAIL without running it;
   - a refused root delete in the signal handler, whose two lines reach run.sh's stderr;
   - a repeated signal while the handler runs, which runs it once;
+  - a signal at a file's own delete, which still deletes the root;
   - a test that runs `set --` or assigns the anchor's names, which cannot move the marker;
   - the writer refusing a name that is not a shell name, and a candidate whose path holds a `'`.
 - **README Contributing** says the suite never deletes a HOME, what guards the real one, and only what the tree check checks.
@@ -132,7 +133,7 @@ Each stub that hands a call on to a real tool and runs on a PATH of stubs, in in
 
 ### Requirement: run.sh handles every listed fatal signal
 
-`tests/run.sh` SHALL trap each of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS that the platform knows, with one handler that ignores repeats, stops the running file, deletes the root and exits 128+signal. It SHALL refuse to start when TERM is ignored on entry.
+`tests/run.sh` SHALL trap each of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS that the platform knows, with one handler that ignores repeats, stops the running file, deletes the root and exits 128+signal. The handler SHALL delete the root wherever the signal lands, a file's own delete included. It SHALL refuse to start when TERM is ignored on entry.
 
 #### Scenario: a listed signal
 - **WHEN** run.sh receives USR1 while a file runs
@@ -141,6 +142,10 @@ Each stub that hands a call on to a real tool and runs on a PATH of stubs, in in
 #### Scenario: a repeat while the handler runs
 - **WHEN** run.sh receives HUP while its handler for TERM deletes the root
 - **THEN** the handler runs once: the root is deleted once and run.sh exits 143
+
+#### Scenario: a signal at a file's own delete
+- **WHEN** run.sh receives TERM while it deletes a finished file's dir
+- **THEN** it deletes its root and exits 143, with no `refused` or `kept` line
 
 #### Scenario: TERM ignored on entry
 - **WHEN** run.sh starts with TERM ignored
