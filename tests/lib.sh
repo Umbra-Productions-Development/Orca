@@ -28,13 +28,15 @@ assert_not_contains() { if grep -qF -- "$2" <<<"$1"; then fail "${3:-'$2' unexpe
 assert_status() { [ "$1" = "$2" ] || fail "${3:-exit $1, expected $2}"; }
 
 # stop_file <reason>: setup the rest of the file relies on failed (#347), so the whole file stops, not just the case.
-# The FAIL line goes to stderr: stdout may be a $(...) that dies with the file. $$ is the file's shell in every
-# subshell, and under run.sh that shell leads its process group, so one kill ends the file, its case subshells and
-# the substitution this runs in. When the file is not its own group the kill finds no group, and exit 1 is the
-# fallback. Builtins only: the temp-safety fixtures run it with a PATH of stubs alone.
+# The FAIL line goes to stderr: stdout may be a $(...) that dies with the file. Under run.sh, $$ in the file is the
+# anchor's pid, which is the file's group id, and the anchor is alive waiting on the test, so that id cannot have
+# been handed out again. One KILL ends the test, its subshells, anything it left and the anchor, from inside a
+# $(...) too; no .ok is written, so run.sh counts the file as a FAIL. Outside run.sh, a caller that leads its own
+# group has that group KILLed; otherwise the kill fails and exit 1 ends the shell or subshell that called it.
+# Builtins only: the temp-safety fixtures run it with a PATH of stubs alone.
 stop_file() {
   printf '  FAIL: %s; stopping this test file\n' "$1" >&2
-  kill -TERM -- "-$$" 2>/dev/null
+  kill -KILL -- "-$$" 2>/dev/null
   exit 1
 }
 
