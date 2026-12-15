@@ -119,10 +119,12 @@ for sig in TERM HUP INT; do
   clean_log "$sig"
 done
 
-# Case 7: every temp dir goes through temp_dir, no rm names a whole HOME, and every harness delete goes through
-# safe_rm. In tests/*.sh but this file, which names the patterns: "$(mktemp" stands only in lib.sh's temp_dir and
-# run.sh's root; no rm command has a whole HOME as an argument; and in run.sh, lib.sh, install-lib.sh and
-# safe-rm.sh, an rm command with a $ in its arguments stands only in safe_rm. Comments count.
+# Case 7: every temp dir goes through temp_dir, every test file starts with the guard line, no rm names a whole
+# HOME, and every harness delete goes through safe_rm. In tests/*.sh but this file, which names the patterns:
+# "$(mktemp" or "`mktemp" stands only at lib.sh's line in temp_dir and run.sh's root line; no rm command has a whole
+# HOME as an argument; and in run.sh, lib.sh, install-lib.sh and safe-rm.sh, an rm command with a $ in its arguments
+# stands only in safe_rm. In each tests/*.test.sh, this file included, the first line that is neither blank nor a
+# comment is the guard line. Comments count.
 # where: file:line:function:text for each line, function being the one whose body holds the line, as a "name() {"
 # line and a "}" at column 0, or a body closed on its own line, tell.
 where() { awk '
@@ -133,8 +135,20 @@ where() { awk '
   grep -v '^temp-safety\.test\.sh:'; }
 # hits <string>: where's lines whose text holds <string>.
 hits() { where | awk -v s="$1" '{ t = $0; sub(/^[^:]*:[^:]*:[^:]*:/, "", t) } index(t, s)'; }
-bad=$(hits '$(mktemp' | grep -vE '^lib\.sh:[0-9]+:temp_dir:|^run\.sh:[0-9]+::root=\$\(mktemp -d\)$')
-[ -z "$bad" ] || fail "\$(mktemp outside temp_dir; use temp_dir <var> from lib.sh:
+bad=$({ hits '$(mktemp'; hits '`mktemp'; } | awk '!seen[$0]++' |
+  grep -vE '^lib\.sh:[0-9]+:temp_dir:[[:space:]]*_temp_dir_v=\$\(mktemp -d\); _temp_dir_s=\$\?$|^run\.sh:[0-9]+::root=\$\(mktemp -d\)$')
+[ -z "$bad" ] || fail "\$(mktemp or \`mktemp outside temp_dir; use temp_dir <var> from lib.sh:
+$bad"
+# The guard line, exact, as the first line of each test file that is neither blank nor a comment.
+read -r guard_line <<'EOF'
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+EOF
+bad=
+for t in "$ORCA_SRC"/tests/*.test.sh; do
+  first=$(awk '!/^[[:space:]]*(#|$)/ { print; exit }' "$t")
+  [ "$first" = "$guard_line" ] || bad+="${t##*/}: $first"$'\n'
+done
+[ -z "$bad" ] || fail "the guard line is not the first line that is neither blank nor a comment in:
 $bad"
 # flagged <matcher> [<file ERE>]: where's lines, of the files whose name matches <file ERE> when given, whose text
 # <matcher> flags. A matcher reads lines on stdin and prints the ones it flags, judging each line alone, so a text
@@ -209,19 +223,34 @@ EOF
 $bad"
 fi
 
-# Case 8: run.sh runs only *.test.sh files. test-affected once handed it run.sh itself, which sourced as a test ran
-# run.sh again on the same arguments until fork failed. A plain file and a *.test.sh link to it (where symlinks
-# work) are refused unsourced: each writes the marker if sourced. A passing f.test.sh still runs. None of the inputs
-# is run.sh, so a regression cannot recurse.
+# Case 8: run.sh skips a file that is not a test. test-affected once handed it run.sh itself, which sourced as a
+# test ran run.sh again on the same arguments until fork failed. A plain file and a *.test.sh link to it (where
+# symlinks work) each get a SKIP line at column 0, no "==" line and no count, and are never sourced: each writes the
+# marker if sourced. A passing f.test.sh still runs. Skips alone pass; a bare run.sh that finds no test file fails.
+# None of the inputs is run.sh, so a regression cannot recurse.
 kit c8; fixture '' ':'
-echo ": > '$k/mark'" > "$k/plain.sh"; refused=("$k/plain.sh")
-ln -s "$k/plain.sh" "$k/lnk" 2>/dev/null && [ -L "$k/lnk" ] && mv "$k/lnk" "$k/link.test.sh" && refused+=("$k/link.test.sh")
-nest "${refused[@]}" "$k/f.test.sh"
-assert_status "$st" 1 "not a test file: run.sh exited $st, expected 1"
-for f in "${refused[@]}"; do assert_contains "$out" "  FAIL: not a test file: $f" "not a test file: $f was not refused"; done
-[ ! -e "$k/mark" ] || fail "not a test file: a refused file was sourced"
-assert_contains "$out" "1/$((${#refused[@]} + 1)) test files passed" "not a test file: f.test.sh did not pass alone"
-clean_log "not a test file"
+echo ": > '$k/mark'" > "$k/plain.sh"; skipped=("$k/plain.sh")
+ln -s "$k/plain.sh" "$k/lnk" 2>/dev/null && [ -L "$k/lnk" ] && mv "$k/lnk" "$k/link.test.sh" && skipped+=("$k/link.test.sh")
+nest "${skipped[@]}" "$k/f.test.sh"
+assert_status "$st" 0 "skip: run.sh exited $st, expected 0: $out"
+for f in "${skipped[@]}"; do
+  grep -qxF -- "SKIP: $f is not a test file" <<<"$out" || fail "skip: no 'SKIP: $f is not a test file' line in: $out"
+  assert_not_contains "$out" "== ${f##*/}" "skip: $f got an '==' line: $out"
+done
+grep -qxF -- "1/1 test files passed, ${#skipped[@]} skipped" <<<"$out" ||
+  fail "skip: no '1/1 test files passed, ${#skipped[@]} skipped' line in: $out"
+[ ! -e "$k/mark" ] || fail "skip: a skipped file was sourced"
+nest "$k/plain.sh"
+assert_status "$st" 0 "skip alone: run.sh exited $st, expected 0: $out"
+grep -qxF -- "0/0 test files passed, 1 skipped" <<<"$out" ||
+  fail "skip alone: no '0/0 test files passed, 1 skipped' line in: $out"
+[ ! -e "$k/mark" ] || fail "skip alone: the skipped file was sourced"
+mkdir "$k/bare"; cp "$ORCA_SRC/tests/run.sh" "$ORCA_SRC/tests/safe-rm.sh" "$k/bare/"
+PATH="$k/rmonly:$PATH" "$k/bare/run.sh" > "$k/out" 2>&1; st=$?; out=$(cat "$k/out")
+assert_status "$st" 1 "bare run: run.sh exited $st, expected 1: $out"
+assert_contains "$out" "  FAIL: no such file: " "bare run: no 'FAIL: no such file' in: $out"
+grep -qxF -- "0/1 test files passed" <<<"$out" || fail "bare run: no '0/1 test files passed' line in: $out"
+clean_log "skip"
 
 # Case 9: safe_rm deletes a dir strictly under the root that holds the run's marker, and refuses every other path
 # before any rm. The fixture builds its own root, token and fake real HOME (two levels inside the root) with the
@@ -320,30 +349,42 @@ kit c10-empty
 fixture '' "d=; reset_home; : > '$k/mark'"; nest
 stops "reset_home, d empty" "reset_home: no sandbox dir: d=''"
 
-# Case 11: guard refuses a HOME that is the real HOME, a dir above it, a dir outside $d or a symlink in $d to one,
-# so install.sh never runs there; HOME=$d/home/ passes. The fake real HOME and the dir above it lie inside $d, so
-# each refusal is the HOME check's own. The fixture's install.sh only records its HOME, with builtins, and inst's
-# cat passes through to the real one.
+# Case 11: guard refuses a HOME or a CLAUDE_CONFIG_DIR that is the real HOME, a dir above it, a dir outside $d or a
+# symlink in $d to one, so install.sh never runs there; HOME=$d/home/ passes, and so does a config dir $d/cfg that
+# does not exist yet. A config dir is resolved through its nearest existing dir, and a . or .. past that dir is
+# refused. The fake real HOME and the dir above it lie inside $d, so each refusal is guard's own check. The
+# fixture's install.sh only records its HOME and CLAUDE_CONFIG_DIR, with builtins, and inst's cat passes through to
+# the real one.
 kit c11; wrap_at "$k/stubs/cat" cat
 fixture "$(cat <<'EOF'
-temp_dir d; mkdir -p "$d/home" "$d/bin" "$d/src" "$d/up/home" "$TMPDIR/out"
+temp_dir d; mkdir -p "$d/home" "$d/bin" "$d/src" "$d/up/home" "$d/x" "$TMPDIR/out"
 ORCA_TEST_REAL_HOME=$d/up/home SRC=$d/src
-printf 'echo "$HOME" >> "%s"\n' "$k/ran" > "$SRC/install.sh"
+printf 'printf "%%s|%%s\\n" "$HOME" "${CLAUDE_CONFIG_DIR:-}" >> "%s"\n' "$k/ran" > "$SRC/install.sh"
 links=0; ln -s "$TMPDIR/out" "$d/out" 2>/dev/null && [ -L "$d/out" ] && links=1
 printf '%s\n%s\n' "$d" "$links" > "$k/paths"
 EOF
 )" "$(cat <<'EOF'
 for h in "$d/up/home" "$d/up" "$TMPDIR/out" "$d/home/"; do ( HOME=$h inst ); done
 [ "$links" = 0 ] || ( HOME=$d/out inst )
+for c in "$d/x/../.." "$d/y/../.." "$d/up/home" "$d/cfg"; do ( HOME=$d/home/ CLAUDE_CONFIG_DIR=$c inst ); done
+[ "$links" = 0 ] || ( HOME=$d/home/ CLAUDE_CONFIG_DIR=$d/out inst )
 EOF
 )"; nest
 d='' links=0; { read -r d; read -r links; } < "$k/paths"
-for r in "the real HOME: $d/up/home" "above the real HOME: $d/up" "outside the sandbox: ${d%/*}/out"; do
-  assert_contains "$out" "  FAIL: guard: HOME is $r" "guard: no 'FAIL: guard: HOME is $r' in: $out"
+for r in "HOME is the real HOME: $d/up/home" "HOME is above the real HOME: $d/up" \
+  "HOME is outside the sandbox: ${d%/*}/out" "CLAUDE_CONFIG_DIR is above the real HOME: $d/x/../.." \
+  "CLAUDE_CONFIG_DIR has . or .. past its nearest existing dir: $d/y/../.." \
+  "CLAUDE_CONFIG_DIR is the real HOME: $d/up/home"; do
+  assert_contains "$out" "  FAIL: guard: $r" "guard: no 'FAIL: guard: $r' in: $out"
 done
-[ "$links" = 0 ] || assert_contains "$out" "  FAIL: guard: HOME is outside the sandbox: $d/out" \
-  "guard: no 'FAIL: guard: HOME is outside the sandbox: $d/out' in: $out"
-assert_eq "$(cat "$k/ran" 2>/dev/null)" "$d/home/" "guard: install.sh ran with HOME: $(cat "$k/ran" 2>/dev/null)"
+if [ "$links" = 1 ]; then
+  for n in HOME CLAUDE_CONFIG_DIR; do
+    assert_contains "$out" "  FAIL: guard: $n is outside the sandbox: $d/out" \
+      "guard: no 'FAIL: guard: $n is outside the sandbox: $d/out' in: $out"
+  done
+fi
+assert_eq "$(cat "$k/ran" 2>/dev/null)" "$d/home/|"$'\n'"$d/home/|$d/cfg" \
+  "guard: install.sh ran other than twice, with HOME=$d/home/ and no config dir, then with $d/cfg: $(cat "$k/ran" 2>/dev/null)"
 clean_log "guard"
 
 # Case 12: run.sh marks its root and each file's dir with the run's token, and when a file's dir holds another token
@@ -365,6 +406,139 @@ assert_contains "$out" "run.sh: kept $R" "run.sh refusal: no 'run.sh: kept $R' i
 gone=$(awk -F'\t' -v r="$R" '$1 == "rm" && index($2, r) == 1' "$k/log")
 [ -n "$R" ] && [ -z "$gone" ] || fail "run.sh refusal: an rm named the root or a dir in it ('$R'): $gone"
 clean_log "run.sh refusal"
+
+# Case 14: run.sh checks its own mktemp -d. A stub mktemp on its PATH, after the recording rm, with TMPDIR=$k/tmp,
+# exits 1 printing a dir that does not exist, prints a regular file in TMPDIR, or prints a dir outside TMPDIR. Each
+# stops run.sh with its message and exit 1 before any file runs and before any rm, and marks nothing. There is no
+# empty shape: with the checks gone it would mark /.
+for shape in gone file outside; do
+  kit "c14-$shape"; mkdir "$k/tmp" "$k/mk" "$k/outside"; : > "$k/tmp/afile"
+  case $shape in
+    gone) mkstub "$k/mk/mktemp" "echo '$k/gone'; exit 1"; want="run.sh: mktemp -d failed";;
+    file) mkstub "$k/mk/mktemp" "echo '$k/tmp/afile'"; want="run.sh: mktemp -d failed";;
+    outside) mkstub "$k/mk/mktemp" "echo '$k/outside'"; want="run.sh: mktemp -d gave a dir outside ";;
+  esac
+  echo ": > '$k/mark'" > "$k/f.test.sh"
+  TMPDIR=$k/tmp PATH="$k/rmonly:$k/mk:$PATH" "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" > "$k/out" 2>&1; st=$?
+  out=$(cat "$k/out")
+  assert_status "$st" 1 "run.sh's mktemp, $shape: exited $st, expected 1: $out"
+  assert_contains "$out" "$want" "run.sh's mktemp, $shape: no '$want' in: $out"
+  [ "$shape" != outside ] || assert_contains "$out" ": $k/outside" "run.sh's mktemp, outside: $k/outside not named: $out"
+  if grep -q '^== ' <<<"$out"; then fail "run.sh's mktemp, $shape: a file ran: $out"; fi
+  if grep -qx rm "$k/log"; then fail "run.sh's mktemp, $shape: an rm ran: $(cat "$k/log")"; fi
+  [ ! -e "$k/mark" ] || fail "run.sh's mktemp, $shape: the file ran"
+  [ ! -e "$k/outside/.orca-test-dir" ] || fail "run.sh's mktemp, $shape: run.sh marked $k/outside"
+done
+
+# probe [<dir> <signal>]: $k/probe/rm, a recording rm that deletes nothing and asks whether the fixture's child is
+# alive. It sends "ping" on fd 9 and reads fd 8, whose only writer is the live child, which answers "alive"; a dead
+# child has closed it, so the read ends on EOF. It prints "probe: rm <dir>: LIVE" or "probe: rm <dir>: none" on its
+# stdout, which is run.sh's, never on stderr, <dir> being "root" or "root/<n>" for run.sh's own deletes, and "no fds
+# 8 and 9" in place of the answer when it does not hold them. With <dir> and <signal>, at its first call for <dir> it
+# also sends <signal> to its parent, run.sh, once: $k/sent marks it sent. A fifo ping, not kill -0: a KILLed process
+# answers kill -0 until it is reaped.
+probe() { mkdir "$k/probe"; mkstub "$k/probe/rm" "log='$k/log' sent='$k/sent' at='${1-}' sig='${2-}'
+$(cat <<'EOF'
+echo rm >> "$log"; last=; for a in "$@"; do printf 'rm\t%s\n' "$a" >> "$log"; last=$a; done
+case $last in "$ORCA_TEST_ROOT") what=root;; "$ORCA_TEST_ROOT"/*) what=root/${last#"$ORCA_TEST_ROOT"/};; *) what=$last;; esac
+if { true >&8 && true >&9; } 2>/dev/null; then
+  echo ping >&9
+  if read -r a <&8; then echo "probe: rm $what: LIVE"; else echo "probe: rm $what: none"; fi
+else echo "probe: rm $what: no fds 8 and 9"; fi
+if [ -n "$at" ] && [ "$what" = "$at" ] && [ ! -e "$sent" ]; then : > "$sent"; kill -s "$sig" "$PPID"; fi
+EOF
+)"; }
+# fifos: fresh fifos $k/p1 and $k/P2, open on fd 9 (p1, read-write: the probe's pings and the test's bye) and fd 8
+# (P2's read end). fd 7 holds a write end of P2 only for the open, which would block without one, so no write end
+# of P2 is held here.
+fifos() { mkfifo "$k/p1" "$k/P2"; exec 9<>"$k/p1"; exec 7<>"$k/P2"; exec 8<"$k/P2"; exec 7>&-; }
+# signalled <signal> <before>: case 15's run in this kit, whose probe is made. Fresh fifos; a fixture that runs
+# <before>, then starts its child and waits for it; run.sh in the background, the probe first on its PATH and its
+# stdout and stderr on the fifo out, read until "ready" or EOF; <signal> to run.sh's pid alone (a job started without
+# set -m) once "ready" is read; "bye" on fd 9 once run.sh has exited, then the rest of out. Sets st and out; returns
+# 1, failing, when the fixture was never ready, and then sends nothing. Nothing waits on a timer.
+signalled() { local l ready=
+  fifos; mkfifo "$k/out"
+  fixture '' "$2
+$(cat <<'EOF'
+( exec 5>"$k/P2"; echo ready; exec >/dev/null 2>&1; while read -r l <&9; do case $l in (ping) echo alive >&5;; (*) exit;; esac; done ) &
+wait
+EOF
+)"
+  PATH="$k/probe:$PATH" "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" > "$k/out" 2>&1 &
+  exec 6<"$k/out"; out=''
+  while IFS= read -r l <&6; do out+=$l$'\n'; [ "$l" != ready ] || { ready=1; break; }; done
+  [ -z "$ready" ] || kill -s "$1" %%
+  wait %%; st=$?
+  echo bye >&9
+  while IFS= read -r l <&6 || [ -n "$l" ]; do out+=$l$'\n'; done
+  exec 6<&- 8<&- 9<&-
+  [ -n "$ready" ] || { fail "$1: fixture never ready: $out"; return 1; }; }
+# lines <ERE>: how many lines of out match <ERE>.
+lines() { grep -cE -- "$1" <<<"$out"; }
+
+# Case 15: a signal to run.sh stops the running file before its root goes. The file's child prints "ready", then
+# answers each "ping" on fd 9 with "alive" on P2 and ends on any other line. Once "ready" is read, the test sends
+# TERM, then in a fresh kit USR1 (outside TERM, HUP and INT), to run.sh's pid alone. run.sh must exit 128+signal, its
+# delete of the root must find the child gone ("none"), and no delete may find it alive. out stays open until run.sh
+# has exited, and "bye" on fd 9 ends a child left alive.
+for sig in TERM USR1; do
+  want=$((128 + $(kill -l "$sig")))
+  kit "c15-$sig"; probe; signalled "$sig" '' || continue
+  assert_status "$st" "$want" "$sig: run.sh exited $st, expected $want: $out"
+  grep -qx 'probe: rm root: none' <<<"$out" || fail "$sig: no 'probe: rm root: none' line: $out"
+  assert_not_contains "$out" ": LIVE" "$sig: the fixture's child was alive at a delete: $out"
+  clean_log "$sig"
+done
+
+# Case 16: the anchor KILLs what a file left. The file waits for its child's "ready" through read -r _ < <(child)
+# and ends, passing, with the child still running; the probe rm asks it at run.sh's delete of the file's dir. run.sh
+# runs in the foreground with its output in a file; "bye" on fd 9 after it has exited ends a child left alive.
+kit c16; probe; fifos
+fixture '' "$(cat <<'EOF'
+child() { exec 5>"$k/P2"; echo ready; exec >/dev/null 2>&1; while read -r l <&9; do case $l in ping) echo alive >&5;; *) exit;; esac; done; }
+read -r _ < <(child)
+EOF
+)"
+PATH="$k/probe:$PATH" "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" > "$k/out" 2>&1; st=$?
+echo bye >&9; exec 8<&- 9<&-; out=$(cat "$k/out")
+assert_status "$st" 0 "anchor KILL: run.sh exited $st, expected 0: $out"
+assert_contains "$out" "1/1 test files passed" "anchor KILL: the file did not pass: $out"
+grep -qx 'probe: rm root/1: none' <<<"$out" || fail "anchor KILL: no 'probe: rm root/1: none' line: $out"
+assert_not_contains "$out" ": LIVE" "anchor KILL: the child the file left was alive at a delete: $out"
+if grep -qE 'Killed|Terminated' <<<"$out"; then fail "anchor KILL: a job-status line: $out"; fi
+clean_log "anchor KILL"
+
+# Case 17: run.sh refuses to start with TERM ignored on entry, since it could not trap a TERM sent to stop it.
+kit c17; echo ": > '$k/mark'" > "$k/f.test.sh"
+( trap '' TERM; PATH="$k/rmonly:$PATH" exec "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" ) > "$k/out" 2>&1; st=$?
+out=$(cat "$k/out")
+assert_status "$st" 1 "TERM ignored: run.sh exited $st, expected 1: $out"
+assert_contains "$out" "run.sh: TERM is ignored on entry; not started" "TERM ignored: no refusal in: $out"
+if grep -q '^== ' <<<"$out"; then fail "TERM ignored: a file ran: $out"; fi
+if grep -qx rm "$k/log"; then fail "TERM ignored: an rm ran: $(cat "$k/log")"; fi
+[ ! -e "$k/mark" ] || fail "TERM ignored: the file ran"
+
+# Case 18: a signal a file sends to its own group. The child ignores TERM, so TERM alone cannot end it; the file
+# sends kill -TERM -- -$$ and would write the marker after it. The KILL traps in the anchor and its watcher end the
+# whole group, the child included, before the file's dir goes, and the file fails.
+kit c18; probe; fifos
+fixture '' "$(cat <<'EOF'
+child() { trap '' TERM; exec 5>"$k/P2"; echo ready; exec >/dev/null 2>&1; while read -r l <&9; do case $l in ping) echo alive >&5;; *) exit;; esac; done; }
+read -r _ < <(child)
+kill -TERM -- -$$
+: > "$k/mark"
+EOF
+)"
+PATH="$k/probe:$PATH" "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" > "$k/out" 2>&1; st=$?
+echo bye >&9; exec 8<&- 9<&-; out=$(cat "$k/out")
+assert_status "$st" 1 "group TERM: run.sh exited $st, expected 1: $out"
+assert_contains "$out" "  FAIL: failed asserts, or exited before its end" "group TERM: no FAIL line for the file: $out"
+assert_contains "$out" "0/1 test files passed" "group TERM: the file did not fail: $out"
+[ ! -e "$k/mark" ] || fail "group TERM: the file ran past the TERM"
+grep -qx 'probe: rm root/1: none' <<<"$out" || fail "group TERM: no 'probe: rm root/1: none' line: $out"
+assert_not_contains "$out" ": LIVE" "group TERM: the child was alive at a delete: $out"
+clean_log "group TERM"
 
 # Case 19: a stub that a shim runs again moves on (design.md "The stub writer"). Outside any fixture and nested
 # run.sh: $k/standin/rm stands in for a guard that runs the first rm on its own PATH, and refuses a second entry, so
@@ -402,3 +576,71 @@ assert_status "$st" 1 "case 19 shape 4: wrap_at returned $st"
 assert_eq "$err" "wrap: a-b: not a shell name" "case 19 shape 4: stderr"
 [ ! -e "$k/sb/a-b" ] || fail "case 19 shape 4: wrap_at wrote $k/sb/a-b"
 clean_log "case 19"
+
+# Case 20: a watcher gone before "ready" runs no test. The nested run.sh runs in a subshell that exports a function
+# trap wrapping the builtin: called in a subshell with kill -KILL 0 as its action, it KILLs its own shell first. Only
+# the anchor's watcher sets that trap in a subshell, so the watcher dies before "ready", and the test side must say
+# so and not run the file, which would write the marker.
+kit c20; echo ": > '$k/mark'" > "$k/f.test.sh"
+(
+  trap() { if [ "$BASH_SUBSHELL" -gt 0 ] && [ "${1-}" = 'kill -KILL 0' ]; then sh -c 'kill -KILL $PPID'; fi; builtin trap "$@"; }
+  export -f trap
+  PATH="$k/rmonly:$PATH" exec "$ORCA_SRC/tests/run.sh" "$k/f.test.sh"
+) > "$k/out" 2>&1; st=$?; out=$(cat "$k/out")
+assert_contains "$out" "run.sh: $k/f.test.sh: its watcher ended before the test started; not run" \
+  "watcher gone: no 'its watcher ended before the test started' line in: $out"
+[ ! -e "$k/mark" ] || fail "watcher gone: the file ran"
+assert_contains "$out" "0/1 test files passed" "watcher gone: the file did not fail: $out"
+assert_status "$st" 1 "watcher gone: run.sh exited $st, expected 1: $out"
+clean_log "watcher gone"
+
+# Case 21: a refused root delete on a signal is reported. Case 15's TERM run, with the fixture first writing another
+# token into the nested run.sh's root marker: the handler's delete of the root is refused, and both lines reach out.
+kit c21; probe
+if signalled TERM "echo \"\$ORCA_TEST_ROOT\" > '$k/root'; printf '%s\\n' 0123456789abcdef0123456789abcdef > \"\$ORCA_TEST_ROOT/.orca-test-dir\""; then
+  R=; read -r R < "$k/root"
+  assert_status "$st" 1 "refused on a signal: run.sh exited $st, expected 1: $out"
+  assert_contains "$out" "safe_rm: refused $R: its .orca-test-dir holds another token" \
+    "refused on a signal: no 'safe_rm: refused $R: its .orca-test-dir holds another token' in: $out"
+  assert_contains "$out" "run.sh: kept $R" "refused on a signal: no 'run.sh: kept $R' in: $out"
+  [ "$(lines '^probe: rm root:')" = 0 ] || fail "refused on a signal: the root reached rm: $out"
+  clean_log "refused on a signal"
+fi
+
+# Case 22: a repeated signal runs the handler once. Case 15's TERM run, with a probe that sends HUP to run.sh once, at
+# its call for the root, the delete inside the handler. The handler ignores its signals first, so the HUP neither
+# deletes the root again nor changes the exit.
+kit c22; probe root HUP
+if signalled TERM ''; then
+  [ -e "$k/sent" ] || fail "repeated signal: the probe never sent its HUP: $out"
+  assert_status "$st" 143 "repeated signal: run.sh exited $st, expected 143: $out"
+  [ "$(lines '^probe: rm root:')" = 1 ] && grep -qx 'probe: rm root: none' <<<"$out" ||
+    fail "repeated signal: not exactly one 'probe: rm root: none' line: $out"
+  assert_not_contains "$out" ": LIVE" "repeated signal: the fixture's child was alive at a delete: $out"
+  clean_log "repeated signal"
+fi
+
+# Case 23: a test cannot move the anchor's marker. A top-level set -- leaves the marker where run.sh looks for it, and
+# an assignment to the anchor's marker name stops the test and writes nothing where it pointed.
+kit c23; echo 'set -- x x "$TMPDIR/none/ok" x' > "$k/f.test.sh"; nest
+assert_status "$st" 0 "set --: run.sh exited $st, expected 0: $out"
+assert_contains "$out" "1/1 test files passed" "set --: the file did not pass: $out"
+echo "_anchor_ok='$k/elsewhere'" > "$k/f.test.sh"; nest
+assert_contains "$out" "readonly variable" "_anchor_ok: no 'readonly variable' in: $out"
+assert_contains "$out" "  FAIL: failed asserts, or exited before its end" "_anchor_ok: no FAIL line for the file: $out"
+assert_contains "$out" "0/1 test files passed" "_anchor_ok: the file did not fail: $out"
+assert_status "$st" 1 "_anchor_ok: run.sh exited $st, expected 1: $out"
+[ ! -e "$k/elsewhere" ] || fail "_anchor_ok: the marker went where the test pointed: $k/elsewhere"
+clean_log "anchor marker"
+
+# Case 24: a signal at a file's own delete still deletes the root. The file passes and leaves nothing; the probe
+# sends TERM to run.sh once, at its call for the file's dir, so the handler runs inside that safe_rm, whose locals
+# must not hide run.sh's root and base.
+kit c24; probe root/1 TERM; echo : > "$k/f.test.sh"
+PATH="$k/probe:$PATH" "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" > "$k/out" 2>&1; st=$?; out=$(cat "$k/out")
+[ -e "$k/sent" ] || fail "TERM at a file's delete: the probe never sent its TERM: $out"
+assert_status "$st" 143 "TERM at a file's delete: run.sh exited $st, expected 143: $out"
+[ "$(lines '^probe: rm root/1:')" -ge 1 ] || fail "TERM at a file's delete: no probe line for root/1: $out"
+[ "$(lines '^probe: rm root:')" = 1 ] || fail "TERM at a file's delete: not exactly one probe line for the root: $out"
+if grep -qE 'refused|kept' <<<"$out"; then fail "TERM at a file's delete: a refused or kept line: $out"; fi
+clean_log "TERM at a file's delete"

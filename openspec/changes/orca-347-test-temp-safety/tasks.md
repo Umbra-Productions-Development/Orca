@@ -323,7 +323,7 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - Test: `orca-lc test-affected` after the last site. install.test.sh's copy cases end and pass, case 19 passes, and so does every other file the run reaches. `git grep -n 'command -v' -- tests/install-lib.sh tests/install.test.sh tests/temp-safety.test.sh` finds no `command -v` path written into a stub. Case 19 has no red run on the tree before this task, where any run that reaches install.test.sh can loop; its red runs are 12.9's and design.md's scratch runs. Say so in the commit body.
 - [x] 12.1 temp-safety.test.sh: remove case 13 and its overrun KILL, `kill_child`, the case-13 exclusion in `outside()`, and case 6's `kill_child` call and the comment and pid lines that serve it. Case 6 keeps its polls, its signal to run.sh's pid, its overrun KILL and the check that a recorded pid still alive fails the case. Test lock as above.
   - Test: `orca-lc test-affected`, in 12.0's run, never before it: without 12.0, install.test.sh's copy cases loop through an `rm` guard ahead on PATH (apply's first run of this task). Case 6 and every other temp-safety case pass, and no `sleep 47` is left.
-- [ ] 12.2 temp-safety.test.sh: the red tests, written before their fixes (design.md "Cases"). Test lock as above.
+- [x] 12.2 temp-safety.test.sh: the red tests, written before their fixes (design.md "Cases"). Test lock as above.
   - Case 7: keep the `$(mktemp` rule and add the backtick form; add the guard-line check over all 31 `tests/*.test.sh`, its own file included (design.md "Case 7"). The home-rm and harness-rm rules stay until 12.10.
   - Case 8: the skip version, with the plain-only and bare runs.
   - Case 11: the `CLAUDE_CONFIG_DIR` rows and the two recorded runs.
