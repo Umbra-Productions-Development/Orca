@@ -48,23 +48,47 @@ exit 0"
   SRC=$d/src
   case $HOME in "$d"/?*) ;; *) stop_file "sandbox: HOME is outside the sandbox: $HOME";; esac
 }
-# guard: $d is set, $CLAUDE_CONFIG_DIR, when a case sets it, is inside the sandbox, and HOME, resolved, is a dir
-# strictly under the resolved $d that is neither the real HOME (ORCA_TEST_REAL_HOME) nor a dir above it (#347:
-# install.sh --uninstall deletes under HOME). Otherwise the case fails and its subshell exits, so install.sh never
-# runs: inst is never called inside a $(...) or a pipeline. Builtins only.
+# guard: before every inst, the case fails and its subshell exits, so install.sh never runs (#347: install.sh
+# --uninstall deletes under HOME), unless $d is set and resolves, the real HOME (ORCA_TEST_REAL_HOME) resolves, HOME
+# resolves, CLAUDE_CONFIG_DIR, when a case sets it, is absolute and resolves through its nearest existing dir, and
+# each of HOME and CLAUDE_CONFIG_DIR passes guard_dir. inst is never called inside a $(...) or a pipeline, so the
+# exit ends the case. Builtins only.
 guard() {
-  local h='' s='' r=''
+  local _guard_s='' _guard_r='' _guard_h='' _guard_c='' _guard_p _guard_t='' _guard_n
   if [ -z "${d:-}" ]; then fail "guard: the sandbox dir is empty"; exit 1; fi
-  if [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
-    case $CLAUDE_CONFIG_DIR in "$d"/?*) ;; *) fail "CLAUDE_CONFIG_DIR outside the sandbox: $CLAUDE_CONFIG_DIR"; exit 1;; esac
-  fi
-  resolve_dir s "$d" || { fail "guard: the sandbox dir is not a directory: $d"; exit 1; }
-  resolve_dir r "${ORCA_TEST_REAL_HOME:-}" ||
+  resolve_dir _guard_s "$d" || { fail "guard: the sandbox dir is not a directory: $d"; exit 1; }
+  resolve_dir _guard_r "${ORCA_TEST_REAL_HOME:-}" ||
     { fail "guard: the real HOME is not a directory: '${ORCA_TEST_REAL_HOME:-}'"; exit 1; }
-  resolve_dir h "${HOME:-}" || { fail "guard: HOME is not a directory: '${HOME:-}'"; exit 1; }
-  if [ "$h" = "$r" ]; then fail "guard: HOME is the real HOME: $HOME"; exit 1; fi
-  case $r/ in "$h"/*) fail "guard: HOME is above the real HOME: $HOME"; exit 1;; esac
-  case $h in "$s"/?*) ;; *) fail "guard: HOME is outside the sandbox: $HOME"; exit 1;; esac
+  resolve_dir _guard_h "${HOME:-}" || { fail "guard: HOME is not a directory: '${HOME:-}'"; exit 1; }
+  guard_dir HOME "$HOME" "$_guard_h" "$_guard_s" "$_guard_r"
+  [ -n "${CLAUDE_CONFIG_DIR:-}" ] || return 0
+  # Some cases set CLAUDE_CONFIG_DIR before the dir exists, so it resolves through its nearest existing dir: trailing
+  # slashes dropped, then its last components stripped until what is left exists (empty is /), and the stripped
+  # tail put back. A stripped . or .. is refused, since mkdir -p would follow it. A dangling symlink in the tail is
+  # judged by its own path; mkdir -p fails on it.
+  case $CLAUDE_CONFIG_DIR in /*) ;; *) fail "guard: CLAUDE_CONFIG_DIR is not absolute: $CLAUDE_CONFIG_DIR"; exit 1;; esac
+  _guard_p=$CLAUDE_CONFIG_DIR
+  while [ "${#_guard_p}" -gt 1 ] && [ "${_guard_p%/}" != "$_guard_p" ]; do _guard_p=${_guard_p%/}; done
+  while [ -n "$_guard_p" ] && [ ! -d "$_guard_p" ]; do
+    _guard_n=${_guard_p##*/}; _guard_p=${_guard_p%/*}
+    case $_guard_n in
+      .|..) fail "guard: CLAUDE_CONFIG_DIR has . or .. past its nearest existing dir: $CLAUDE_CONFIG_DIR"; exit 1;;
+      '') ;;
+      *) _guard_t=/$_guard_n$_guard_t;;
+    esac
+  done
+  resolve_dir _guard_c "${_guard_p:-/}" ||
+    { fail "guard: CLAUDE_CONFIG_DIR does not resolve: $CLAUDE_CONFIG_DIR"; exit 1; }
+  _guard_c=${_guard_c%/}$_guard_t
+  guard_dir CLAUDE_CONFIG_DIR "$CLAUDE_CONFIG_DIR" "${_guard_c:-/}" "$_guard_s" "$_guard_r"
+}
+# guard_dir <NAME> <value> <resolved value> <resolved $d> <resolved real HOME>: guard's one check for HOME and
+# CLAUDE_CONFIG_DIR. The value is neither the real HOME nor a dir above it, and lies strictly under $d; otherwise the
+# case fails and its subshell exits.
+guard_dir() {
+  if [ "$3" = "$5" ]; then fail "guard: $1 is the real HOME: $2"; exit 1; fi
+  case $5/ in "${3%/}"/*) fail "guard: $1 is above the real HOME: $2"; exit 1;; esac
+  case $3 in "$4"/?*) ;; *) fail "guard: $1 is outside the sandbox: $2"; exit 1;; esac
 }
 
 # reset_home: a new empty HOME for a case's next install.sh run. It deletes nothing (#347: with an empty $d, a

@@ -352,9 +352,9 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - Put the exact line as the first line that is neither blank nor a comment in each of the 31 `tests/*.test.sh`. Header comments stay above it.
   - It replaces install-keep.test.sh's guard and its comment (:4-7) and install-config-dir.test.sh's (:1-2).
   - Test: test-affected; case 7 passes, and so does every file it reaches.
-- [ ] 12.7 install-lib.sh `guard`: one shared check for HOME and `CLAUDE_CONFIG_DIR`, with the nearest-existing-parent resolution and the messages in design.md "`guard`". Apply names the check's function. Test lock as above.
+- [x] 12.7 install-lib.sh `guard`: one shared check for HOME and `CLAUDE_CONFIG_DIR`, with the nearest-existing-parent resolution and the messages in design.md "`guard`". Apply names the check's function. Test lock as above.
   - Test: case 11 passes, and install.test.sh's cases that set `CLAUDE_CONFIG_DIR` (:105, :126, :135-136, :154, :161, :163, :392, :474) still pass.
-- [ ] 12.8 Run `orca-lc test-affected`. Every temp-safety case passes, and every other file the diff reaches. Say so in the commit body of the last of 12.4–12.7.
+- [x] 12.8 Run `orca-lc test-affected`. Every temp-safety case passes, and every other file the diff reaches. Say so in the commit body of the last of 12.4–12.7.
 - [ ] 12.9 Show the new tests failing on their mutations. Each mutation is temporary: make it under the test lock, run `orca-lc test-affected`, copy the failing lines into the report, then `git checkout -- <file>`. Nothing is committed, and `git status --short tests/` is clean after each.
   - Should fix 7, mktemp: run.sh's mktemp checks replaced by `rr=$root`. Case 14 fails: shapes 1 and 2 on the message (`cannot mark`), and shape 3 runs the file and marks `$k/outside`.
   - Should fix 7, stop: in run.sh's handler, the root's `safe_rm` moved before the stop. Both of case 15's runs fail with a `LIVE` line.
