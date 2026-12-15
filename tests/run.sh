@@ -26,18 +26,22 @@ rr=; resolve_dir rr "$root" || { echo "run.sh: mktemp -d failed" >&2; exit 1; }
 case $rr in "$base"/?*) ;; *) echo "run.sh: mktemp -d gave a dir outside $base: $root" >&2; exit 1;; esac
 root=$rr ORCA_TEST_ROOT=$rr; export ORCA_TEST_ROOT
 printf '%s\n' "$ORCA_TEST_TOKEN" > "$root/.orca-test-dir" || { echo "run.sh: cannot mark $root" >&2; exit 1; }
-# keep_root: safe_rm refused a dir of this run, so nothing here is deleted. Say so, drop the EXIT trap, exit 1.
+# keep_root: safe_rm refused a dir of this run, or stop_running gave up on a group, so nothing here is deleted.
+# Say so, drop the EXIT trap, exit 1.
 keep_root() { echo "run.sh: kept $root" >&2; trap - EXIT; exit 1; }
 trap 'safe_rm "$root" "$base" || keep_root' EXIT
 total=0 bad=0 pid=
-# stop_running: end the running file's process group. TERM it, give it up to 10s, KILL what is left, then wait
-# until the group is gone (polling reaps the shell: each sleep's exit runs bash's reaping). pid is cleared only
-# then, so a later signal never reaches a group id that has since been reused.
+# stop_running: end the running file's process group. TERM it, give it up to 10s, KILL what is left, then wait up
+# to 10s more for the group to go (polling reaps the shell: each sleep's exit runs bash's reaping). A group still
+# there 10s after the KILL is stuck (D state, or a zombie nobody reaps) and more waiting will not end it: run.sh
+# names it and keeps its root through keep_root, so nothing is deleted under it, and exits 1. pid is cleared only
+# once the group is gone, so a later signal never reaches a group id that has since been reused.
 stop_running() {
   local n=0
   kill -TERM -- "-$pid" 2>/dev/null
   while kill -0 -- "-$pid" 2>/dev/null; do
     if [ $n = 100 ]; then kill -KILL -- "-$pid" 2>/dev/null; fi
+    if [ $n = 200 ]; then echo "run.sh: gave up on process group $pid: still there 10s after KILL" >&2; keep_root; fi
     n=$((n + 1)); sleep 0.1
   done
   { wait "$pid"; } 2>/dev/null
@@ -45,7 +49,8 @@ stop_running() {
 }
 # A signal reaches the file's group only when sent there: a tool killing this command sends TERM to run.sh's pid
 # or group, and a closing terminal's HUP and Ctrl-C's INT go to the foreground group. So the handler ignores
-# repeats, stops the running file, then exits 128+signal; the EXIT trap removes $root only after that.
+# repeats, stops the running file, then exits 128+signal; the EXIT trap removes $root only after that. A stop that
+# gives up has already exited 1 through keep_root.
 on_signal() { trap '' TERM HUP INT; [ -z "$pid" ] || stop_running; exit "$1"; }
 trap 'on_signal 143' TERM; trap 'on_signal 129' HUP; trap 'on_signal 130' INT
 files=("$@"); [ ${#files[@]} -gt 0 ] || files=("$here"/*.test.sh)
