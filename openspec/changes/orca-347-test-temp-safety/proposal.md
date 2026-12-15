@@ -30,16 +30,16 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - refuses to start when TERM is ignored on entry;
   - records the real HOME as `ORCA_TEST_REAL_HOME` and makes a random token per run;
   - refuses to start when `${TMPDIR:-/tmp}` does not resolve, and checks its own `mktemp -d`: the root must be a directory strictly inside the resolved TMPDIR;
-  - marks its root and each file's dir with the token, and deletes them only through `safe_rm`. A refusal keeps the root and exits 1. There is no EXIT trap: the root goes only at the normal end and in the signal handler;
+  - marks its root and each file's dir with the token, and deletes them only through `safe_rm`. A refusal keeps the root, says why on run.sh's stderr, in the signal handler too, and exits 1. There is no EXIT trap: the root goes only at the normal end and in the signal handler;
   - skips any argument that is not a `*.test.sh`, uncounted and never sourced, with `SKIP: <file> is not a test file`;
-  - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor runs the test in the foreground, as one side of a pipeline, so the test keeps INT and QUIT at their default on bash 3.2 too, when run.sh itself has them there. A watcher on the pipeline's other side sets its traps and writes `ready` before the test starts: the test side starts the test only once it has read `ready`, and a watcher gone before that makes the file a FAIL without running it. The watcher KILLs the group at once on a signal to it and when the test side ends, and the anchor KILLs the group again as its last act, so nothing the file left in its group outlives it;
-  - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor with `wait %%`, removes its root and exits 128+signal. Both of its waits are `wait %%`, so a finished anchor leaves the job table.
+  - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor binds its arguments to readonly names on its first line, so a test cannot move the path its marker goes to. The anchor runs the test in the foreground, as one side of a pipeline, so the test keeps INT and QUIT at their default on bash 3.2 too, when run.sh itself has them there. A watcher on the pipeline's other side sets its traps and writes `ready` before the test starts: the test side starts the test only once it has read `ready`, and a watcher gone before that makes the file a FAIL without running it. The watcher KILLs the group at once on a signal to it and when the test side ends, and the anchor KILLs the group again as its last act, so nothing the file left in its group outlives it;
+  - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor with `wait %%`, removes its root and exits 128+signal. Its handler ignores every listed signal first, so a repeat cannot run it twice. Both of its waits are `wait %% 2>/dev/null`, so a finished anchor leaves the job table, and the redirection on the simple command leaves the handler run.sh's own stderr.
 - **`tests/lib.sh`**
   - refuses to start unless `$TMPDIR` is an existing directory and run.sh's env is set;
   - names the sandbox HOME `SANDBOX_HOME`;
   - adds `stop_file`, which prints why and KILLs the whole test file's group, the anchor included, even from inside `$(...)`;
   - adds `temp_dir <var>`, which accepts only a directory under `$ORCA_TEST_TMP` and stops the file otherwise;
-  - adds one writer for every stub that hands a call on to a real tool. It walks the caller's PATH when it writes, and a stub run again by the program it handed the call to hands it on to the next program of that name on that PATH. With none left it exits 126, and with none at all 127.
+  - adds one writer for every stub that hands a call on to a real tool. It walks the caller's PATH when it writes, and a stub run again by the program it handed the call to hands it on to the next program of that name on that PATH. With none left it exits 126, and with none at all 127. It refuses a tool name that is not a shell name, and a path holding a `'` stays one word in the stub.
 - **The guard line.** All 31 `tests/*.test.sh` files carry one identical line as their first line that is neither blank nor a comment. It stops the file unless lib.sh has sandboxed HOME, printing `run via tests/run.sh`. It replaces the guards in install-keep.test.sh and install-config-dir.test.sh.
 - **`temp_dir` everywhere.** Every `$(mktemp -d)` in `tests/` but run.sh's root goes through it: 26 sites in 13 test files, plus `new_repo`, the `links_ok` probe and `sandbox`.
 - **New `tests/install-lib.sh`** takes `install.test.sh`'s machinery: `sandbox`, `one`, `both`, `wrap`, `stub`, `guard` and `inst`, plus what they need. With it:
@@ -59,7 +59,11 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - run.sh refusing to start with TERM ignored;
   - a TERM the file sends to its own group, which the anchor turns into the group KILL;
   - a stub handing on past a program that runs it again, under a stand-in guard that refuses a second entry, so a loop ends in a FAIL, never a hang;
-  - a watcher gone before `ready`, which makes the file a FAIL without running it.
+  - a watcher gone before `ready`, which makes the file a FAIL without running it;
+  - a refused root delete in the signal handler, whose two lines reach run.sh's stderr;
+  - a repeated signal while the handler runs, which runs it once;
+  - a test that runs `set --` or assigns the anchor's names, which cannot move the marker;
+  - the writer refusing a name that is not a shell name, and a candidate whose path holds a `'`.
 - **README Contributing** says the suite never deletes a HOME, what guards the real one, and only what the tree check checks.
 
 ## Requirements
@@ -68,7 +72,7 @@ The change has `skip_specs: true`, so the requirements it changes are written he
 
 ### Requirement: run.sh stops a file by KILL through the job table
 
-`tests/run.sh` SHALL start each test file's anchor under `set -m`, SHALL signal it only through `%%`, while the anchor is alive, and SHALL wait for it only with `wait %%`. The anchor SHALL refuse to run the file unless it leads its own process group, SHALL run the test in the foreground, SHALL start the test only after its watcher has set its traps, SHALL KILL its own group at once on a signal to the group, and SHALL end with `kill -KILL 0`. Nothing SHALL wait on a timer, poll, or keep a pid.
+`tests/run.sh` SHALL start each test file's anchor under `set -m`, SHALL signal it only through `%%`, while the anchor is alive, and SHALL wait for it only with `wait %%`. The anchor SHALL bind its arguments to readonly names before the test runs, SHALL refuse to run the file unless it leads its own process group, SHALL run the test in the foreground, SHALL start the test only after its watcher has set its traps, SHALL KILL its own group at once on a signal to the group, and SHALL end with `kill -KILL 0`. Nothing SHALL wait on a timer, poll, or keep a pid.
 
 #### Scenario: a file leaves a process behind
 - **WHEN** a test file ends and leaves a background child in its group
@@ -98,9 +102,13 @@ The change has `skip_specs: true`, so the requirements it changes are written he
 - **WHEN** a test traps INT and, as its first act, sends INT to its own group
 - **THEN** the group is KILLed at once and the test does not run on
 
+#### Scenario: a test that rebinds the anchor's arguments
+- **WHEN** a test runs `set -- x x "$TMPDIR/none/ok" x` at its top level, or assigns `_anchor_ok`
+- **THEN** after `set --` the file still passes, its marker written where run.sh looks; the assignment fails with `readonly variable`, the file counts as a FAIL, and nothing is written where the test pointed
+
 ### Requirement: a sandbox stub never hands a call back to the program that ran it
 
-Each stub that hands a call on to a real tool and runs on a PATH of stubs, in install-lib.sh's sandbox and in install.test.sh and temp-safety.test.sh, SHALL be written by lib.sh's one writer, from the candidates on the caller's PATH at write time, and SHALL have no `command -v` path baked in. A stub run again by the program it handed the call to SHALL hand the call to the next candidate, and with none left SHALL print `wrap: <name>: each <name> on the caller's PATH ran the sandbox's <name> again` and exit 126. A stub with no candidate SHALL print `wrap: <name>: not on the caller's PATH` and exit 127. The writer SHALL name no path and no tool of its own.
+Each stub that hands a call on to a real tool and runs on a PATH of stubs, in install-lib.sh's sandbox and in install.test.sh and temp-safety.test.sh, SHALL be written by lib.sh's one writer, from the candidates on the caller's PATH at write time, and SHALL have no `command -v` path baked in. A stub run again by the program it handed the call to SHALL hand the call to the next candidate, and with none left SHALL print `wrap: <name>: each <name> on the caller's PATH ran the sandbox's <name> again` and exit 126. A stub with no candidate SHALL print `wrap: <name>: not on the caller's PATH` and exit 127. The writer SHALL name no path and no tool of its own, SHALL refuse a name that is not a shell name, and SHALL write each candidate so that a path holding a `'` stays one word.
 
 #### Scenario: a guard ahead of the real tool
 - **WHEN** the caller's PATH has, ahead of the real `rm`, a guard that runs the first `rm` on its own PATH, and install.sh runs `rm` on a PATH of stubs
@@ -114,6 +122,14 @@ Each stub that hands a call on to a real tool and runs on a PATH of stubs, in in
 - **WHEN** the caller's PATH has no program of the stub's name
 - **THEN** the stub prints the 127 line and exits 127
 
+#### Scenario: a name that is not a shell name
+- **WHEN** the writer is asked for a stub named `a-b`
+- **THEN** it prints `wrap: a-b: not a shell name`, writes no stub, and returns 1
+
+#### Scenario: a candidate path with a quote
+- **WHEN** the only real `rm` on the caller's PATH lies in a directory whose name holds a `'`
+- **THEN** the stub runs that `rm`
+
 ### Requirement: run.sh handles every listed fatal signal
 
 `tests/run.sh` SHALL trap each of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS that the platform knows, with one handler that ignores repeats, stops the running file, deletes the root and exits 128+signal. It SHALL refuse to start when TERM is ignored on entry.
@@ -122,6 +138,10 @@ Each stub that hands a call on to a real tool and runs on a PATH of stubs, in in
 - **WHEN** run.sh receives USR1 while a file runs
 - **THEN** it stops the file's group, deletes its root and exits 128 plus USR1's number (138 on Linux), with no FAIL line and no summary
 
+#### Scenario: a repeat while the handler runs
+- **WHEN** run.sh receives HUP while its handler for TERM deletes the root
+- **THEN** the handler runs once: the root is deleted once and run.sh exits 143
+
 #### Scenario: TERM ignored on entry
 - **WHEN** run.sh starts with TERM ignored
 - **THEN** it prints `run.sh: TERM is ignored on entry; not started`, exits 1, and runs and deletes nothing
@@ -129,6 +149,10 @@ Each stub that hands a call on to a real tool and runs on a PATH of stubs, in in
 ### Requirement: run.sh deletes its root in exactly two places
 
 `tests/run.sh` SHALL have no EXIT trap. It SHALL delete its root through `safe_rm` only at the normal end and in the signal handler after the running file's group is gone.
+
+#### Scenario: a refused root delete on a signal
+- **WHEN** run.sh receives TERM while a file runs, and its root's marker holds another token
+- **THEN** it prints `safe_rm: refused <root>: its .orca-test-dir holds another token` and `run.sh: kept <root>` on its stderr, keeps the root, and exits 1
 
 #### Scenario: an unlisted end
 - **WHEN** run.sh is ended by KILL or by a signal outside the list
