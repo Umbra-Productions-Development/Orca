@@ -119,9 +119,11 @@ pinned "\"actions/checkout@$sha\" # v4.4.0" || fail "matcher rejects a double-qu
 pinned "'actions/checkout@$sha' # v4.4.0" || fail "matcher rejects a single-quoted pinned SHA"
 
 # 2. the scan finds uses in a flow mapping (one line or several), under a quoted key, with a space
-#    before its colon, with its ref on the next line or as a block scalar, quoted together with its
-#    comment, or with no value; and it passes the same forms pinned in block style, and every line that
-#    only mentions uses (in a quoted value, a comment or a block scalar's content)
+#    before its colon, after a tag or anchor, with its ref on the next line (past a comment line) or as
+#    a block scalar, quoted together with its comment, with no value or a flow collection as its value;
+#    it fails keys it cannot read and a quoted string not closed on its line; and it passes the same
+#    forms pinned in block style, and every line that only mentions uses (in a quoted value, a plain
+#    scalar with an apostrophe, a comment or a block scalar's content)
 d=$(mktemp -d)
 cat > "$d/bad.yml" <<EOF
 steps:
@@ -146,19 +148,45 @@ steps:
     uses: actions/m@v1
   - uses:
   - name: after
+  - {name: Bob's step, uses: actions/n@v1}
+  - {name: Bob
+    's step, uses: actions/q@v1, run: 'x'}
+  a}b: {x: y,
+    , uses: actions/r@v1}
+  - {!!str uses: actions/t@v1}
+  - uses:
+      #actions/o@$sha # v1.0.0
+      actions/o@v1
+  - &s uses: actions/s@v1
+  - uses: [actions/p@v1]
+  - ? uses
+    : actions/u@v1
+  - "\x75ses": actions/v@v1
+  - *k : actions/w@v1
+  - {name: "a
+    b #c", uses: actions/x@v1}
 EOF
+# the quoted-string case stays last: the depth it leaves open would make every later case a flow mapping
+grep -qF '"\x75ses"' "$d/bad.yml" || fail "the escaped key reached the fixture without its backslash"
 out=$(scan "$d/bad.yml")
-assert_eq "$(grep -c . <<<"$out")" 15 "scan of the bad fixture: expected 15 failures, got: $out"
-for n in 2 16 18; do
+assert_eq "$(grep -c . <<<"$out")" 26 "scan of the bad fixture: expected 26 failures, got: $out"
+for n in 2 16 18 23 25 27 28; do
   assert_contains "$out" "bad.yml:$n: uses in a flow mapping; write it as a block mapping"
 done
 for r in 3:actions/a@v1 4:actions/b@v1 5:actions/c@v1 6:actions/d@v1 9:actions/f@v1 10:actions/g@v1 \
-         11:actions/h@v1 "13:\"actions/i@$sha # v1.0.0\"" "14:'actions/i@$sha # v1.0.0'" 20:actions/m@v1; do
+         11:actions/h@v1 "13:\"actions/i@$sha # v1.0.0\"" "14:'actions/i@$sha # v1.0.0'" 20:actions/m@v1 \
+         29:actions/o@v1 32:actions/s@v1; do
   assert_contains "$out" "bad.yml:${r%%:*}: uses '${r#*:}' is not a commit SHA"
 done
 assert_contains "$out" "bad.yml:7: uses 'actions/e@v1' is a block scalar"
 assert_not_contains "$out" "'>-'" "a block scalar's failure names its indicator, not its ref: $out"
 assert_contains "$out" "bad.yml:21: uses has no value"
+assert_contains "$out" "bad.yml:33: uses '[actions/p@v1]' is a flow collection"
+for n in 34 36 37; do
+  assert_contains "$out" "bad.yml:$n: unreadable key"
+done
+assert_contains "$out" "bad.yml:38: quoted string not closed on its line"
+assert_not_contains "$out" "bad.yml:39:" "a quoted string not closed on its line fails on its first line only: $out"
 cat > "$d/good.yml" <<EOF
 steps:
   - uses: actions/cache@$sha # v3.0.0
@@ -178,6 +206,12 @@ steps:
   # x, uses: y
   # - uses: actions/z@v1
   - name: a # x, uses: c
+  - uses:
+      # note
+      actions/h@$sha # v1.0.0
+  - &c uses: actions/c@$sha # v1.0.0
+  - name: Bob's step
+  - with: {"a":"b, uses: c"}
   - run: |
       uses: actions/x@v1
       {uses: y}
