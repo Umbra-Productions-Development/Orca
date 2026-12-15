@@ -80,4 +80,5 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - Processes a test moves into a session of their own with `setsid`. No group kill reaches them.
   - Ending a process that outlives its KILL. run.sh gives up on it, names its group and keeps its temp root.
   - gate.test.sh's `signal_gate`, which signals a recorded pid without checking that it is still the fixture's. Cases 6 and 13 add that check for their own recorded pids, and follow-up #351 covers `signal_gate`.
+  - The window between the `kill -0` check and the overrun KILL of run.sh's own group in cases 6 and 13. The KILL stays as it is here; follow-up #352 owns a better solution.
   - Left out after PR #350's local review, by the user: handling a failed `rm`, the signal gap at `pid=$!`, `guard`'s `$d` check, and the suggested simplifications.
