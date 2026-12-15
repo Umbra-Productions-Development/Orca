@@ -51,6 +51,56 @@ temp_dir() {
   stop_file "temp_dir: mktemp -d gave '$_temp_dir_v' (status $_temp_dir_s) under TMPDIR=${TMPDIR:-}"
 }
 
+# wrap_at <file> <name> [<body>]: <file>, a /bin/sh stub that hands a call on to the real <name> (#347). A path
+# baked in from command -v looped forever where that path was a shim that runs the first <name> on its own PATH,
+# since a stub PATH has the stub first. So the writer lists every <name> on the caller's PATH now, in order: an
+# absolute entry's executable regular file, once (-ef drops /bin/rm beside /usr/bin/rm). The stub counts its own
+# entries in the exported _orca_wrap_<name> and execs the next candidate each time, so a shim that runs the stub
+# again moves it on, and with none left it exits 126 with a line saying so: a loop ends in a loud failure. With no
+# candidate at all it exits 127. The marker lives only in the stub's process and what it execs. <body> runs
+# "$real", the candidate picked (default: exec "$real" "$@"). <name> keys the marker, so a name that is not a
+# shell name is refused: the line on stderr, nothing written, status 1. Each candidate is written inside '...'
+# with each ' as '\'', so any path is one word. Builtins only, apart from chmod; it names no path and no tool.
+wrap_at() {
+  local _wrap_at_f=$1 _wrap_at_n=$2 _wrap_at_b _wrap_at_p _wrap_at_e _wrap_at_c _wrap_at_s _wrap_at_q _wrap_at_r
+  local _wrap_at_i=0 _wrap_at_l=()
+  if [ $# -ge 3 ]; then _wrap_at_b=$3; else _wrap_at_b='exec "$real" "$@"'; fi
+  case $_wrap_at_n in
+    ''|[0-9]*|*[!A-Za-z0-9_]*) printf 'wrap: %s: not a shell name\n' "$_wrap_at_n" >&2; return 1;;
+  esac
+  _wrap_at_p=$PATH:
+  while [ -n "$_wrap_at_p" ]; do
+    _wrap_at_e=${_wrap_at_p%%:*}; _wrap_at_p=${_wrap_at_p#*:}
+    case $_wrap_at_e in /*) ;; *) continue;; esac
+    _wrap_at_c=$_wrap_at_e/$_wrap_at_n
+    [ -f "$_wrap_at_c" ] && [ -x "$_wrap_at_c" ] || continue
+    for _wrap_at_s in ${_wrap_at_l[@]+"${_wrap_at_l[@]}"}; do [ ! "$_wrap_at_c" -ef "$_wrap_at_s" ] || continue 2; done
+    _wrap_at_l+=("$_wrap_at_c")
+  done
+  {
+    printf '#!/bin/sh\ncase ${_orca_wrap_%s-0} in\n' "$_wrap_at_n"
+    for _wrap_at_c in ${_wrap_at_l[@]+"${_wrap_at_l[@]}"}; do
+      _wrap_at_q='' _wrap_at_r=$_wrap_at_c
+      while :; do
+        case $_wrap_at_r in
+          *"'"*) _wrap_at_q=$_wrap_at_q${_wrap_at_r%%"'"*}"'\\''"; _wrap_at_r=${_wrap_at_r#*"'"};;
+          *) break;;
+        esac
+      done
+      printf "%s) _orca_wrap_%s=%s; export _orca_wrap_%s; real='%s';;\n" \
+        "$_wrap_at_i" "$_wrap_at_n" "$((_wrap_at_i + 1))" "$_wrap_at_n" "$_wrap_at_q$_wrap_at_r"
+      _wrap_at_i=$((_wrap_at_i + 1))
+    done
+    if [ "$_wrap_at_i" = 0 ]; then
+      printf '*) echo "wrap: %s: not on the caller'\''s PATH" >&2; exit 127;;\n' "$_wrap_at_n"
+    else
+      printf '*) echo "wrap: %s: each %s on the caller'\''s PATH ran the sandbox'\''s %s again" >&2; exit 126;;\n' \
+        "$_wrap_at_n" "$_wrap_at_n" "$_wrap_at_n"
+    fi
+    printf 'esac\n%s\n' "$_wrap_at_b"
+  } > "$_wrap_at_f" && chmod +x "$_wrap_at_f"
+}
+
 # native <path> -> the path as git prints it: Git Bash's mktemp gives /tmp/..., git gives C:/....
 # Identity where cygpath is absent.
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }

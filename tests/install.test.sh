@@ -537,8 +537,8 @@ one t_flags copy
 
 # 1.20 macOS hash path
 t_shasum() {
-  real=$(command -v sha256sum); rm "$d/bin/sha256sum"
-  stub shasum "[ \"\$1\" = -a ] && [ \"\$2\" = 256 ] || exit 2; shift 2; exec '$real' \"\$@\""
+  rm "$d/bin/sha256sum"
+  wrap_at "$d/bin/shasum" sha256sum '[ "$1" = -a ] && [ "$2" = 256 ] || exit 2; shift 2; exec "$real" "$@"'
   inst; assert_status "$st" 0 "$err"; a=$(snapshot "$HOME")
   inst; assert_status "$st" 0 "$err"; assert_eq "$(snapshot "$HOME")" "$a" "rerun with shasum changed something"; }
 both t_shasum
@@ -568,8 +568,7 @@ t_symlink() {
   assert_eq "$(snapshot "$HOME")" "$a" "dangling link run changed \$HOME"; }
 one t_symlink link
 t_symlink_nof() {
-  real=$(command -v readlink)
-  stub readlink "for a in \"\$@\"; do [ \"\$a\" = -f ] && exit 1; done; exec '$real' \"\$@\""
+  wrap_at "$d/bin/readlink" readlink 'for a in "$@"; do [ "$a" = -f ] && exit 1; done; exec "$real" "$@"'
   mkdir -p "$d/dotfiles" "$C"; seed_settings "$d/dotfiles/settings.json"; cp "$d/dotfiles/settings.json" "$d/saved"
   ln -s dotfiles/settings.json "$d/hop1"; ln -s "$d/hop1" "$C/settings.json"
   inst; assert_status "$st" 0 "$err"
@@ -828,8 +827,8 @@ both t_home_spelling_uninst
 
 # R5 (review 5) a jq that ends lines with CRLF, as a native jq.exe does under Git Bash
 t_crlf_jq() {
-  printf '#!/bin/sh\no=$("%s" "$@"); s=$?; [ -z "$o" ] || printf "%%s\\n" "$o" | "%s" "s/\\$/\\r/"; exit $s\n' \
-    "$(command -v jq)" "$(command -v sed)" > "$d/bin/jq"
+  mkdir "$d/crlf"; wrap_at "$d/crlf/sed" sed
+  wrap_at "$d/bin/jq" jq "o=\$(\"\$real\" \"\$@\"); s=\$?; [ -z \"\$o\" ] || printf '%s\\n' \"\$o\" | '$d/crlf/sed' 's/\$/\\r/'; exit \$s"
   inst --no-optional; assert_status "$st" 0 "$err"; assert_not_contains "$err" "arithmetic"
   assert_eq "$(grep -c "^hook$TAB.*${TAB}1\$" "$M")" 4 "four hook records with a new event array"
   reset_home; mkdir -p "$C"; : > "$C/settings.json"

@@ -3,11 +3,10 @@
 # run.sh runs only *.test.sh files, no HOME is ever deleted, and every harness delete goes through safe_rm, which
 # removes only a dir under the run's root that holds the run's marker. The cases reproduce the incident's empty-$d
 # path, so they are contained: each fixture runs through a nested run.sh with a recording rm first on its PATH, and
-# its body runs with a PATH of recording stubs alone (rm mkdir git cp ln chmod mv, plus the case's own), with wrap
-# and stub redefined to record; a body that needs a real tool says so and keeps the recording rm first. A regression
-# reaches no real rm and no path outside this file's TMPDIR, as root too, so there is no root skip.
-
-real_mktemp=$(command -v mktemp) real_sleep=$(command -v sleep)
+# its body runs with a PATH of recording stubs alone (rm mkdir git cp ln chmod mv, plus the case's own), with wrap,
+# wrap_at and stub redefined to record; a body that needs a real tool says so and keeps the recording rm first. A
+# regression reaches no real rm and no path outside this file's TMPDIR, as root too, so there is no root skip. A stub
+# that hands on to a real tool is written by lib.sh's wrap_at, never from a command -v path (case 19).
 
 # mkstub <file> <body>: a /bin/sh script running <body>.
 mkstub() { printf '#!/bin/sh\n%s\n' "$2" > "$1"; chmod +x "$1"; }
@@ -23,13 +22,14 @@ kit() { local t b
   done; }
 
 # fixture [setup] <body>: $k/f.test.sh. After lib.sh (run.sh sources it) it sources install-lib.sh, whose links_ok
-# probe runs on the real tools and a sound TMPDIR, sets k to this case's kit, redefines wrap and stub to record (the
-# real ones write "$d/bin/<tool>" through a redirect no PATH stub intercepts), sets links_ok=1 for link mode, runs
-# [setup], and sets PATH to $k/stubs alone before <body>.
+# probe runs on the real tools and a sound TMPDIR, sets k to this case's kit, redefines wrap, wrap_at (copy mode
+# calls it directly) and stub to record (the real ones write their file through a redirect no PATH stub intercepts),
+# sets links_ok=1 for link mode, runs [setup], and sets PATH to $k/stubs alone before <body>.
 fixture() {
   { echo '. "$ORCA_SRC/tests/install-lib.sh"'
     echo "k='$k'"
     echo "wrap() { printf 'wrap\\t%s\\n' \"\$d/bin/\$1\" >> '$k/log'; }"
+    echo "wrap_at() { printf 'wrap_at\\t%s\\n' \"\$1\" >> '$k/log'; }"
     echo "stub() { printf 'stub\\t%s\\n' \"\$d/bin/\$1\" >> '$k/log'; }"
     echo "links_ok=1; t_mark() { : > '$k/mark'; }"
     echo "$1"
@@ -73,7 +73,7 @@ section() { awk -v l="== $2" '$0 == l { on = 1; next } /^== / { on = 0 } on' "$1
 
 # Cases 1-4: sandbox with a lost TMPDIR (mktemp fails as in the incident), and with mktemp giving nothing, a regular
 # file, or a directory outside the file's root. Each stops the file before the case runs.
-kit c1; mkstub "$k/stubs/mktemp" "exec '$real_mktemp' \"\$@\""
+kit c1; wrap_at "$k/stubs/mktemp" mktemp
 fixture 'export TMPDIR="$TMPDIR/gone"' 'one t_mark link'; nest
 stopped "sandbox, TMPDIR gone" "gave ''"
 
@@ -101,7 +101,7 @@ stopped "\$(new_repo), mktemp gave a dir outside the root" "gave '$k/outside' (s
 # and nothing is signalled through it: a leftover sleep 47 ends on its own.
 for sig in TERM HUP INT; do
   case $sig in TERM) want=143;; HUP) want=129;; INT) want=130;; esac
-  kit "c6-$sig"; mkstub "$k/stubs/sleep" "exec '$real_sleep' \"\$@\""
+  kit "c6-$sig"; wrap_at "$k/stubs/sleep" sleep
   fixture '' "echo \$\$ > '$k/shell'; sleep 47 & echo \$! > '$k/child'; wait; : > '$k/mark'"
   [ -x "$k/rmonly/rm" ] || { fail "$sig: no recording rm, nested run.sh not started"; continue; }
   set -m; PATH="$k/rmonly:$PATH" "$ORCA_SRC/tests/run.sh" "$k/f.test.sh" > "$k/out" 2>&1 & rpid=$!; set +m
@@ -324,7 +324,7 @@ stops "reset_home, d empty" "reset_home: no sandbox dir: d=''"
 # so install.sh never runs there; HOME=$d/home/ passes. The fake real HOME and the dir above it lie inside $d, so
 # each refusal is the HOME check's own. The fixture's install.sh only records its HOME, with builtins, and inst's
 # cat passes through to the real one.
-kit c11; mkstub "$k/stubs/cat" "exec '$(command -v cat)' \"\$@\""
+kit c11; wrap_at "$k/stubs/cat" cat
 fixture "$(cat <<'EOF'
 temp_dir d; mkdir -p "$d/home" "$d/bin" "$d/src" "$d/up/home" "$TMPDIR/out"
 ORCA_TEST_REAL_HOME=$d/up/home SRC=$d/src
@@ -365,3 +365,40 @@ assert_contains "$out" "run.sh: kept $R" "run.sh refusal: no 'run.sh: kept $R' i
 gone=$(awk -F'\t' -v r="$R" '$1 == "rm" && index($2, r) == 1' "$k/log")
 [ -n "$R" ] && [ -z "$gone" ] || fail "run.sh refusal: an rm named the root or a dir in it ('$R'): $gone"
 clean_log "run.sh refusal"
+
+# Case 19: a stub that a shim runs again moves on (design.md "The stub writer"). Outside any fixture and nested
+# run.sh: $k/standin/rm stands in for a guard that runs the first rm on its own PATH, and refuses a second entry, so
+# a stub that hands it the call twice fails with 97 and never loops. $k/rec'rm/rm records, from a dir whose name holds
+# a '. Each stub is written under its shape's PATH and run as install.sh runs a wrapped tool, on a PATH of stubs.
+kit c19; mkdir "$k/standin" "$k/rec'rm" "$k/tools" "$k/sb"
+wrap_at "$k/tools/chmod" chmod
+cp "$k/rmonly/rm" "$k/rec'rm/rm"
+mkstub "$k/standin/rm" "$(cat <<EOF2
+[ -z "\${_c19_standin-}" ] || { echo 'standin: entered twice' >&2; exit 97; }
+_c19_standin=1; export _c19_standin; echo standin >> '$k/log'
+IFS=:; for e in \$PATH; do [ -f "\$e/rm" ] && [ -x "\$e/rm" ] && [ ! "\$e/rm" -ef "\$0" ] && exec "\$e/rm" "\$@"; done
+echo 'standin: no rm' >&2; exit 127
+EOF2
+)"
+# shape <n> <PATH>: writes $k/sb/rm under <PATH> and runs it; sets st and err, and empties the log first.
+shape() { : > "$k/log"; rm_stub_st=0; ( PATH=$2; wrap_at "$k/sb/rm" rm ) || rm_stub_st=$?
+  assert_status "$rm_stub_st" 0 "case 19 shape $1: wrap_at returned $rm_stub_st"
+  err=$(PATH="$k/sb" rm -f "$k/x" 2>&1); st=$?; }
+shape 1 "$k/standin:$k/rec'rm:$k/tools"
+assert_status "$st" 0 "case 19 shape 1: exited $st: $err"
+assert_eq "$(cat "$k/log")" "standin
+rm
+rm	-f
+rm	$k/x" "case 19 shape 1: the stand-in did not hand on to the recording rm once"
+shape 2 "$k/standin:$k/tools"
+assert_status "$st" 126 "case 19 shape 2: exited $st: $err"
+assert_eq "$err" "wrap: rm: each rm on the caller's PATH ran the sandbox's rm again" "case 19 shape 2: stderr"
+assert_eq "$(cat "$k/log")" standin "case 19 shape 2: the log"
+shape 3 "$k/tools"
+assert_status "$st" 127 "case 19 shape 3: exited $st: $err"
+assert_eq "$err" "wrap: rm: not on the caller's PATH" "case 19 shape 3: stderr"
+err=$( ( PATH=$k/tools; wrap_at "$k/sb/a-b" a-b ) 2>&1 ); st=$?
+assert_status "$st" 1 "case 19 shape 4: wrap_at returned $st"
+assert_eq "$err" "wrap: a-b: not a shell name" "case 19 shape 4: stderr"
+[ ! -e "$k/sb/a-b" ] || fail "case 19 shape 4: wrap_at wrote $k/sb/a-b"
+clean_log "case 19"

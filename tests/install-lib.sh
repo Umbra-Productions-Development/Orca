@@ -8,7 +8,7 @@ links_ok=0
 # The probe's dir is left for the file's dir to take: the harness deletes only through safe_rm (#347).
 temp_dir _p; : > "$_p/f"; ln -s "$_p/f" "$_p/l" 2>/dev/null; [ -L "$_p/l" ] && links_ok=1
 
-wrap() { printf '#!/bin/sh\nexec "%s" "$@"\n' "${2:-$(command -v "$1")}" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
+wrap() { wrap_at "$d/bin/$1" "$1"; }
 stub() { printf '#!/bin/sh\n%s\n' "$2" > "$d/bin/$1"; chmod +x "$d/bin/$1"; }
 
 # point_home <dir>: the sandbox HOME is <dir> from here on: SANDBOX_HOME, the exported HOME install.sh reads, and
@@ -31,7 +31,7 @@ sandbox() {
   export ORCA_TEST_UNAME=Linux
   local c; for c in $INSTALL_CMDS; do wrap "$c"; done
   if [ "$mode" = copy ]; then
-    printf '#!/bin/sh\n[ "$1" = -s ] && shift\nexec "%s" -R "$@"\n' "$(command -v cp)" > "$d/bin/ln"
+    wrap_at "$d/bin/ln" cp '[ "$1" = -s ] && shift; exec "$real" -R "$@"'
   fi
   stub gh 'exit 0'; stub herdr 'exit 0'
   stub uname 'echo "${ORCA_TEST_UNAME:-Linux}"'
