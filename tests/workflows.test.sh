@@ -7,42 +7,83 @@ shopt -s nullglob
 pin="^[^@ \"']+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|\$)"
 
 # The scan reads a line's structure from its normalized copy (see normalize), where a quoted uses key
-# is already bare: the key is uses, optional whitespace, then a colon.
+# is already bare: the key is uses, optional whitespace, then a colon. Node properties (a !tag or an
+# &anchor, then whitespace) may stand before it.
 key="uses[[:space:]]*:"
+props="[!&][^][:space:],{}[]*[[:space:]]+"
 # A block key, at line start or after `- `; group 1 ends at the key's column. raw_key is the same key
 # on the raw line, bare or quoted, which the value is read after.
-block_key="^([[:space:]]*(-[[:space:]]+)?)$key"
-raw_key="^[[:space:]]*(-[[:space:]]+)?(uses|\"uses\"|'uses')[[:space:]]*:"
-# A line opens a flow collection when its value, after an optional `- ` and an optional `key: `, starts
-# with { or [. On that line a uses key sits after {, [ or ,; on a line inside one, anywhere a key can.
-flow_open="^[[:space:]]*(-[[:space:]]+)?([^[:space:]{[-][^:{[]*:[[:space:]]+)?[{[]"
-flow_open_key="[{[,][[:space:]]*$key"
-flow_key="(^|[[:space:]{[,])$key"
+block_key="^([[:space:]]*(-[[:space:]]+)?)($props)*$key"
+raw_key="^[[:space:]]*(-[[:space:]]+)?($props)*(uses|\"uses\"|'uses')[[:space:]]*:"
+# A line opens a flow collection when its value, after an optional `- `, an optional `key: ` and
+# optional node properties, starts with { or [; the match ends at that bracket. On that line a uses
+# key sits after {, [ or , from the bracket on; on a line inside one, anywhere a key can.
+flow_open="^[[:space:]]*(-[[:space:]]+)?([^[:space:]{[-][^:{[]*:[[:space:]]+)?($props)*[{[]"
+flow_open_key="[{[,][[:space:]]*($props)*$key"
+flow_key="(^|[[:space:]{[,])($props)*$key"
 flow_msg="uses in a flow mapping; write it as a block mapping (- uses: <ref> # vX.Y.Z)"
+# Keys the scan cannot read as uses or not: an explicit key (? then whitespace or the line's end) and
+# an alias as a key (*name, optional whitespace, then :), at line start (after any `- `) or after {,
+# [ or , in a flow collection. normalize flags the third kind, a double-quoted key with a \ escape.
+odd="(\?([[:space:]]|\$)|\*[^][:space:],{}[]+[[:space:]]*:)"
+block_odd="^[[:space:]]*(-[[:space:]]+)?$odd"
+flow_odd="[{[,][[:space:]]*$odd"
+odd_msg="unreadable key (an explicit ? key, an alias key or an escaped \"…\" key); write the key plainly"
+open_msg="quoted string not closed on its line; close it on this line or use a block scalar (| or >)"
 # A block scalar indicator (| or >, with its flags) after a key or a bare `- `; group 1 ends at the
 # parent column, the key's or the dash's.
 scalar="^[|>][-+0-9]*\$"
 keyed_scalar="^([[:space:]]*(-[[:space:]]+)?)[^[:space:]-][^:]*:[[:space:]]+[|>][-+0-9]*[[:space:]]*\$"
 dash_scalar="^([[:space:]]*)-[[:space:]]+[|>][-+0-9]*[[:space:]]*\$"
-# A quoted uses key, a double-quoted string (with \ escapes) and a single-quoted one ('' escapes).
+# The next line holding more than a comment: its first non-blank character is not #.
+content="^[[:space:]]*[^[:space:]#]"
+# A quoted uses key (group 1 is the quoted word), a double-quoted string (with \ escapes) and a
+# single-quoted one ('' escapes).
 qkey="^(\"uses\"|'uses')[[:space:]]*:"
 dq='^"([^"\\]|\\.)*"'
 sq="^'([^']|'')*'"
+# Where a node can start, at the end of the normalized text before it: after {, [ or , (then optional
+# whitespace) or after : and whitespace; directly after a : that follows ] or }; and, once stripped,
+# after the indicator - or ? and whitespace, or after node properties.
+after_open="[{[,][[:space:]]*\$|:[[:space:]]+\$|[]}]:\$"
+indicator="(^|[[:space:]])[-?][[:space:]]+\$"
+after_props="(^|[[:space:]{[,])$props\$"
+
+# node_start <prefix> -> 0 when a YAML node can start right after <prefix>, the normalized line so far.
+# At the line's start that is ctx (1 or 0); directly after a : that follows a quoted string it is yes.
+node_start() {
+  local p=$1
+  while :; do
+    [[ $p =~ ^[[:space:]]*$ ]] && return $((1 - ctx))
+    [[ $p =~ $after_open ]] && return 0
+    [[ $p == *: ]] && ((${#p} == qend + 1)) && return 0
+    if [[ $p =~ $indicator || $p =~ $after_props ]]; then
+      p=${p:0:${#p}-${#BASH_REMATCH[0]}+${#BASH_REMATCH[1]}}
+      continue
+    fi
+    return 1
+  done
+}
 
 # normalize <line> -> sets norm: the line with a quoted uses key made bare, every other quoted string
-# emptied to "", and a comment (# at line start or after whitespace) cut off. An unclosed quote runs
-# to the end of the line.
+# emptied to "", and a comment (# at line start or after whitespace) cut off. A quote opens a string
+# only where a node can start (node_start, reading ctx for the line's start); elsewhere it is a plain
+# character, as in YAML. Also sets unclosed when a string is not closed on the line (it is emptied to
+# the line's end) and badkey when a double-quoted key holds a \ escape.
 normalize() {
-  local s=$1 pre; norm=
+  local s=$1 pre m; norm='' qend=-2 unclosed='' badkey=''
   while :; do
     pre=${s%%[\"\'#]*}; norm+=$pre; s=${s:${#pre}}
     [ -z "$s" ] && return
-    if [[ $s =~ $qkey ]]; then norm+=uses; s=${s:6}
-    elif [[ $s == '#'* ]]; then
+    if [[ $s == '#'* ]]; then
       [[ -z $norm || $norm == *[[:space:]] ]] && return
       norm+='#'; s=${s:1}
-    elif [[ $s =~ $dq || $s =~ $sq ]]; then norm+='""'; s=${s:${#BASH_REMATCH[0]}}
-    else norm+='""'; return
+    elif ! node_start "$norm"; then norm+=${s:0:1}; s=${s:1}
+    elif [[ $s =~ $qkey ]]; then norm+=uses; s=${s:${#BASH_REMATCH[1]}}; qend=${#norm}
+    elif [[ $s =~ $dq || $s =~ $sq ]]; then
+      m=${BASH_REMATCH[0]}; s=${s:${#m}}; norm+='""'; qend=${#norm}
+      [[ $m == '"'*\\* && $s =~ ^[[:space:]]*: ]] && badkey=1
+    else norm+='""'; unclosed=1; return
     fi
   done
 }
@@ -57,12 +98,15 @@ unquote() { sed -E "s/^\"([^\"[:space:]]*)\"/\\1/; s/^'([^'[:space:]]*)'/\\1/" <
 # pinned <value> -> 0 when the value, quoted or not, is a pinned action reference
 pinned() { grep -qE "$pin" <<<"$(unquote "$1")"; }
 
-# scan <workflow> -> one `<file>:<line>: <reason>` line per uses key that is not pinned in block style.
-# A line scan, not a YAML parse (a parser drops the version comment), over the file read into an array
-# so a check can look ahead. Two states carry from line to line: an open block scalar, whose content it
-# skips, and an open flow collection, tracked by bracket depth.
+# scan <workflow> -> one `<file>:<line>: <reason>` line per uses key that is not pinned in block style,
+# per key it cannot read and per quoted string not closed on its line. A line scan, not a YAML parse
+# (a parser drops the version comment), over the file read into an array so a check can look ahead.
+# Three states carry from line to line: an open block scalar, whose content it skips; an open flow
+# collection, tracked by bracket depth from its opening bracket; and whether the collection's last line
+# holding more than a comment ended where a node can start (pend), which is ctx for the next line.
 scan() {
-  local f=$1 name lines=() i j n raw lead v nv col o c bs=-1 depth=0 norm trimmed
+  local f=$1 name lines=() i j n raw lead v nv col bs=-1 depth=0 inside pend=1 ctx fo ft o c
+  local norm qend unclosed badkey trimmed
   # a read loop, not mapfile: macOS ships bash 3.2
   name=$(basename "$f"); while IFS= read -r raw || [ -n "$raw" ]; do lines+=("${raw%$'\r'}"); done < "$f"
   for ((i = 0; i < ${#lines[@]}; i++)); do
@@ -73,30 +117,45 @@ scan() {
       ((${#lead} > bs)) && continue
       bs=-1
     fi
+    ctx=1; ((depth > 0)) && ctx=$pend
     normalize "$raw"
-    if ((depth == 0)) && [[ $norm =~ $flow_open ]]; then
-      [[ $norm =~ $flow_open_key ]] && echo "$name:$n: $flow_msg"
-    elif ((depth > 0)); then
-      [[ $norm =~ $flow_key ]] && echo "$name:$n: $flow_msg"
+    [[ -n $unclosed ]] && echo "$name:$n: $open_msg"
+    # ft: the line's flow text, all of it inside a collection, from the opening bracket on the line that opens one
+    inside=$depth fo='' ft=''
+    if ((depth > 0)); then ft=$norm
+    elif [[ $norm =~ $flow_open ]]; then fo=1; ft=${norm:${#BASH_REMATCH[0]}-1}
     fi
-    if ((depth > 0)) || [[ $norm =~ $flow_open ]]; then
-      o=${norm//[^\{\[]/}; c=${norm//[^\}\]]/}; depth=$((depth + ${#o} - ${#c}))
+    if [[ -n $badkey || $norm =~ $block_odd || $ft =~ $flow_odd ]]; then echo "$name:$n: $odd_msg"; fi
+    if ((inside > 0)); then [[ $ft =~ $flow_key ]] && echo "$name:$n: $flow_msg"
+    elif [[ -n $fo ]]; then [[ $ft =~ $flow_open_key ]] && echo "$name:$n: $flow_msg"
+    fi
+    if ((inside > 0)) || [[ -n $fo ]]; then
+      if [[ $norm =~ [^[:space:]] ]]; then if node_start "$norm "; then pend=1; else pend=0; fi; fi
+      o=${ft//[^\{\[]/}; c=${ft//[^\}\]]/}; depth=$((inside + ${#o} - ${#c}))
       ((depth < 0)) && depth=0
-      continue
+      ((inside > 0)) && continue
+    else
+      [[ $norm =~ $keyed_scalar || $norm =~ $dash_scalar ]] && bs=${#BASH_REMATCH[1]}
     fi
-    [[ $norm =~ $keyed_scalar || $norm =~ $dash_scalar ]] && bs=${#BASH_REMATCH[1]}
+    # a block line, the line that opens a flow collection included
     [[ $norm =~ $block_key ]] || continue
     col=${#BASH_REMATCH[1]}; trim "${norm#"${BASH_REMATCH[0]}"}"; nv=$trimmed
     [[ $raw =~ $raw_key ]]; trim "${raw#"${BASH_REMATCH[0]}"}"; v=$trimmed
-    # no value on the key's line, or a block scalar: the ref is on the next non-blank line
-    if [[ -z $nv || $nv =~ $scalar ]]; then
+    if [[ $nv =~ $scalar ]]; then
+      # a block scalar: the ref is its first content line, the next non-blank one, a # line included
       for ((j = i + 1; j < ${#lines[@]}; j++)); do [[ ${lines[j]} =~ [^[:space:]] ]] && break; done
+      trim "${lines[j]-}"
+      echo "$name:$n: uses '$trimmed' is a block scalar, which cannot carry a version comment; write it on one line as <ref> # vX.Y.Z"
+      continue
+    elif [[ -z $nv ]]; then
+      # no value on the key's line: the ref is the next line holding more than a comment, more indented
+      for ((j = i + 1; j < ${#lines[@]}; j++)); do [[ ${lines[j]} =~ $content ]] && break; done
       v=${lines[j]-}; lead=${v%%[![:space:]]*}; trim "$v"; v=$trimmed
-      if [[ -n $nv ]]; then
-        echo "$name:$n: uses '$v' is a block scalar, which cannot carry a version comment; write it on one line as <ref> # vX.Y.Z"
-        continue
-      fi
       if [[ -z $v ]] || ((${#lead} <= col)); then echo "$name:$n: uses has no value"; continue; fi
+    fi
+    if [[ ${v:0:1} == [\{\[] ]]; then
+      echo "$name:$n: uses '$v' is a flow collection; uses takes one action reference, written on one line as <ref> # vX.Y.Z"
+      continue
     fi
     case $(unquote "$v") in ./*|docker://*) continue ;; esac
     pinned "$v" || echo "$name:$n: uses '$v' is not a commit SHA with a # vX.Y.Z comment"
