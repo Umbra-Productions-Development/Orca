@@ -716,6 +716,7 @@ Two user decisions, taken after PR #350's local review, and what propose settled
 - run.sh's stop stops waiting a set time after the KILL. If the group is still there, run.sh prints which group it gave up on, keeps its root through `keep_root`, and exits non-zero. This supersedes readback 2's "waits until it is gone" — user (PR #350 local review, 2026-12-14).
 - proposal.md and design.md match what was built, and every superseded passage leaves their body. The design reads as one current text; this Decisions list keeps the history — user (PR #350 local review, 2026-12-14).
 - Left out this time: rm-failure handling, the signal gap at `pid=$!`, guard's `$d` check, and the suggested simplifications — user (PR #350 local review, 2026-12-14).
+- The gap between `safe_rm`'s checks and its `rm` is recorded as a risk. It is accepted and not fixed in this change; see "The gap between `safe_rm`'s checks and its `rm`" under Risks — user (PR #350 local review, 2026-12-14).
 - `safe_rm` checks "strictly under the base" before "is or holds the real HOME". Both refuse and every check runs before any `rm`; the order only picks the reason, and it lets case 9 pin the root-equals-base edge — apply (task 9.6), accepted by the user (PR #350 local review, 2026-12-14).
 - Case 7's HOME matcher also flags `~` and the `${HOME…}` operator forms (`${HOME:-…}`, `${HOME:?…}` and the rest), followed by any run of `/`, `.`, `*` and quotes. Its samples gain `rm -rf "${HOME:?}"/` and `rm -rf ~` to flag, and `rm -rf ~/.claude` to pass — apply (task 9.4), accepted by the user (PR #350 local review, 2026-12-14).
 - run.sh refuses to start when `${TMPDIR:-/tmp}` does not resolve: `run.sh: TMPDIR is not an existing directory: <dir>`, exit 1 — apply (task 9.7), accepted by the user (PR #350 local review, 2026-12-14).
@@ -738,5 +739,13 @@ Two user decisions, taken after PR #350's local review, and what propose settled
 - **Not-a-test noise until the follow-up.** Until Orca's `.orca/config.json` sets `testFiles` and the installed `orca-lc` carries it, `test-affected` on Orca passes the harness files to run.sh. run.sh FAILs each as `not a test file`, and the run exits 1 even when every real test passes. Read the per-file lines. The gate is unaffected: it runs run.sh with no arguments.
 - **Resolving TMPDIR.** On macOS `/tmp` and `$TMPDIR` are symlinks (`/private/...`), and Git Bash maps paths. Every comparison uses `pwd -P` results on both sides, so the resolved root still lies under the resolved base. A system where `pwd -P` and `mktemp -d` disagree after resolving makes run.sh refuse to start, which is safe.
 - **The tree check is a pattern, not a proof.** `find -delete`, `xargs rm`, `eval` or an `rm` built in a variable escape it. `safe_rm`, the markers, `guard` and the containment are the real protection; the check only stops the plain regressions.
+- **The gap between `safe_rm`'s checks and its `rm`.** `safe_rm` resolves the path, makes its checks, then runs `rm -rf -- <resolved>`. Between the checks and the `rm`, a folder in the middle of the resolved path could be swapped for a symlink, and the `rm` would follow it.
+  - Using the gap takes a live process outside the stopped group that writes inside the run's temp root.
+  - It cannot reach a HOME:
+    - the resolved path ends in a `mktemp` name or a numbered one (`$root`, `$root/<n>`, a sandbox `$d`), and that name cannot name a real HOME;
+    - the base is resolved again on every call, so a swap made before the call is caught by the checks;
+    - the checks pass only for a dir whose marker holds the run's token.
+
+  Accepted, not fixed in this change (PR #350 local review, 2026-12-14).
 - **A missing marker stops a file.** A `sandbox` that fails to write its marker stops the file, and a marker lost mid-case makes `one()`'s cleanup refuse and stop it too. That is a loud failure that leaves a temp dir behind, never a delete.
 - **#342's job dirs.** A parallel runner that deletes its job dirs with a bare `rm` would fail case 7. #342 must use `safe_rm` and mark each job dir.
