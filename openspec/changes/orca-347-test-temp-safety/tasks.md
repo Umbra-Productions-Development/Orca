@@ -181,7 +181,7 @@ Where each decision of the PR #350 local review is covered (design.md "Decisions
 | design.md and proposal.md match the code | none: propose did it in this amendment |
 | Left out this time | none |
 
-- [ ] 10.1 Case 13 in `tests/temp-safety.test.sh`, written before the fix (design.md "Cases", case 13). Test lock as above.
+- [x] 10.1 Case 13 in `tests/temp-safety.test.sh`, written before the fix (design.md "Cases", case 13). Test lock as above.
   - The nested run.sh inherits an exported `kill`. `kill -0` always succeeds. Every other call is logged to the kit log, with builtins only, then goes to `builtin kill` with the same arguments. Define and export it only in the subshell that execs run.sh.
   - run.sh's PATH: `$k/rmonly` first, then a `sleep` stub that sleeps 0.01s. The fixture body: `$k/stubs` plus a `sleep` stub that runs the real one, as in case 6.
   - The fixture records `$$`, `$ORCA_TEST_ROOT` and a background `sleep 47`'s pid, then ends normally.
