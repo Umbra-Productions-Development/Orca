@@ -239,6 +239,6 @@ Where each decision of round 2 is covered (design.md "Decisions", "2026-12-14: P
   - The child is KILLed only when `ps -o pgid= -p <child>`, spaces stripped, is the shell's pid. An unreadable or other group means no signal.
   - Update case 6's comment, which says any recorded pid still alive is KILLed, and case 13's last sentence, which says the same.
   - Tests: cases 6 and 13. A passing run never reaches these KILLs; pid reuse cannot be forced, so there is no red step.
-- [ ] 11.5 Rewrap temp-safety.test.sh's header comment to the block's width. Its fourth line runs to 162 characters. Words only, no meaning change. Test lock as above.
+- [x] 11.5 Rewrap temp-safety.test.sh's header comment to the block's width. Its fourth line runs to 162 characters. Words only, no meaning change. Test lock as above.
 - [ ] 11.6 Run `orca-lc test-affected`. Confirm case 13 (`live` for both signals), case 6 and every other temp-safety case pass, and that no `sleep 47` or nested run.sh is left. Say so in the commit body.
 - [ ] 11.7 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.

@@ -1,11 +1,11 @@
-# Temp-dir safety (#347): a lost or bad temp dir stops the test file before anything runs against it, a TERM, HUP
-# or INT to tests/run.sh stops the running file before its temp root goes, a group run.sh cannot stop keeps the
-# root, run.sh runs only *.test.sh files, no HOME is ever deleted, and every harness delete goes through safe_rm,
-# which removes only a dir under the run's root that holds the run's marker. The cases reproduce the incident's empty-$d path, so they are contained: each fixture
-# runs through a nested run.sh with a recording rm first on its PATH, and its body runs with a PATH of recording
-# stubs alone (rm mkdir git cp ln chmod mv, plus the case's own), with wrap and stub redefined to record; a body that
-# needs a real tool says so and keeps the recording rm first. A regression reaches no real rm and no path outside
-# this file's TMPDIR, as root too, so there is no root skip.
+# Temp-dir safety (#347): a lost or bad temp dir stops the test file before anything runs against it, a TERM, HUP or
+# INT to tests/run.sh stops the running file before its temp root goes, a group run.sh cannot stop keeps the root,
+# run.sh runs only *.test.sh files, no HOME is ever deleted, and every harness delete goes through safe_rm, which
+# removes only a dir under the run's root that holds the run's marker. The cases reproduce the incident's empty-$d
+# path, so they are contained: each fixture runs through a nested run.sh with a recording rm first on its PATH, and
+# its body runs with a PATH of recording stubs alone (rm mkdir git cp ln chmod mv, plus the case's own), with wrap
+# and stub redefined to record; a body that needs a real tool says so and keeps the recording rm first. A regression
+# reaches no real rm and no path outside this file's TMPDIR, as root too, so there is no root skip.
 
 real_mktemp=$(command -v mktemp) real_sleep=$(command -v sleep)
 
