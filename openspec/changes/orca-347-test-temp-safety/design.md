@@ -1,58 +1,170 @@
-Line numbers are as of this change's base branch, the same lines issue #347 cites. The section "Extra safety (user decisions, 2026-12-14)" uses this branch's lines as of that date. Where it changes something an earlier section says, that section carries a "Superseded on 2026-12-14" note.
+This is the design as built, amended after PR #350's local review (2026-12-14). It describes one current design: where a later decision replaced an earlier one, only the current form appears below, and "Decisions" at the end keeps the history. Line numbers marked "base" are this change's base branch, the lines issue #347 cites. The others are this branch's as of 2026-12-14.
+
+## Goal and rules
+
+Issue #347: `tests/install.test.sh` ran `rm -rf /home` when a test file outlived its temp root and `mktemp -d` came back empty. On 2026-12-14 the user set the goal: the suite never deletes a critical HOME, whatever else goes wrong. Four rules follow from it:
+
+- No test code deletes a HOME. A HOME reset makes a new dir and points at it.
+- Every harness delete goes through one guarded `safe_rm`.
+- `safe_rm` deletes only a directory that carries this run's marker.
+- Neither `orca-lc test-affected` nor `tests/run.sh` runs a file that is not a test. This ends the fork bomb.
+
+Under those rules sit the first round's fixes. A lost or bad temp dir stops the test file. A signal to the runner stops the running file before its temp root goes.
+
+"Harness" means the files under `tests/` whose names do not end in `.test.sh`: `run.sh`, `lib.sh`, `install-lib.sh` and `safe-rm.sh`. "Case code" means the `*.test.sh` files.
 
 ## Runner (`tests/run.sh`)
 
+### Marker, token and the run's env
+
+Before it makes its root, run.sh does these, in order. Each failure prints its line on stderr and exits 1.
+
+1. It sources `safe-rm.sh`.
+2. `ORCA_TEST_REAL_HOME` is run.sh's own `HOME`, resolved through `resolve_dir`.
+   - It is always run.sh's own: an inherited value is overwritten, so a caller cannot point it elsewhere.
+   - An empty `HOME`, or one that does not resolve, gives `run.sh: HOME is not an existing directory`.
+   - A nested run.sh records the outer file's sandbox HOME. Containment keeps the real HOME safe there: the nested root sits inside the outer one.
+3. `ORCA_TEST_TOKEN` is 16 bytes of `/dev/urandom` as 32 hex characters, from `od -An -N16 -tx1 /dev/urandom | tr -d ' \n'`. Anything else gives `run.sh: cannot make a run token`. A nested run.sh makes its own token.
+4. `base` is `${TMPDIR:-/tmp}`, resolved. When it does not resolve, run.sh prints `run.sh: TMPDIR is not an existing directory: <dir>`.
+
+`ORCA_TEST_ROOT`, the resolved root, follows once the root is made. All three names are exported to every test file next to `ORCA_TEST_TMP`. The `ORCA_TEST_` prefix keeps them through PR #325, which clears every other exported `ORCA_*` in lib.sh.
+
+**Marker.** The marker is `.orca-test-dir`: the token and a newline, written with `printf >`. Who writes it, and what a failed write does:
+
+| Written by | Into | When | A failed write |
+|---|---|---|---|
+| run.sh | `$root` | right after the root check, before the EXIT trap | `run.sh: cannot mark <root>`, exit 1; the root is left |
+| run.sh | each `$root/<n>` | right after its `mkdir` | `keep_root` (see "Temp root") |
+| `sandbox` | `$d` | right after `temp_dir d` | `stop_file` |
+
+- The marker never goes into a HOME. install.test.sh's exact listing of `$HOME` and its snapshots therefore see nothing new.
+- `temp_dir` marks nothing. Its dirs are never deleted one by one; they go with the file's dir.
+
 ### Temp root
 
-`root=$(mktemp -d)` is checked: the result must be non-empty and a directory. Otherwise run.sh prints `run.sh: mktemp -d failed` on stderr and exits 1. The check comes before the EXIT trap is set and before any file runs.
+- run.sh runs `root=$(mktemp -d)` and checks the result:
+  - it is non-empty, a directory, and resolves; otherwise `run.sh: mktemp -d failed`;
+  - its resolved path lies strictly under `base`; otherwise `run.sh: mktemp -d gave a dir outside <base>: <root>`.
+
+  Each failure exits 1 before the EXIT trap is set and before any file runs.
+- From there on, `root` is the resolved path, exported as `ORCA_TEST_ROOT`.
+- run.sh marks the root (table above).
+- `keep_root` prints `run.sh: kept <root>` on stderr, clears the EXIT trap and exits 1. A refused delete in run.sh ends in it, and so does a stop that gives up (see "Stopping a file"). Nothing more runs, and nothing is deleted.
+- The EXIT trap runs `safe_rm "$root" "$base" || keep_root`.
+
+### Only test files
+
+run.sh checks each named file before `bash -n`, and never sources one that fails the check. See "The fork bomb".
 
 ### One process group per file
 
-Each file starts the way `run_gate` in `bin/orca-lc` starts the gate:
+For each file, run.sh makes `$root/<n>` and marks it. It then starts the file the way `run_gate` in `bin/orca-lc` starts the gate:
 
 - `set -m`
-- `bash -c '…' … </dev/null &`
+- `ORCA_TEST_TMP="$root/<n>" bash -c '…' … </dev/null &`
 - `pid=$!`
 - `set +m`
 - `wait "$pid"`, with its stderr dropped so bash's job-status line for a killed file stays out of the output.
 
-What this gives:
+This gives three things:
 
 - The file's shell leads its own process group, so the group id is its pid, which is `$$` inside the file. Every case subshell, every `$(...)` and every child the file starts is in that group, unless it moves itself out.
 - The file starts with INT at its default. A job started without `set -m` ignores INT, and so do its children.
 - stdin is `/dev/null`, so a file in a background group never stops on a terminal read. `run_gate` already gives `run.sh` `/dev/null`.
 
+After the file's shell exits:
+
+1. If its group still has members, `stop_running` runs (below).
+2. `pid` is cleared.
+3. `safe_rm "$root/<n>" || keep_root`.
+4. Without `$root/<n>.ok`, run.sh prints `  FAIL: failed asserts, or exited before its end`.
+
 ### Stopping a file
 
-The stop routine, in order:
+`stop_running` does this, in order:
 
-1. TERM the group: `kill -TERM -- "-$pid"`.
-2. Poll `kill -0 -- "-$pid"` for up to 10s.
-3. KILL the group if anything is left.
-4. Wait until the group is gone.
-5. Clear `pid`.
+1. It TERMs the group: `kill -TERM -- "-$pid"`.
+2. It polls `kill -0 -- "-$pid"` every 0.1s.
+3. After 100 polls (10s), it KILLs the group if anything is left.
+4. After 100 more polls (10s after the KILL), it gives up if anything is still left. It prints `run.sh: gave up on process group <pid>: still there 10s after KILL` on stderr, then calls `keep_root`. The root and every file's dir stay, and run.sh exits 1.
+5. Once the group is gone, it waits for the file's shell, with stderr dropped, and clears `pid`.
 
-Clearing `pid` only once the group is gone means a later signal can never hit a group id that has since been reused.
+Polling also reaps the file's shell, because each `sleep`'s exit runs bash's reaping. `pid` is cleared only once the group is gone, so a later signal can never hit a group id that has since been reused.
 
-Two things run it:
+**Why the wait after the KILL stops at 10s.**
+
+- A KILL cannot be caught, blocked or ignored. On a sound system a KILLed group is gone in well under a second. A member still there 10s later is stuck: in uninterruptible sleep (D state), or a zombie nobody reaps. More waiting does not end it, and without a limit run.sh would poll forever.
+- 10s leaves a wide margin for a loaded machine, or for slow process teardown on macOS and Git Bash.
+- It is the TERM grace's limit again, counted the same way: 100 polls of 0.1s. The routine has one number.
+- The TERM grace and this limit come to 20s. That is inside the 30s `orca-lc gate` leaves run.sh between its timeout's TERM and its KILL (`timeout --kill-after=30s` in `run_gate`). So a gate that times out on a stuck group still prints which group run.sh gave up on, and that it kept its root, before the KILL could end run.sh silently.
+
+The stuck process stays where it is; run.sh cannot end it. Keeping the root means nothing is deleted under a process that may still run in it.
+
+Two things run `stop_running`:
 
 - **Signals.** `trap … TERM HUP INT`. The handler first ignores further signals, then:
-  - runs the stop routine if a file is running;
-  - exits 128+signal: TERM 143, HUP 129, INT 130;
+  - runs `stop_running` if a file is running;
+  - exits 128+signal: TERM 143, HUP 129, INT 130. A stop that gave up has already exited 1 through `keep_root`, like every refusal in run.sh;
   - the EXIT trap removes `$root` only after that.
 
-  Forwarding is needed because a signal reaches the file's group only when it is sent there:
+  The handler is needed because a signal reaches the file's group only when it is sent there:
   - a tool killing the command sends TERM to run.sh's pid or group;
   - a closing terminal's HUP and Ctrl-C's INT go to the foreground group.
-- **Leftovers.** When a file's shell exits, normally or not, while its group still has members (a background child the file left behind), the stop routine runs before `rm -rf "$root/$total"`.
+- **Leftovers.** A file's shell may exit, normally or not, while its group still has members: a background child the file left behind. `stop_running` then runs before `safe_rm "$root/<n>"`.
 
-A file that is stopped leaves no `.ok` marker, so run.sh prints its existing line `FAIL: failed asserts, or exited before its end`.
+A file that is stopped leaves no `.ok` marker, so run.sh prints its `FAIL: failed asserts, or exited before its end` line.
+
+## `safe_rm` (`tests/safe-rm.sh`)
+
+`safe_rm` lives in `tests/safe-rm.sh`. Both `run.sh` and `lib.sh` source it, so there is one definition. The name has no `.test.sh` ending, so run.sh never runs it as a test. run.sh cannot source lib.sh instead: lib.sh needs `ORCA_TEST_TMP`, and when sourced it makes `HOME`, `bin/` and stubs.
+
+The file holds two functions:
+
+- **`resolve_dir <var> <dir>`** assigns `<dir>`'s real path to `<var>` with `printf -v`.
+  - It resolves with `cd -P -- <dir> && pwd -P` in a subshell, so every symlink is followed.
+  - `CDPATH` is cleared so `cd` prints nothing, and a trailing `x` keeps a name that ends in a newline whole.
+  - It returns 1, leaving `<var>` as it was, when `<dir>` is empty or not a directory.
+  - Its locals carry a `_resolve_dir_` prefix, as `temp_dir`'s do.
+  - run.sh and `guard` use it too.
+- **`safe_rm <dir> [<base>]`** deletes `<dir>` only when every check below holds. `<base>` defaults to `ORCA_TEST_ROOT`.
+
+`safe_rm` makes its checks in this order, all before any `rm`. The first that fails gives the reason:
+
+1. These are non-empty:
+   - `<dir>` (`no path given`);
+   - `<base>` (`no base given` when passed empty, `no base: ORCA_TEST_ROOT is empty` when defaulted);
+   - `ORCA_TEST_TOKEN` (`ORCA_TEST_TOKEN is empty`);
+   - `ORCA_TEST_REAL_HOME` (`ORCA_TEST_REAL_HOME is empty`).
+2. `<dir>`, with its trailing slashes dropped, is not a symlink (`is a symlink`). Dropping them first means a link named `link/` is still seen as a link.
+3. A path that does not exist at all is already gone: `safe_rm` returns 0 and deletes nothing.
+4. `<dir>`, `<base>` and `ORCA_TEST_REAL_HOME` each resolve through `resolve_dir`. The reasons are `is not a directory`, `its base is not a directory: <base>` and `the real HOME is not a directory: <home>`.
+5. The resolved dir is not `/` (`is /`).
+6. It lies strictly under the resolved `<base>` (`is not strictly under <base>`).
+7. It is not the resolved real HOME (`is the real HOME`), and the real HOME does not lie under it (`holds the real HOME`).
+8. Its marker passes four checks:
+   - `<dir>/.orca-test-dir` is not a symlink (`its .orca-test-dir is a symlink`);
+   - it exists (`has no .orca-test-dir marker`);
+   - it is a regular file (`its .orca-test-dir is not a regular file`);
+   - its first line (`read -r <`) is exactly `ORCA_TEST_TOKEN` (`its .orca-test-dir holds another token`).
+
+Then it runs `rm -rf -- <resolved dir>` and returns rm's status.
+
+**Why "strictly under the base" comes before the real-HOME checks.** Both checks refuse, and every check still runs before any `rm`. The order only picks the reason printed when a dir fails both. Case 9 puts its fake real HOME inside its root, so the root itself both holds the real HOME and is not strictly under its base. With this order, the root's call pins `is not strictly under`, which proves the root-equals-base edge. The other order would print `holds the real HOME` and hide that edge.
+
+A refusal prints `safe_rm: refused <dir>: <reason>` on stderr and returns 1. `safe_rm` never stops anything itself; each caller decides what a refusal does (see "Harness deletes").
+
+Apart from `rm`, it uses builtins only: `cd -P`, `pwd -P`, `[`, `read` and `case`. It calls `rm` by its bare name, so a recording stub first on PATH intercepts it. That is how the regression fixtures can run it with a PATH of stubs alone.
 
 ## `stop_file` and `temp_dir` (`tests/lib.sh`)
 
-### lib.sh start check
+### lib.sh start checks
 
-lib.sh refuses to start when `$TMPDIR` is not an existing directory. Right after setting `TMPDIR`, it prints `  FAIL: lib.sh: TMPDIR is not an existing directory: <dir>` and exits 1.
+Right after setting `TMPDIR` from `ORCA_TEST_TMP`, lib.sh:
+
+1. refuses to start unless `$TMPDIR` is an existing directory: it prints `  FAIL: lib.sh: TMPDIR is not an existing directory: <dir>` and exits 1;
+2. sources `safe-rm.sh`;
+3. refuses to start unless `ORCA_TEST_REAL_HOME`, `ORCA_TEST_ROOT` and `ORCA_TEST_TOKEN` are non-empty: it prints `  FAIL: lib.sh: <name> is not set; tests/run.sh sets it` and exits 1;
+4. sets `SANDBOX_HOME=$TMPDIR/home`, exports `HOME=$SANDBOX_HOME` and makes it. install-keep.test.sh's start check (`"$HOME" = "$ORCA_TEST_TMP/home"`) holds as before.
 
 ### `stop_file <reason>`
 
@@ -86,12 +198,12 @@ Its own locals carry a `_temp_dir_` prefix so `printf -v` never lands in one of 
 
 ### Call sites
 
-There are 30 `$(mktemp -d)` calls in 16 files:
+The base had 30 `$(mktemp -d)` calls in 16 files:
 
-- `run.sh`'s root keeps its own check (above).
-- The other 29 go through `temp_dir`:
+- `run.sh`'s root keeps its own check (see "Temp root").
+- The other 29 go through `temp_dir`. Their base lines:
   - lib.sh `new_repo` (:29);
-  - the `links_ok` probe and `sandbox` (install.test.sh :9 and :22, moving to install-lib.sh);
+  - the `links_ok` probe and `sandbox` (install.test.sh :9 and :22, now in install-lib.sh);
   - base.test.sh :5 (`stale_repo`), :87, :108, :123;
   - gate.test.sh :28;
   - handoff.test.sh :3, :58, :79, :122;
@@ -108,20 +220,20 @@ There are 30 `$(mktemp -d)` calls in 16 files:
 
 Each form has a direct rewrite:
 
-| Today | Becomes |
+| Base | Now |
 |---|---|
 | `x=$(mktemp -d)` | `temp_dir x` |
 | `c=$(mktemp -d)/clone` | `temp_dir c; c=$c/clone` |
 | `local c; c=$(mktemp -d)` | `local c; temp_dir c` |
 | `export GH_STUB; GH_STUB=$(mktemp -d)` | `export GH_STUB; temp_dir GH_STUB` |
 
-The `rm -rf "$r/.orca"` lines in init.test.sh and the `rm -rf "$sk/…"` lines in the install-keep and install-config-dir tests need no change: their variables now come from `temp_dir` or a sandbox that `temp_dir` built.
+The `rm -rf "$r/.orca"` lines in init.test.sh and the `rm -rf "$sk/…"` lines in the install-keep and install-config-dir tests need no change: their variables come from `temp_dir` or a sandbox that `temp_dir` built.
 
 ## Sandbox, guard and `reset_home` (`tests/install-lib.sh`)
 
 ### The move
 
-Everything below moves from `install.test.sh` to a sourced `tests/install-lib.sh`, verbatim and in a commit of its own, before any behaviour change:
+Everything below moved from `install.test.sh` to a sourced `tests/install-lib.sh`, verbatim and in a commit of its own, before any behaviour change:
 
 - `INSTALL_CMDS`;
 - the `links_ok` probe;
@@ -132,41 +244,145 @@ Everything below moves from `install.test.sh` to a sourced `tests/install-lib.sh
 
 ### `sandbox`
 
-- `temp_dir d` replaces `d=$(mktemp -d)`.
-- Building the sandbox stops the file through `stop_file` when any of these fails: the `mkdir -p "$d/bin" "$d/home"`, the `git clone`, the `rm -rf` of the clone's copied dirs, or the `cp -R`. (Superseded on 2026-12-14: the `rm -rf` becomes an `mv`; see "Harness deletes".)
-- The HOME check becomes `case $HOME in "$d"/?*) ;; *) stop_file …;; esac` and stops the file.
-- The link-mode `return 1`, which means SKIP and which `one()` turns into `exit 0`, is unchanged. `sandbox` returns 1 for that reason only.
-- `one()`'s `trap 'rm -rf "$d"' EXIT` is set only after `sandbox` succeeds, so by then `$d` came from `temp_dir`.
+In order:
+
+1. Link mode without symlinks prints SKIP and returns 1, which `one()` turns into `exit 0`. `sandbox` returns 1 for that reason only.
+2. `temp_dir d`, then the marker into `$d` (a failed write: `stop_file "sandbox: cannot mark $d"`).
+3. `mkdir -p "$d/bin" "$d/home"`.
+4. `point_home "$d/home"`, and `reset_home`'s count starts again.
+5. The wraps and stubs in `$d/bin`.
+6. `git clone` into `$d/src`.
+7. The clone's committed `bin`, `hooks`, `skills` and `agents` make way for the checkout's own. `mkdir "$d/clone-dirs"`, then one `mv` of the four into it. They are never deleted: `$d`'s removal takes them, and the clone ends up as before.
+8. `cp -R` of the checkout's `install.sh`, `bin`, `hooks`, `skills` and `agents` into `$d/src/`, then `SRC=$d/src`.
+9. The HOME check: `case $HOME in "$d"/?*) ;; *) stop_file …;; esac`.
+
+Each of steps 3, 6, 7 and 8 stops the file through `stop_file` when it fails.
 
 ### `guard`
 
-`CLAUDE_CONFIG_DIR`, when set, must be under `"$d"/?*` and `$d` must be non-empty. Otherwise `guard` calls `fail` and exits the case subshell with a non-zero status. `inst` is never called inside `$(...)` or a pipeline (lines 314 and 367 feed it with `< <(...)`), so that exit ends the case.
+`guard` runs before every `inst`. `install.sh --uninstall` deletes Orca's files under HOME, and some cases rerun `inst` with `HOME=$sp` (t_home_spelling, t_home_spelling_uninst). It fails the case and exits its subshell with a non-zero status unless all of these hold:
 
-### `reset_home`
+- `$d` is non-empty;
+- `CLAUDE_CONFIG_DIR`, when set, lies under `"$d"/?*`;
+- `$d`, `ORCA_TEST_REAL_HOME` and `HOME` each resolve through `resolve_dir`;
+- the resolved HOME is not the resolved real HOME;
+- it is not a dir above the real HOME;
+- it lies strictly under the resolved `$d`.
 
-`reset_home` refuses, through `stop_file`, unless all of these hold:
+Resolving accepts the `$H/` spelling. `inst` is never called inside `$(...)` or a pipeline (base lines 314 and 367 feed it with `< <(...)`), so `guard`'s exit ends the case.
 
-- `$d` lies under `"$ORCA_TEST_TMP"/` and is still a directory;
-- `$HOME` is non-empty and lies under `"$d"/`.
+### `SANDBOX_HOME`, `point_home` and `reset_home`
 
-Then it runs `rm -rf "$HOME"` and `mkdir -p "$HOME"`.
+- `SANDBOX_HOME` is the test-owned name for the sandbox HOME. `HOME` stays the variable install.sh and orca-lc read, and case code keeps using `$HOME`.
+- **lib.sh** sets `SANDBOX_HOME=$TMPDIR/home` and `export HOME=$SANDBOX_HOME` for every file.
+- **`point_home <dir>`** sets:
+  - `SANDBOX_HOME=<dir>`;
+  - `export HOME=$SANDBOX_HOME`;
+  - `C=$HOME/.claude`;
+  - `M=$HOME/.local/state/orca/install.manifest`.
 
-Superseded on 2026-12-14: `reset_home` deletes nothing. It makes a new home dir and points `HOME` at it; see "`SANDBOX_HOME`, `point_home` and `reset_home`". The 15 sites below still call it.
+  `sandbox` calls it for `$d/home`.
+- **`reset_home`** gives a case a new, empty HOME, in three steps:
+  1. It stops the file through `stop_file` unless:
+     - `ORCA_TEST_TMP` is set;
+     - `$d` is non-empty, still a directory, and lies under `"$ORCA_TEST_TMP"/?*`;
+     - `SANDBOX_HOME` lies under `"$d"/?*`.
+  2. It makes the next `$d/home.<n>`, with n counting from 1 in the case's shell. It uses `mkdir` without `-p`, so a path that already exists stops the file.
+  3. It runs `point_home "$d/home.<n>"`.
 
-It replaces the 15 sites:
+  It deletes nothing. The old home stays in `$d` until `one()`'s `safe_rm "$d"`.
 
-| Line | Today | Becomes |
+  It must run in the case's own shell to re-point the variables. All 15 sites do: none is inside `$(...)`. None is in a case that sets its own `C` or `M`: t_orca_dirs_cfg and t_orca_dirs_xdg call no reset.
+
+  No case carries an old HOME path across a reset:
+  - each reads `$HOME`, `$C` and `$M` again after it;
+  - every `snapshot "$HOME"` taken before a reset is compared before it;
+  - `snapshot` lists relative paths.
+
+It replaced the 15 `rm -rf "$HOME"` sites in install.test.sh:
+
+| Base line | Base | Now |
 |---|---|---|
 | :210 | `rm -rf "$HOME" "$d/cfg"; mkdir "$HOME"` | `reset_home; rm -rf "$d/cfg"` |
 | :312, :702, :786, :791, :809, :828, :844, :909 | `rm -rf "$HOME"; mkdir "$HOME"` | `reset_home` |
 | :371, :785, :789, :799, :827, :883 | `rm -rf "$HOME"; mkdir -p "$C…"` | `reset_home; mkdir -p "$C…"` |
 
-These stay as they are, since everything above them now comes from a checked sandbox:
+These stay as they are, since everything above them comes from a checked sandbox:
 
-- `rm -rf "$T"` at :653 and :655, where `T` is `$C/skills/<name>`;
-- `rm -rf "$C/skills"` at :845.
+- `rm -rf "$T"` (base :653 and :655), where `T` is `$C/skills/<name>`;
+- `rm -rf "$C/skills"` (base :845).
 
-The `links_ok` probe uses `temp_dir _p`. (Superseded on 2026-12-14: the probe no longer deletes `$_p`.)
+### `one()` and the `links_ok` probe
+
+- `one()` runs a case in a subshell with its own sandbox. Its `trap 'safe_rm "$d" || stop_file "one: kept the sandbox $d"' EXIT` is set only after `sandbox` succeeds, so by then `$d` came from `temp_dir` and is marked.
+- The `links_ok` probe uses `temp_dir _p` and deletes nothing: `$_p` goes with the file's dir.
+
+### Harness deletes
+
+Every delete the harness makes, and what it is now. Before #347 each was an `rm -rf`.
+
+| What | Now |
+|---|---|
+| run.sh's root, in its EXIT trap | `safe_rm "$root" "$base" \|\| keep_root` |
+| each file's dir `$root/<n>`, after the file | `safe_rm "$root/$total" \|\| keep_root` |
+| a case's sandbox `$d`, in `one()`'s EXIT trap | `safe_rm "$d" \|\| stop_file "one: kept the sandbox $d"` |
+| the `links_ok` probe's `$_p` | no delete: it goes with the file's dir |
+| the clone's `bin`, `hooks`, `skills` and `agents` in `sandbox` | no delete: one `mv` into `$d/clone-dirs/` |
+| the old HOME in `reset_home` | no delete: a new home dir |
+
+The cases' own removals stay as they are, outside `safe_rm`. Among them:
+
+- `rm -rf "$d/cfg"`, `"$T"` and `"$C/skills"` in install.test.sh;
+- `"$r/.orca"` and `rm "$HOME/.claude.json"` in init.test.sh;
+- `"$sk/…"` in install-keep.test.sh and install-config-dir.test.sh.
+
+Each deletes a fixture inside a dir the harness built and checked, and none names a HOME whole. Case 7 keeps it that way.
+
+## The fork bomb
+
+How it happened:
+
+- `cmd_test_affected` in `bin/orca-lc` passed every path `codegraph affected` prints to `testCommand`.
+- codegraph counts `tests/lib.sh` and `tests/run.sh` as affected test files.
+- Orca's `testCommand` is `bash tests/run.sh`, which sources each file it is given.
+- Given `run.sh` itself, run.sh recursed about 8,300 levels on this branch. A failed fork also left `$(mktemp -d)` empty.
+
+Two fixes; either one alone stops it.
+
+**`tests/run.sh` refuses a file that is not a test.** It checks every named file first, before `bash -n` and before sourcing:
+
+- The name must end in `.test.sh`.
+- The name of its real path (`realpath`) must end in `.test.sh` too. That catches a `x.test.sh` link to `run.sh`.
+
+Otherwise run.sh prints `  FAIL: not a test file: <path>`, counts the file as failed and never sources it. The default glob, `"$here"/*.test.sh`, already meets the check.
+
+This is the fix that protects this branch. The `orca-lc` on PATH is the installed stable copy, not this branch's `bin/orca-lc`. So `testFiles` reaches this branch only once the change is merged and installed and Orca's config sets the key.
+
+**`testFiles`, a new optional config key.** It is a regex, matched with `grep -E` (as `testGlob` is), against each repo-relative path `codegraph affected` prints.
+
+- **Set:** `test-affected` passes only the matching paths to `testCommand`.
+  - When any were left out, it prints `orca-lc: left out, not matching testFiles: <paths>` before the run.
+  - When none is left, it prints `orca-lc: no affected test files` and the left-out line, runs nothing, and exits 0.
+- **Absent or empty:** the old behaviour; every path passes.
+- **Invalid regex** (grep exits 2): `die "testFiles is not a valid regex: <re>"`, and nothing runs.
+
+Why a key rather than a hard-coded `*.test.sh`: `test-affected` serves every project, and vitest, jest and pytest projects name their tests differently. A hard-coded filter would make it run nothing there, and would break base.test.sh cases 4 and 14.
+
+What the key touches. `bin/orca-lc` is in the diff, so the `applyChecks` entry for it is live:
+
+- `bin/orca-lc`:
+  - `cmd_test_affected`.
+  - `init_defaults` gains `testFiles: ""` right after `testCommand`. init.test.sh case 1 asserts the example's key order.
+  - The help line for `test-affected` names `testFiles`.
+- `orca.example.json`: `"testFiles": "\\.test\\.tsx?$"` after `testCommand`, matching the example's vitest runner.
+- `README.md` config table:
+  - a `testFiles` row after `testCommand`, saying how it differs from `testGlob`: `testFiles` filters what test-affected runs and matches a repo-relative path; `testGlob` drives the test lock and matches an absolute path;
+  - the `testCommand` row says that, with `testFiles` set, test-affected passes only the files it matches.
+- `docs/daily-use.md` (:91): the test-affected line says `testFiles` keeps non-test files out.
+- No command or flag changes.
+- `orca-lc evidence` stays as it is: it lists codegraph's affected files and runs none of them.
+
+**Follow-up outside the diff, for the orchestrator:** set `"testFiles": "\\.test\\.sh$"` in Orca's own `.orca/config.json`. That file is untracked: `.orca` is a link to the shared dir. Until the key is set, test-affected on Orca also passes the harness files, and run.sh FAILs them as `not a test file`. That is expected, and the per-file lines show the real results.
 
 ## Regression tests (`tests/temp-safety.test.sh`)
 
@@ -175,16 +391,17 @@ The `links_ok` probe uses `temp_dir _p`. (Superseded on 2026-12-14: the probe no
 These rules keep a regression from ever reaching the real `rm` or a path outside the test's own TMPDIR:
 
 - Every fixture and stub lives under the test's own `$TMPDIR`. Each fixture runs through a nested `"$ORCA_SRC/tests/run.sh"`, so a `stop_file` kill ends only that fixture's group.
-- Every nested run.sh starts with `$TMPDIR/rmonly` first on PATH. It holds a recording `rm` that appends its arguments to the log and deletes nothing. Even run.sh's own cleanup of its root never reaches the real `rm`; the outer runner removes the leftovers with the test's TMPDIR.
-- After sourcing `lib.sh` (and `install-lib.sh`), each fixture body sets `PATH` to `$TMPDIR/stubs` alone. That directory holds:
-  - recording `rm`, `mkdir`, `git`, `cp`, `ln` and `chmod`, plus `mv` since 2026-12-14;
-  - the case's `mktemp`.
+- Every nested run.sh starts with `$k/rmonly` first on PATH. It holds a recording `rm` that appends its arguments to the log and deletes nothing. Even run.sh's own cleanup of its root never reaches the real `rm`; the outer runner removes the leftovers with the test's TMPDIR.
+- After sourcing `lib.sh` and `install-lib.sh`, each fixture body sets `PATH` to `$k/stubs` alone, unless its case says otherwise. That directory holds:
+  - recording `rm`, `mkdir`, `git`, `cp`, `ln`, `chmod` and `mv`;
+  - the case's own stubs, such as its `mktemp`, or a `sleep` that runs the real one.
 
-  The stubs are `/bin/sh` scripts that use only builtins and have the log path baked in.
+  The stubs are `/bin/sh` scripts that use only builtins and have the log path baked in. A body that needs a real tool puts the real PATH back behind `$k/rmonly`, so the recording `rm` stays first.
 - The fixture redefines `wrap` and `stub` so they only record. The real ones write `> "$d/bin/$1"`, a shell redirect that no PATH stub can intercept; with an empty `$d` that is `/bin/<tool>`.
 - The sandbox cases run in link mode. Copy mode writes `$d/bin/ln` through the same kind of redirect. The fixture sets `links_ok=1` so link mode also runs where symlinks are missing.
 - There is no root skip. Under these rules a regression running as root still reaches only stubs.
-- A nested run.sh that might leave a process behind writes its output to a file, not a `$(...)`, so a stray fixture cannot hold the test open.
+- A nested run.sh that might leave a process behind writes its output to a file, not a `$(...)`, so a stray fixture cannot hold the test open. Such a case waits for it with a bound, and on overrun KILLs it and any recorded pid still alive.
+- Case 13's nested run.sh inherits an exported `kill` function. It fakes only `kill -0`; every other call goes to `builtin kill` with the same arguments. So the only real signals are the ones run.sh sends to the fixture's own group.
 
 ### Cases
 
@@ -212,7 +429,7 @@ The missing marker shows the stop reaches past the substitution. The case delibe
 2. The test starts the nested run.sh in the background under `set -m`. Without job control a background job starts with INT ignored, and bash cannot trap a signal ignored on entry; `run_gate` has the same note.
 3. The test waits, bounded, for the pid file.
 4. It sends the signal to run.sh's pid only, as in the incident.
-5. It waits for run.sh.
+5. It waits for run.sh, up to 20s.
 
 It asserts:
 
@@ -223,233 +440,26 @@ It asserts:
 
 On failure the test KILLs any recorded pid that is still alive, so a regression leaves nothing running. The pattern follows `signal_gate` in gate.test.sh.
 
-**Case 7: tree check.** In `tests/*.sh`, skipping its own file, which names both strings as patterns:
+**Case 7: tree check.** It reads `tests/*.sh`, skipping its own file, which names the patterns. Comments count.
 
-- `$(mktemp` appears only in `temp_dir` in lib.sh and in run.sh's root;
-- `rm -rf "$HOME"` appears only in `reset_home` in install-lib.sh.
+`where` prints each line as `file:line:function:text`. The function is the one whose body holds the line: a `name() {` line opens a body, and a `}` at column 0, or a body closed on its own line, ends it. `safe_rm` is written in that shape, so the allow-list below can name it.
 
-The failure message names the helper to use.
+The case makes three checks:
 
-Superseded on 2026-12-14: the `rm -rf "$HOME"` check and its `reset_home` exception are replaced; see "Tree check (case 7, widened)".
-
-### Running the cases before the fix
-
-Cases 1–7 are written right after the move and before any fix, and run through `orca-lc test-affected`. Each must fail there and pass after its fix. This reproduces the empty-`$d` path, which is safe only because of the containment rules above.
-
-## README
-
-A new paragraph in Contributing, right after "Run the tests with `bash tests/run.sh`…", says:
-
-- the suite deletes and recreates a sandbox `HOME` (`tests/install.test.sh`);
-- what keeps the real one safe:
-  - each file gets its own temp root, with `HOME` inside it;
-  - `temp_dir` stops the file unless `mktemp -d` gave a directory under that root;
-  - `reset_home` refuses a `HOME` outside the case's sandbox;
-  - a TERM, HUP or INT to `tests/run.sh` stops the running file's whole process group before the temp root is removed;
-- run the suite only through `tests/run.sh`, `orca-lc test-affected` or `orca-lc gate`, and never set `TMPDIR` or `ORCA_TEST_TMP` by hand.
-
-Superseded on 2026-12-14: the paragraph is rewritten; see "README (2026-12-14)".
-
-## Extra safety (user decisions, 2026-12-14)
-
-The user's goal: make the suite extra safe, so that it can never delete a critical HOME. Four rules follow from it:
-
-- No test code deletes a HOME. A HOME reset makes a new dir and points at it.
-- Every harness delete goes through one guarded `safe_rm`.
-- `safe_rm` deletes only a directory that carries this run's marker.
-- Neither `orca-lc test-affected` nor `tests/run.sh` runs a file that is not a test. This ends the fork bomb.
-
-"Harness" here means the files under `tests/` whose names do not end in `.test.sh`: `run.sh`, `lib.sh`, `install-lib.sh` and the new `safe-rm.sh`. "Case code" means the `*.test.sh` files.
-
-### The fork bomb
-
-How it happens:
-
-- `cmd_test_affected` in `bin/orca-lc` (:385–393) passes every path `codegraph affected` prints to `testCommand`.
-- codegraph counts `tests/lib.sh` and `tests/run.sh` as affected test files.
-- Orca's `testCommand` is `bash tests/run.sh`, which sources each file it is given.
-- Given `run.sh` itself, run.sh recursed about 8,300 levels on this branch. A failed fork also left `$(mktemp -d)` empty.
-
-Two fixes; either one alone stops it.
-
-**`tests/run.sh` refuses a file that is not a test.** It checks every named file first, before `bash -n` and before sourcing:
-
-- The name must end in `.test.sh`.
-- The name of its real path (`realpath`, which run.sh already calls) must end in `.test.sh` too. That catches a `x.test.sh` link to `run.sh`.
-
-Otherwise run.sh prints `  FAIL: not a test file: <path>`, counts the file as failed and never sources it. The default glob, `"$here"/*.test.sh`, already meets the check.
-
-This is the fix that protects this branch. The `orca-lc` on PATH is the installed stable copy, not this branch's `bin/orca-lc`. So `testFiles` reaches this branch only once the change is merged and installed and Orca's config sets the key.
-
-**`testFiles`, a new optional config key.** It is a regex, matched with `grep -E` (as `testGlob` is), against each repo-relative path `codegraph affected` prints.
-
-- **Set:** `test-affected` passes only the matching paths to `testCommand`.
-  - When any were left out, it prints `orca-lc: left out, not matching testFiles: <paths>` before the run.
-  - When none is left, it prints `orca-lc: no affected test files` and the left-out line, runs nothing, and exits 0.
-- **Absent or empty:** today's behaviour; every path passes.
-- **Invalid regex** (grep exits 2): `die "testFiles is not a valid regex: <re>"`, and nothing runs.
-
-Why a key rather than a hard-coded `*.test.sh`: `test-affected` serves every project, and vitest, jest and pytest projects name their tests differently. A hard-coded filter would make it run nothing there, and would break base.test.sh cases 4 and 14.
-
-What the key touches. `bin/orca-lc` is in the diff, so the `applyChecks` entry for it is live:
-
-- `bin/orca-lc`:
-  - `cmd_test_affected`.
-  - `init_defaults` (:1034) gains `testFiles: ""` right after `testCommand`. init.test.sh case 1 asserts the example's key order.
-  - The help line for `test-affected` names `testFiles`.
-- `orca.example.json`: `"testFiles": "\\.test\\.tsx?$"` after `testCommand`, matching the example's vitest runner.
-- `README.md` config table:
-  - a `testFiles` row after `testCommand`, saying how it differs from `testGlob`: `testFiles` filters what test-affected runs and matches a repo-relative path; `testGlob` drives the test lock and matches an absolute path;
-  - the `testCommand` row says that, with `testFiles` set, test-affected passes only the files it matches.
-- `docs/daily-use.md` (:91): the test-affected line says `testFiles` keeps non-test files out.
-- No command or flag changes.
-- `orca-lc evidence` stays as it is: it lists codegraph's affected files and runs none of them.
-
-**Follow-up outside the diff, for the orchestrator:** set `"testFiles": "\\.test\\.sh$"` in Orca's own `.orca/config.json`. That file is untracked: `.orca` is a link to the shared dir. Until the key is set, test-affected on Orca also passes the harness files, and run.sh FAILs them as `not a test file`. That is expected, and the per-file lines show the real results.
-
-### `safe_rm` (`tests/safe-rm.sh`)
-
-`safe_rm` lives in a new sourced file, `tests/safe-rm.sh`. The name has no `.test.sh` ending, so run.sh never runs it as a test. Both `run.sh` and `lib.sh` source it, so there is one definition. run.sh cannot source lib.sh instead: lib.sh needs `ORCA_TEST_TMP`, and when sourced it makes `HOME`, `bin/` and stubs.
-
-The file holds two functions:
-
-- **`resolve_dir <var> <dir>`** assigns `<dir>`'s real path to `<var>` with `printf -v`. It resolves the path with `cd -P -- <dir> && pwd -P` in a subshell, so every symlink is followed. It returns 1 when `<dir>` is not a directory. Its locals carry a `_resolve_dir_` prefix, as `temp_dir`'s do. `guard` uses it too.
-- **`safe_rm <dir> [<base>]`** deletes `<dir>` only when every check below holds. `<base>` defaults to `ORCA_TEST_ROOT`.
-
-All of `safe_rm`'s checks run before any `rm`:
-
-1. `<dir>`, `<base>`, `ORCA_TEST_TOKEN` and `ORCA_TEST_REAL_HOME` are all non-empty.
-2. `<dir>` itself is not a symlink.
-3. A path that does not exist at all is already gone: `safe_rm` returns 0 and deletes nothing.
-4. `<dir>`, `<base>` and `ORCA_TEST_REAL_HOME` each resolve through `resolve_dir`.
-5. The resolved dir is not `/`.
-6. It is not the resolved real HOME, and the real HOME does not lie under it.
-7. It lies strictly under the resolved `<base>`.
-8. `<dir>/.orca-test-dir` is a regular file, not a symlink, and its first line (`read -r <`) is exactly `ORCA_TEST_TOKEN`.
-
-Then it runs `rm -rf -- <resolved dir>` and returns rm's status.
-
-A refusal prints `safe_rm: refused <dir>: <reason>` on stderr and returns 1. `safe_rm` never stops anything itself; each caller decides what a refusal does (see "Harness deletes").
-
-Apart from `rm`, it uses builtins only: `cd -P`, `pwd -P`, `[`, `read` and `case`. It calls `rm` by its bare name, so a recording stub first on PATH intercepts it. That is how the regression fixtures can run it with a PATH of stubs alone.
-
-### Marker, token and the run's env
-
-**Token.**
-
-- run.sh makes one per run: 16 bytes of `/dev/urandom` as 32 hex characters, from `od -An -N16 -tx1 /dev/urandom | tr -d ' \n'`.
-- Anything other than 32 hex characters gives `run.sh: cannot make a run token` and exit 1, before the root is made.
-- The token lives in `ORCA_TEST_TOKEN`, exported to every test file, and in each marker.
-- A nested run.sh makes its own token.
-
-**Marker.** The marker is `.orca-test-dir`: the token and a newline, written with `printf >`. Who writes it, and what a failed write does:
-
-| Written by | Into | When | A failed write |
-|---|---|---|---|
-| run.sh | `$root` | right after the root check, before the EXIT trap | `run.sh: cannot mark <root>`, exit 1; the root is left |
-| run.sh | each `$root/<n>` | right after its `mkdir` | exit 1, keeping `$root` (see "run.sh's own root") |
-| `sandbox` | `$d` | right after `temp_dir d` | `stop_file` |
-
-- The marker never goes into a HOME. install.test.sh's exact listing of `$HOME` (:451) and its snapshots therefore see nothing new.
-- `temp_dir` marks nothing. Its dirs are never deleted one by one; they go with the file's dir.
-
-**The run's env.** run.sh exports three more names next to `ORCA_TEST_TMP`:
-
-- `ORCA_TEST_REAL_HOME` is run.sh's own `HOME`, resolved.
-  - It is always run.sh's own: an inherited value is overwritten, so a caller cannot point it elsewhere.
-  - An empty `HOME`, or one that does not resolve, gives `run.sh: HOME is not an existing directory` and exit 1, before the root is made.
-  - A nested run.sh records the outer file's sandbox HOME. The real HOME stays safe there through containment: the nested root sits inside the outer one.
-- `ORCA_TEST_ROOT` is `$root`, resolved.
-- `ORCA_TEST_TOKEN` is the token.
-
-The `ORCA_TEST_` prefix keeps them through PR #325, which clears every other exported `ORCA_*` in lib.sh.
-
-lib.sh refuses to start unless all three are non-empty. The check sits next to its TMPDIR check and gives a FAIL line and exit 1.
-
-### run.sh's own root
-
-- Before `mktemp -d`, run.sh resolves `${TMPDIR:-/tmp}` into `base`.
-- The root check now also requires the resolved `$root` to lie strictly under `base`. Otherwise run.sh prints `run.sh: mktemp -d gave a dir outside <base>: <root>` and exits 1, before the EXIT trap is set.
-- The EXIT trap runs `safe_rm "$root" "$base"`.
-- **A refusal in run.sh** (of `$root/<n>` or of `$root`): run.sh prints `run.sh: kept <root>` after `safe_rm`'s line, clears its EXIT trap and exits 1. Nothing more runs.
-
-### Harness deletes
-
-Line numbers here are this branch's.
-
-| Today | Becomes |
-|---|---|
-| run.sh:11 `trap 'rm -rf "$root"' EXIT` | `safe_rm "$root" "$base"`; a refusal keeps `$root` and exits 1 |
-| run.sh:49 `rm -rf "$root/$total"` | `safe_rm "$root/$total"`; a refusal keeps `$root` and exits 1 |
-| install-lib.sh:70 `one()`: `trap 'rm -rf "$d"' EXIT` | `trap 'safe_rm "$d" \|\| stop_file "one: …"' EXIT` |
-| install-lib.sh:8 `links_ok` probe: `rm -rf "$_p"` | dropped; `$_p` goes with the file's dir (Q3) |
-| install-lib.sh:32 `sandbox`: `rm -rf "$d/src/bin" "$d/src/hooks" "$d/src/skills" "$d/src/agents"` | `mkdir "$d/clone-dirs"`, then one `mv` of the four into it, each with `\|\| stop_file`. The clone ends up exactly as today, and `$d`'s removal takes them (Q2) |
-| install-lib.sh:55 `reset_home`: `rm -rf "$HOME"; mkdir -p "$HOME"` | no delete (next section) |
-
-The cases' own removals stay as they are, outside `safe_rm`. Among them:
-
-- `rm -rf "$d/cfg"`, `"$T"` and `"$C/skills"` in install.test.sh;
-- `"$r/.orca"` and `rm "$HOME/.claude.json"` in init.test.sh;
-- `"$sk/…"` in install-keep.test.sh and install-config-dir.test.sh.
-
-Each deletes a fixture inside a dir the harness built and checked, and none names a HOME whole. The widened tree check keeps it that way.
-
-The sandbox's `mv` means `mv` joins the temp-safety kit's recording stubs, since a fixture body runs with stubs alone.
-
-### `SANDBOX_HOME`, `point_home` and `reset_home`
-
-- `SANDBOX_HOME` is the test-owned name for the sandbox HOME. `HOME` stays the variable install.sh and orca-lc read, and case code keeps using `$HOME`.
-- **lib.sh** sets `SANDBOX_HOME=$TMPDIR/home` and `export HOME=$SANDBOX_HOME`. install-keep.test.sh's start check (`"$HOME" = "$ORCA_TEST_TMP/home"`) holds as before.
-- **`point_home <dir>`**, in install-lib.sh, sets:
-  - `SANDBOX_HOME=<dir>`;
-  - `export HOME=$SANDBOX_HOME`;
-  - `C=$HOME/.claude`;
-  - `M=$HOME/.local/state/orca/install.manifest`.
-
-  `sandbox` calls `point_home "$d/home"` in place of its `export HOME=` and its `C=` and `M=` assignments. `SRC=` stays where it is.
-- **`reset_home`**:
-  1. runs the same `$d` checks as today: `$d` lies under `"$ORCA_TEST_TMP"/` and is still a directory. `SANDBOX_HOME` must lie under `"$d"/?*`.
-  2. makes the next `$d/home.<n>`, with n counting from 1 in the case's shell. It uses `mkdir` without `-p`, so a path that already exists stops the file.
-  3. runs `point_home "$d/home.<n>"`.
-
-  It deletes nothing. The old home stays in `$d` until `one()`'s `safe_rm "$d"`.
-
-  It must run in the case's own shell to re-point the variables. All 15 sites do: none is inside `$(...)`. None is in a case that sets its own `C` or `M`: t_orca_dirs_cfg and t_orca_dirs_xdg call no reset. The site table under "`reset_home`" above is unchanged.
-
-  No case carries an old HOME path across a reset:
-  - each reads `$HOME`, `$C` and `$M` again after it;
-  - every `snapshot "$HOME"` taken before a reset is compared before it;
-  - `snapshot` lists relative paths.
-
-  Apply re-checks this at each site it touches.
-
-### `guard` checks HOME
-
-`install.sh --uninstall` deletes Orca's files under HOME. Some cases rerun `inst` with `HOME=$sp` (t_home_spelling, t_home_spelling_uninst).
-
-`guard` runs before every `inst`. It now also fails the case and exits its subshell unless all of these hold:
-
-- HOME, resolved through `resolve_dir`, is a directory strictly under the resolved `$d`;
-- it is not the resolved `ORCA_TEST_REAL_HOME`;
-- it is not a dir above the real HOME.
-
-Resolving accepts the `$H/` spelling.
-
-### Tree check (case 7, widened)
-
-Case 7 keeps its `$(mktemp` check and that check's allow-list exactly as they are. Two checks replace its `rm -rf "$HOME"` check:
-
-1. **No `rm` of a whole HOME, anywhere in `tests/*.sh`.** A line is flagged when an `rm` command has an argument that names `HOME` or `SANDBOX_HOME` whole.
+1. **`$(mktemp` only in its helpers.** `hits` gives `where`'s lines that hold `$(mktemp`. Each must be in lib.sh's `temp_dir`, or be run.sh's `root=$(mktemp -d)` line. The failure message names `temp_dir`.
+2. **No `rm` of a whole HOME, anywhere in `tests/*.sh`.** A line is flagged when an `rm` command has an argument that is a whole HOME:
    - The `rm` command: the word `rm` after the line start, whitespace, or one of ``; & | ( { ` / \ ' "``, then whitespace.
-   - The argument: `$HOME` or `${HOME}`, quoted or not, alone or followed by `/`, `/.`, `/*` or `/.*`, with the closing quote anywhere in it. The same for `SANDBOX_HOME`.
-   - Any flags, and any argument position.
-   - A path below the home passes, such as init.test.sh's `rm "$HOME/.claude.json"`.
-   - There is no allow-list; the `reset_home` entry goes.
-2. **No harness `rm` of a variable path outside `safe_rm`.** In `run.sh`, `lib.sh`, `install-lib.sh` and `safe-rm.sh`, an `rm` command with a `$` in its arguments appears only in `safe_rm`. The allow-list is `^safe-rm\.sh:[0-9]+:safe_rm:`.
+   - The argument, in any position and after any flags, is one of:
+     - `$HOME` or `${HOME}`;
+     - a `${HOME…}` expansion with an operator: `${HOME:-…}`, `${HOME:?…}`, `${HOME:=…}`, `${HOME:+…}`, and each form without the colon;
+     - the same for `SANDBOX_HOME`;
+     - `~`.
+   - The argument may be quoted or not. It may stand alone or be followed by any run of `/`, `.`, `*` and quotes, as in `"$HOME"/.*` or `"${HOME:?}"/`. After it comes whitespace, one of ``; & | ) ' ` ``, or the line end.
+   - A path below the home passes, such as init.test.sh's `rm "$HOME/.claude.json"`, or `rm -rf ~/.claude`.
+   - There is no allow-list. The failure message points at `reset_home`.
+3. **No harness `rm` of a variable path outside `safe_rm`.** In `run.sh`, `lib.sh`, `install-lib.sh` and `safe-rm.sh`, an `rm` command with a `$` in its arguments stands only in `safe_rm`. The allow-list is `^safe-rm\.sh:[0-9]+:safe_rm:`.
 
-Comments count, as they do today, and the case still skips its own file, which names the patterns. `hits` finds a line's function by its `name() {` line and a `}` at column 0, so `safe_rm` is written in that shape.
-
-Each matcher reads lines on stdin and prints the ones it flags. The case first feeds each matcher sample lines and checks its answers. A matcher that flags nothing, or flags everything, fails there before it checks the tree.
+Checks 2 and 3 each use a matcher. A matcher reads lines on stdin and prints the ones it flags, judging each line alone. `samples` first feeds it sample lines and checks it prints exactly the flag lines. A matcher that flags nothing, or flags everything, fails there, before the tree check it would make vacuous. `flagged` then runs it over the text of `where`'s lines and gives back each flagged line with its `file:line:function`.
 
 The HOME matcher must flag:
 
@@ -466,6 +476,8 @@ rm -rf "$d/cfg" "$HOME"
 x=1; rm -rf "$HOME"
 /bin/rm -rf "$HOME"
 trap 'rm -rf "$HOME"' EXIT
+rm -rf "${HOME:?}"/
+rm -rf ~
 ```
 
 It must pass:
@@ -476,13 +488,10 @@ rm -rf "$HOME/.claude/skills"
 rm -rf "$HOMEDIR"
 confirm "$HOME"
 mkdir -p "$HOME"
+rm -rf ~/.claude
 ```
 
 The harness matcher must flag `rm -rf "$root"`, `trap 'rm -rf "$d"' EXIT`, `rm -f "$x/y"` and `rm "$_p"`. It must pass `safe_rm "$d"` and `# rm -rf the dir`.
-
-### New regression cases (`tests/temp-safety.test.sh`)
-
-The new cases use the existing containment. Each fixture runs through a nested run.sh with `$k/rmonly` first on its PATH, and each fixture body runs with `$k/stubs` alone unless the case says otherwise. The kit's recording stubs gain `mv`.
 
 **Case 8: run.sh refuses a non-test file.** A nested run.sh gets three files:
 
@@ -505,22 +514,24 @@ None of the inputs is run.sh, so a regression cannot fork-bomb.
 - a marked fake real HOME two levels inside that root;
 - the other dirs listed below.
 
-It then sets `ORCA_TEST_ROOT`, `ORCA_TEST_TOKEN` and `ORCA_TEST_REAL_HOME` to these values and calls `safe_rm` once per case, recording each status and message to a file. Each of these must be refused: status 1, `safe_rm: refused` with the reason, and no `rm` logged for it.
+It then sets `ORCA_TEST_ROOT`, `ORCA_TEST_TOKEN` and `ORCA_TEST_REAL_HOME` to these values and calls `safe_rm` once per case, recording each status and message to a file. Each of these must be refused with status 1, `safe_rm: refused` and the reason shown, and no `rm` logged for it:
 
-- an empty argument;
-- an unset token;
-- an unset root;
-- `/`;
-- the fake real HOME;
-- its parent, marked;
-- a marked dir outside the root;
-- the root itself;
-- an unmarked dir inside the root;
-- a dir whose marker holds another token;
-- a dir whose marker is a symlink to a good marker;
-- a symlink inside the root to a marked dir inside the root.
+| Call | Reason |
+|---|---|
+| an empty argument | `no path given` |
+| the token unset | `ORCA_TEST_TOKEN is empty` |
+| the root unset | `no base: ORCA_TEST_ROOT is empty` |
+| `/` | `is /` |
+| the fake real HOME | `is the real HOME` |
+| its parent, marked | `holds the real HOME` |
+| a marked dir outside the root | `is not strictly under` |
+| the root itself | `is not strictly under` |
+| an unmarked dir inside the root | `has no .orca-test-dir marker` |
+| a dir whose marker holds another token | `its .orca-test-dir holds another token` |
+| a dir whose marker is a symlink to a good marker | `its .orca-test-dir is a symlink` |
+| a symlink inside the root to a marked dir inside the root | `is a symlink` |
 
-Two calls must succeed:
+Where symlinks are missing, the two symlink calls are skipped. Two calls must succeed:
 
 - a marked dir inside the root: one `rm` logged, with `-rf`, `--` and the resolved path;
 - a path that does not exist: status 0, and nothing logged.
@@ -541,26 +552,47 @@ It asserts:
 
 Two more fixtures run `reset_home` with `d` outside the root and with `d` empty. Each must stop the file: the marker is absent and the FAIL reason is printed.
 
-**Case 11: `guard` refuses a HOME outside the sandbox.** The fixture builds `d` and `$d/home` in its setup. It sets `SRC` to a dir whose fake `install.sh` writes a marker using builtins only, then runs `inst` once for each of these HOMEs:
+**Case 11: `guard` refuses a HOME outside the sandbox.** The fixture builds `d`, `$d/home` and a fake real HOME at `$d/up/home` in its setup. Putting the fake real HOME and the dir above it inside `$d` makes each refusal the HOME check's own. `SRC` holds a fake `install.sh` that only records its HOME, with builtins. The fixture runs `inst` once for each of these HOMEs:
 
 - the fake real HOME;
-- a dir above the fake real HOME;
+- the dir above it;
 - a dir outside `$d`;
-- a symlink inside `$d` to a dir outside it.
+- a symlink inside `$d` to a dir outside it, when symlinks work.
 
-Each must FAIL with guard's reason, and the marker must be absent. With `HOME=$d/home/`, the fake install.sh runs.
+Each must FAIL with guard's reason. The fake install.sh must have recorded only one HOME: `$d/home/`, which passes.
 
 **Case 12: markers, and run.sh's refusal.** The fixture first checks that `$ORCA_TEST_ROOT/.orca-test-dir` and `$ORCA_TEST_TMP/.orca-test-dir` hold `ORCA_TEST_TOKEN`. It then writes another token into its own `$ORCA_TEST_TMP/.orca-test-dir`. The nested run.sh must:
 
 - print `safe_rm: refused` and `run.sh: kept <root>`;
 - exit 1;
-- log no `rm` for its root or for the file's dir.
+- log no `rm` for its root or for any path in it.
 
 The sandbox's marker needs no case of its own: install.test.sh proves it. Without the marker, every case's cleanup is refused and stops the file.
 
-**Case 7** is widened as above, with its sample-line test.
+**Case 13: run.sh gives up on a group that outlives its KILL.** No unprivileged process can be made to survive a KILL portably, so the case fakes only what run.sh sees:
 
-**`tests/base.test.sh`** gets the `testFiles` cases. They use the existing codegraph stub, which echoes the diff, and a `testCommand` that is a recording stub: it only logs its arguments and is never `tests/run.sh`, so a regression cannot fork-bomb.
+- The nested run.sh inherits an exported `kill` function.
+  - `kill -0 …` always succeeds, so the group never looks gone.
+  - Every other call appends `kill`, then one `kill<TAB><arg>` line per argument, to the log, with the log path baked in and builtins only. It then runs `builtin kill` with the same arguments.
+  - The function is defined and exported only in the subshell that execs the nested run.sh, so the test's own `kill` stays the builtin. The fixture inherits it too, and calls no `kill`.
+- The fixture body runs with `$k/stubs` and a `sleep` stub that runs the real one, as in case 6. It records `$$` and `$ORCA_TEST_ROOT`, starts a background `sleep 47`, records its pid, and ends normally. run.sh's leftover check then sees the group, through the fake `kill -0`, and runs `stop_running`.
+- A second `sleep` stub goes on run.sh's own PATH, after `$k/rmonly` so the recording `rm` stays first. It sleeps 0.01s whatever it is asked, so run.sh's 200 polls take about two seconds instead of twenty. The test's bound does not rely on it.
+- The test starts run.sh as case 6 does: under `set -m`, in the background, with its output to `$k/out`. It waits for run.sh for up to 60s. On overrun it fails with "run.sh still running" and KILLs run.sh's group.
+
+It asserts:
+
+- run.sh exits 1;
+- the output holds `run.sh: gave up on process group <shell pid>` and `run.sh: kept <root>`;
+- the log shows a TERM, then a KILL, each sent to `-<shell pid>`;
+- no `rm` names the root or a path in it, checked as in case 12;
+- the stub log is clean;
+- the recorded shell and child pids are gone. Nothing in run.sh checked that, so the test waits up to 5s for them. A pid still alive after that fails the case and is KILLed.
+
+Before the fix, run.sh polls forever. The case then fails at its own 60s bound and KILLs run.sh's group. Nothing is left running: run.sh's real TERM already ended the fixture's child. Both callers run the same routine, so this one case covers the signal path too, and case 6 still covers a normal stop.
+
+### `testFiles` cases (`tests/base.test.sh`)
+
+They use the existing codegraph stub, which echoes the diff, and a `testCommand` that is a recording stub. That stub only logs its arguments and is never `tests/run.sh`, so a regression cannot fork-bomb.
 
 - (a) `tests/run.sh`, `tests/lib.sh` and `tests/a.test.sh` changed, with `testFiles` `\.test\.sh$`: the stub got `tests/a.test.sh` alone, and the output names the other two as left out.
 - (b) only `tests/lib.sh` changed: the stub was never called, the "no affected test files" message is printed, and the exit status is 0.
@@ -568,9 +600,18 @@ The sandbox's marker needs no case of its own: install.test.sh proves it. Withou
 
 Cases 4 and 14 stay as they are and prove the absent key.
 
-### README (2026-12-14)
+### Running the cases before their fixes
 
-The paragraph at README.md:175 is rewritten to say:
+Each case is written before its fix and seen failing, then passing after it:
+
+- Cases 1–7 came right after the move and before any fix, run through `orca-lc test-affected`. That run reproduced the empty-`$d` path, which is safe only because of the containment rules above.
+- Case 8 came before run.sh's refusal. Until that refusal landed, test-affected fork-bombed this branch, so the gate (`env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate`) ran it.
+- Case 7's widening and cases 9–12 came before their fixes, run through test-affected.
+- Case 13 comes before the bounded wait. Against the unbounded wait it must fail at its own bound and leave no process.
+
+## README
+
+The paragraph in Contributing, right after "Run the tests with `bash tests/run.sh`…", says:
 
 - the suite never deletes a `HOME`: a case that needs a fresh one gets a new empty dir in its sandbox, and the old one goes when the sandbox does;
 - every directory the harness deletes goes through `safe_rm` (`tests/safe-rm.sh`). It resolves symlinks and refuses:
@@ -583,6 +624,8 @@ The paragraph at README.md:175 is rewritten to say:
 - `tests/run.sh` runs only `*.test.sh` files;
 - run the suite only through `tests/run.sh`, `orca-lc test-affected` or `orca-lc gate`, and never set `TMPDIR`, `ORCA_TEST_TMP` or any other `ORCA_TEST_*` by hand.
 
+The bounded stop leaves the paragraph as it is. A group run.sh cannot stop keeps the temp root, so the root is still never removed before the group is stopped.
+
 ## Overlaps
 
 - **PR #342 (ORCA-340):**
@@ -590,19 +633,17 @@ The paragraph at README.md:175 is rewritten to say:
   - rewrites `one()` into `one_body` plus `run_case`;
   - adds `tests/run.test.sh`.
 
-  It rebases onto the move to `install-lib.sh`, and must keep one process group per file and the stop before cleanup.
+  It rebases onto the move to `install-lib.sh`, onto run.sh's `safe_rm`, marker and token, and onto the bounded `stop_running`. It must keep one process group per file and the stop before cleanup. `run_case`, and any per-job dir it makes, deletes only through `safe_rm`, with the job dir marked.
 - **PR #296:**
   - adds a per-file timeout to `tests/run.sh`, using `set -m` and `</dev/null`;
   - traps INT and TERM but not HUP;
   - adds `tests/run.test.sh`.
 
-  A timeout kill is exactly what triggers this bug. Its rebase keeps the per-file group, the stop before cleanup and HUP.
-- **PR #325 (ORCA-302):** `lib.sh` env clearing, which keeps `ORCA_TEST_*`. It touches the lines next to the start check.
+  A timeout kill is exactly what triggers this bug. Its rebase keeps the per-file group, the stop before cleanup, HUP, and the bound after the KILL; its timeout stops a file through `stop_running`.
+- **Both #342 and #296** name every fixture file their `tests/run.test.sh` passes to run.sh with a `.test.sh` ending. run.sh FAILs any other name.
+- **PR #325 (ORCA-302):** `lib.sh` env clearing, which keeps `ORCA_TEST_*`. It touches the lines next to the start checks.
 - **README line 173:** all three PRs edit it. The new paragraph goes after it, so the conflict is only one of adjacent lines.
 - **Shared test file:** neither PR's `tests/run.test.sh` is touched; the regression tests live in `temp-safety.test.sh` (Q4).
-- **Since 2026-12-14, #342 and #296 also:**
-  - rebase onto run.sh's `safe_rm`, marker and token. #342's `run_case`, and any per-job dir it makes, deletes only through `safe_rm`, with the job dir marked;
-  - name every fixture file their `tests/run.test.sh` passes to run.sh with a `.test.sh` ending. run.sh now FAILs any other name.
 - **`bin/orca-lc`:** `cmd_test_affected`, `init_defaults` and the help text join the diff (`testFiles`). Open PRs that touch `init_defaults` or orca.example.json rebase onto the new key.
 
 ## Decisions
@@ -612,10 +653,10 @@ The paragraph at README.md:175 is rewritten to say:
 - Regression fixtures are contained. They run through a nested `tests/run.sh` under the test's own TMPDIR. PATH holds only recording stubs, `rm` first, plus `mkdir`, `git`, `cp`, `ln` and `chmod`. `wrap` and `stub` are redefined to record. The sandbox cases use link mode. The tests also run as root — user (Q3, recommended, accepted).
 - One new `tests/temp-safety.test.sh` holds both regression tests: the runner test loops over TERM, HUP and INT, and one case covers a temp failure inside `$(new_repo)`. This avoids the add/add conflict on `tests/run.test.sh` with #296 and #342 — user (Q4, recommended, accepted).
 - `reset_home` replaces the 15 `rm -rf "$HOME"` sites only. It refuses and stops the file unless `HOME` is non-empty and under `$d`, and `$d` is under `$ORCA_TEST_TMP` and still a directory. Lines :210 (`$d/cfg`), :653, :655 and :845 keep their own removals — user (Q5, recommended, accepted). (Superseded 2026-12-14 in part: the checks stay, but `reset_home` makes a new home instead of `rm -rf`; see handoff decision 1 below.)
-- A short new paragraph in README Contributing, after line 173, says the suite deletes and recreates its sandbox HOME and what guards the real one — user (Q6, recommended, accepted). (Superseded 2026-12-14: the paragraph says the suite never deletes a HOME; see "README (2026-12-14)".)
+- A short new paragraph in README Contributing, after line 173, says the suite deletes and recreates its sandbox HOME and what guards the real one — user (Q6, recommended, accepted). (Superseded 2026-12-14: the paragraph says the suite never deletes a HOME; see "README".)
 - `skip_specs: true`: no spec delta — user (Q7, recommended, accepted).
 - run.sh checks its own `mktemp -d`. On failure it prints `run.sh: mktemp -d failed` on stderr and exits 1 before any file runs — user (readback 1, confirmed via the orchestrator).
-- run.sh runs each file in its own process group with stdin from `/dev/null`. On TERM, HUP or INT it TERMs the file's group, KILLs it after 10s if anything is left, waits until it is gone, then removes `$root` and exits 128+signal — user (readback 2, confirmed via the orchestrator).
+- run.sh runs each file in its own process group with stdin from `/dev/null`. On TERM, HUP or INT it TERMs the file's group, KILLs it after 10s if anything is left, waits until it is gone, then removes `$root` and exits 128+signal — user (readback 2, confirmed via the orchestrator). (Superseded in part by the PR #350 local review, 2026-12-14: the wait after the KILL stops 10s later, and a group still there keeps the root and exits 1; see "2026-12-14: PR #350 local review" below.)
 - lib.sh refuses to start (FAIL line, exit 1) unless `$TMPDIR` is an existing directory — user (readback 3, confirmed via the orchestrator).
 - The helper is `temp_dir <var>` in lib.sh. It assigns by name with `printf -v`, checks the result is non-empty, a directory and under `$ORCA_TEST_TMP`, and otherwise stops the file. It is used at every test site, in `new_repo` and in `sandbox` — user (readback 4, confirmed via the orchestrator).
 - `sandbox`'s HOME check is part of building the sandbox and stops the file. `guard` also rejects an empty `$d` and ends the case with a FAIL — user (readback 5, confirmed via the orchestrator).
@@ -651,7 +692,7 @@ The user's goal: make the suite extra safe, so that it never deletes a critical 
 - `sandbox` deletes none of the clone's dirs: one `mv` puts `bin`, `hooks`, `skills` and `agents` into `$d/clone-dirs/`. `$d`'s cleanup takes them, and the clone ends up exactly as today — user (2026-12-14 grilling Q2, recommended, accepted).
 - The `links_ok` probe drops its `rm -rf "$_p"`; `$_p` goes with the file's temp dir — user (2026-12-14 grilling Q3, recommended, accepted).
 - `guard`, which runs before every `inst`, also refuses unless HOME resolves under `$d` and is neither the real HOME nor a dir above it — user (2026-12-14 grilling Q4, recommended, accepted).
-- The tree check flags an `rm` (any flags) whose argument is the home itself or everything in it: `$HOME` or `${HOME}`, quoted or not, optionally followed by `/`, `/.` or `/*`, and the same for `SANDBOX_HOME`. A path below the home passes; init.test.sh's `rm "$HOME/.claude.json"` removes a fixture file. The pattern gets its own sample-line test — user (2026-12-14 grilling Q5, recommended, accepted).
+- The tree check flags an `rm` (any flags) whose argument is the home itself or everything in it: `$HOME` or `${HOME}`, quoted or not, optionally followed by `/`, `/.` or `/*`, and the same for `SANDBOX_HOME`. A path below the home passes; init.test.sh's `rm "$HOME/.claude.json"` removes a fixture file. The pattern gets its own sample-line test — user (2026-12-14 grilling Q5, recommended, accepted). (Widened by apply in task 9.4 and accepted by the user in the PR #350 local review; see below.)
 - `safe_rm` lives in a new `tests/safe-rm.sh`, which run.sh and lib.sh source. run.sh cannot source lib.sh, which needs `ORCA_TEST_TMP` and makes HOME when sourced — user (2026-12-14, accepted via the orchestrator).
 - The env names are `ORCA_TEST_REAL_HOME`, `ORCA_TEST_ROOT` and `ORCA_TEST_TOKEN`, so #325's clearing of `ORCA_*` keeps them — user (2026-12-14, accepted via the orchestrator).
 - The marker is `.orca-test-dir`, holding a per-run token from `/dev/urandom`. It goes in run.sh's root, each per-file dir and each sandbox `$d`, never inside a HOME — user (2026-12-14, accepted via the orchestrator).
@@ -668,11 +709,29 @@ The user's goal: make the suite extra safe, so that it never deletes a critical 
 - `orca-lc evidence` stays as it is: it runs nothing — propose.
 - Follow-up outside the diff, for the orchestrator: set `"testFiles": "\\.test\\.sh$"` in Orca's own `.orca/config.json`, which is untracked (the shared dir) — user (2026-12-14, via the orchestrator).
 
+### 2026-12-14: PR #350 local review
+
+Two user decisions, taken after PR #350's local review, and what propose settled to carry them out.
+
+- run.sh's stop stops waiting a set time after the KILL. If the group is still there, run.sh prints which group it gave up on, keeps its root through `keep_root`, and exits non-zero. This supersedes readback 2's "waits until it is gone" — user (PR #350 local review, 2026-12-14).
+- proposal.md and design.md match what was built, and every superseded passage leaves their body. The design reads as one current text; this Decisions list keeps the history — user (PR #350 local review, 2026-12-14).
+- Left out this time: rm-failure handling, the signal gap at `pid=$!`, guard's `$d` check, and the suggested simplifications — user (PR #350 local review, 2026-12-14).
+- `safe_rm` checks "strictly under the base" before "is or holds the real HOME". Both refuse and every check runs before any `rm`; the order only picks the reason, and it lets case 9 pin the root-equals-base edge — apply (task 9.6), accepted by the user (PR #350 local review, 2026-12-14).
+- Case 7's HOME matcher also flags `~` and the `${HOME…}` operator forms (`${HOME:-…}`, `${HOME:?…}` and the rest), followed by any run of `/`, `.`, `*` and quotes. Its samples gain `rm -rf "${HOME:?}"/` and `rm -rf ~` to flag, and `rm -rf ~/.claude` to pass — apply (task 9.4), accepted by the user (PR #350 local review, 2026-12-14).
+- run.sh refuses to start when `${TMPDIR:-/tmp}` does not resolve: `run.sh: TMPDIR is not an existing directory: <dir>`, exit 1 — apply (task 9.7), accepted by the user (PR #350 local review, 2026-12-14).
+- The limit is 10s after the KILL, counted as 100 more polls of 0.1s, like the TERM grace. A KILL cannot be caught, so what is left 10s later is stuck and more waiting will not end it. 10s leaves a margin for slow teardown. The TERM grace and the limit together, 20s, stay inside the 30s `orca-lc gate`'s timeout gives between its TERM and its KILL, so run.sh still names the group and keeps its root before that KILL — propose, following the bounded-wait decision.
+- A stop that gives up exits 1 through `keep_root` in the signal path too, not 128+signal, as every refusal in run.sh does — propose, following the bounded-wait decision.
+- Case 13 fakes only what run.sh sees, because no unprivileged process can be made to survive a KILL portably. The nested run.sh inherits an exported `kill` whose `kill -0` always succeeds, while every other call reaches `builtin kill`. A 0.01s `sleep` stub on run.sh's PATH keeps the case short, and the test's own 60s bound does not rely on it — propose, following the bounded-wait decision.
+- Case 13 is written and seen failing before the fix: against the unbounded wait it fails at its own bound and leaves no process — propose, following the first round's order.
+- README stays as it is. Its sentence, that a signal stops the file's group before the temp root is removed, still holds: a group that is not stopped keeps the root — propose.
+
 ## Risks
 
 - **`set -m` portability.** `run_gate` already relies on `set -m` and group kills on Linux, macOS bash 3.2 and Git Bash. bash ≥3.1 has `printf -v`.
 - **stdin.** Test files now read stdin from `/dev/null`. Under `orca-lc gate` they already did; only a bare `tests/run.sh` at a terminal changes.
 - **TERM ignored.** A test that ignores TERM delays a stop by up to 10s, then gets KILLed. No test traps TERM, HUP or INT today.
+- **A group that outlives its KILL.** run.sh gives up 10s after the KILL, names the group, keeps its root and exits 1. The stuck process stays; ending it is the user's call, and a process in D state may need its I/O to finish or a reboot. Nothing is deleted.
+- **A slow poll.** The limits count polls, so a slow fork stretches them: on Git Bash, 200 polls may outlast the 30s between the gate timeout's TERM and its KILL. That KILL then ends run.sh before its give-up line. The EXIT trap never runs, so the root is kept all the same.
 - **Processes outside the group.** The group kill does not reach processes that left the group: a `setsid`, or `orca-lc gate`'s own `set -m` group inside gate tests. `run_gate`'s trap forwards to its group, and the `setsid` tests clean up after themselves.
 - **Outside run.sh.** `stop_file` falls back to `exit` when the file is not its own group, so a stop inside `$(...)` would then end only the substitution. lib.sh already refuses to start without run.sh's `ORCA_TEST_TMP`.
 - **Rebase cost.** #342 rebases onto the move and onto run.sh's process-group logic, and #296 onto the signal handling.
