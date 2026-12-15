@@ -392,7 +392,7 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - temp-safety.test.sh :1-4: drop "a group run.sh cannot stop keeps the root", and say what the cases now cover: the stop by KILL, the skip, the guard line, the mktemp shapes, the stub hand-off and the watcher's handshake. Leave :8 as it is (held).
   - Any comment in `tests/` that still names `stop_running`, a TERM before the KILL, a 10s bound, the EXIT trap or case 13.
   - Test: `git grep -nE 'stop_running|kill_child|[Cc]ase 13' -- tests/` finds nothing. Each `EXIT` or `10s` hit in run.sh, lib.sh, install-lib.sh, safe-rm.sh and temp-safety.test.sh is `one()`'s own trap or case 6's lines that #352 owns.
-- [ ] 12.12 README.md Contributing, the #347 paragraph, as design.md "README" says: the 19-signal list, "no process left in the file's own process group" with the #354 exception, the skip, only what case 7 checks, and `safe_rm` as an authors' rule. The "never set `TMPDIR`" sentence stays as it is (held).
+- [x] 12.12 README.md Contributing, the #347 paragraph, as design.md "README" says: the 19-signal list, "no process left in the file's own process group" with the #354 exception, the skip, only what case 7 checks, and `safe_rm` as an authors' rule. The "never set `TMPDIR`" sentence stays as it is (held).
   - Test: the paragraph names no `testFiles`, no "TERM, HUP or INT" and no 10s bound.
 - [ ] 12.13 Run `orca-lc test-affected`. Every file it runs passes; the harness files show `SKIP` lines and the run exits 0. Say so in the commit body.
 - [ ] 12.14 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.
