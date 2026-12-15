@@ -1,4 +1,5 @@
 # pretool.sh gates a push in the repo it pushes (cd, -C, --git-dir), not the session's cwd (#30)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 hook() { hook_json Bash "$1" "$2" | bash "$ORCA_SRC/hooks/pretool.sh" 2>/dev/null; echo $?; }
 # hook_cpu <cwd> <command>: the hook's exit code and its CPU time (user+sys) in ms, which load does not inflate
 hook_cpu() {

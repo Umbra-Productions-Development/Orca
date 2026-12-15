@@ -2,6 +2,7 @@
 # created, recommended tools install only on a yes. Every case runs install.sh from a clone in its own sandbox
 # ($d, under lib.sh's TMPDIR) with $d/bin as the whole PATH; the real HOME, config dir and checkout are never touched.
 
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 . "$ORCA_SRC/tests/install-lib.sh"
 ORCA_DEF='def orca(s): (.command? // "") | type == "string" and test("hooks[/\\\\]orca[/\\\\]" + s + "\\.sh([^A-Za-z0-9_.-]|$)");'
 CMD86='bash "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/orca/'

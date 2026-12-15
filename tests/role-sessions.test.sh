@@ -1,5 +1,6 @@
 # orca-lc role start/retire against a fake herdr: reuse with --new, name folding, extras replace, memory guard, retire keeps the tab,
 # kept tabs are reused, reruns send once (the received ledger), the blocked-startup report, roleStartTimeoutMs.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 lc="$ORCA_SRC/bin/orca-lc"
 temp_dir tmp
 main="$tmp/main"; wt="$tmp/ABC-1"; H="$tmp/h"; mkdir -p "$main/.orca" "$H" "$tmp/bin"

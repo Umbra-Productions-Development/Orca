@@ -348,7 +348,7 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - Test: `orca-lc test-affected`; cases 6, 8, 9, 12, 14, 15 (both runs), 16, 17, 18, 20, 21, 22, 23 and 24 pass. run.sh has no `sleep`, no `$!`, no bare `wait`, no `{ wait`, no `trap … EXIT`, and no `kill -0` but the anchor's leader check. The anchor reads `$1`–`$4` only on its first line. Outside the anchor's own text, no `{ …; }` group, loop or other compound command in run.sh or safe-rm.sh carries a redirection, nor does any call of a function run.sh or safe-rm.sh defines (`safe_rm`, `resolve_dir`, `keep_root`, `on_signal` or any other), and `safe_rm` declares no local without its prefix.
 - [x] 12.5 lib.sh `stop_file`: `kill -KILL -- "-$$"` in place of TERM, with design.md's comment ("`stop_file <reason>`"). Test lock as above.
   - Test: test-affected; cases 1–5 and 10 pass, and each stopped fixture counts as a FAIL. They pass with TERM in place of the KILL too, since the watcher turns a TERM into the group KILL, so they do not show the KILL; design.md Risks records it as defence in depth.
-- [ ] 12.6 The guard line (design.md "The guard line"). Test lock as above.
+- [x] 12.6 The guard line (design.md "The guard line"). Test lock as above.
   - Put the exact line as the first line that is neither blank nor a comment in each of the 31 `tests/*.test.sh`. Header comments stay above it.
   - It replaces install-keep.test.sh's guard and its comment (:4-7) and install-config-dir.test.sh's (:1-2).
   - Test: test-affected; case 7 passes, and so does every file it reaches.

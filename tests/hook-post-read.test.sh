@@ -1,4 +1,5 @@
 # post-read.sh: a Read of a live handoff archives it and tells Claude through additionalContext (#17)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 hook="$ORCA_SRC/hooks/post-read.sh"
 r=$(new_repo); cd "$r" || exit 1
 HERDR_PANE_ID=pane-w CLAUDE_SESSION_ID=writer orca-lc name --set >/dev/null

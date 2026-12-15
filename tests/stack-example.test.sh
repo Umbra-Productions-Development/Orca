@@ -1,4 +1,5 @@
 # examples/stack/stack-up.sh and stack-down.sh, run against a stub docker (no Docker needed)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 ex="$ORCA_SRC/examples/stack"
 log="$TMPDIR/docker.log"
 # Stub docker: logs every call; STUB_VERSION answers `compose version --short`; STUB_VOLUMES lists

@@ -1,4 +1,5 @@
 # orca-lc worktree up/down (git path; lib.sh sets HERDR_ENV=0)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 cfg='{"project":"p","gate":"true","ports":["web","db"]}'
 
 # Ports: a trailing number gives its slot; an id without one hashes to a fixed slot (cksum of the uppercased id)

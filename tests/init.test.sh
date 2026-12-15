@@ -1,6 +1,7 @@
 # orca-lc init: detection, prompts, confirmation, rerun, .gitignore (#10)
 # MCP detection reads ${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json; lib.sh points HOME at the harness's temp
 # dir and unsets CLAUDE_CONFIG_DIR, so no real Claude config is read.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 export GH_STUB; temp_dir GH_STUB; export PATH="$ORCA_SRC/tests/stub:$PATH"
 ex="$ORCA_SRC/orca.example.json"
 nolang_test='(^|[/\\])(tests?|__tests__|spec)[/\\]|[._-](test|spec)\.[^/\\]*$|(^|[/\\])test_[^/\\]*$'

@@ -1,5 +1,6 @@
 # pretool.sh blocks a sleep whose answer is already on its way and passes every other sleep;
 # orca-lc gate skips on a fresh marker.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 repo=$(new_repo '{"project":"proj","gate":"echo ran >> gate-runs.txt"}'); mkdir "$repo/sub"
 echo 'gate-runs.txt' >"$repo/.gitignore"; git -C "$repo" add -A; git -C "$repo" commit -qm ignore
 

@@ -1,4 +1,5 @@
 # session-start.sh: plain-text context in an Orca repo, identity for the payload's session; a fork never writes identity (#17)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 hook="$ORCA_SRC/hooks/session-start.sh"
 r=$(new_repo)
 export HERDR_PANE_ID=pane-a

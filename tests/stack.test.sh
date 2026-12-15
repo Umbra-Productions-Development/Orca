@@ -1,5 +1,6 @@
 # orca-lc stack: a 3-change stack opened as 3 PRs with the right bases, then rebased after the
 # bottom PR is squash-merged, with plain git + gh pr and with gh stack (#7). gh is a stub.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 export GH_STUB; temp_dir GH_STUB; export PATH="$ORCA_SRC/tests/stub:$PATH"
 commit() { echo "$1" > "$1"; git add "$1"; git commit -qm "$1"; }
 base_of() { jq -r --arg h "$1" '.[] | select(.headRefName==$h) | .baseRefName' "$GH_STUB/prs.json"; }

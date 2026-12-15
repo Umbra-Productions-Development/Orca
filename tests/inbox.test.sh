@@ -1,4 +1,5 @@
 # orca-lc notify without a live session queues to the ticket's inbox; inbox read prints once and archives
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 r=$(new_repo); cd "$r" || exit 1
 ib="$r/.orca/inbox"
 

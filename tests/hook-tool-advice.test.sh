@@ -1,4 +1,5 @@
 # pretool.sh points Bash reads, searches and writes at the dedicated tools, once per session per kind (#9)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
 r=$(new_repo); mkdir "$r/sub"
 # run <command> [session_id] [cwd] -> "<exit> <additionalContext>"; a fresh session_id unless one is given
 run() { local o s=${2-fresh$RANDOM$RANDOM$RANDOM}
