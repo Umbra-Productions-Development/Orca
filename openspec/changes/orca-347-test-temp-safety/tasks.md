@@ -13,9 +13,9 @@ Where each Done-when item of issue #347 is covered:
 | `sandbox()` aborts on a failed, empty or non-directory `mktemp -d`, as a failure of the file, distinct from SKIP | 5.1 (test: 2.2) |
 | The HOME and `CLAUDE_CONFIG_DIR` guards reject an empty `$d` and end the case | 5.1, 5.2, then 12.7: one shared check for both (test: 12.2's case 11) |
 | No bare `rm -rf "$HOME"`; the 15 sites go through one checked helper | 5.3, then 9.9: the helper deletes nothing, and the harness deletes only through `safe_rm` (tests: 2.5, then 9.4's cases 7, 9 and 10); 12.10 keeps or drops case 7's rules by their mutations |
-| `run.sh` checks its own `mktemp -d` and ends the running file on TERM, HUP and INT before removing `$root`; `lib.sh` refuses to start without an existing `$TMPDIR` | 3.1–3.4, 4.1 (test: 2.4), then 12.4: the stop KILLs the file's group at once through the job table, with no bound (tests: 12.2's cases 14–18) |
+| `run.sh` checks its own `mktemp -d` and ends the running file on TERM, HUP and INT before removing `$root`; `lib.sh` refuses to start without an existing `$TMPDIR` | 3.1–3.4, 4.1 (test: 2.4), then 12.4: the stop KILLs the file's group at once through the job table, with no bound, and the test starts only once its watcher is ready (tests: 12.2's cases 14–18 and 20) |
 | The other unchecked `$(mktemp …)` calls go through one `lib.sh` helper that exits on failure | 4.2, 4.3, 5.4, 6.1 (test: 2.5) |
-| Regression tests for the unusable-TMPDIR sandbox and the TERM-ended runner, unable to reach a real `rm` | 2.1–2.4, 2.6, then 12.2: cases 15, 16 and 18 find no live process in the file's group at the delete |
+| Regression tests for the unusable-TMPDIR sandbox and the TERM-ended runner, unable to reach a real `rm` | 2.1–2.4, 2.6, then 12.2: cases 15, 16 and 18 find no live process in the file's group at the delete; 12.0: no stub has a `command -v` path baked in, so an `rm` guard on PATH cannot loop the sandbox (case 19) |
 | README or docs say the suite deletes and recreates its sandbox HOME, and what protects the real one | 7.1, then 9.10: since 2026-12-14 the suite never deletes a HOME, and the README says so; 12.12 names the signals, the #354 exception and only what case 7 checks |
 
 ## 1. Move
@@ -272,7 +272,7 @@ Until 12.4 lands, test-affected exits 1 with `not a test file` lines for the har
 
 Every task in group 12 that edits a file under `tests/` is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`. That includes the harness files and each temporary mutation in 12.9 and 12.10.
 
-Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito's PR #350 review", "2026-12-15: the proposal review" and "2026-12-15: the second proposal review"):
+Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito's PR #350 review", "2026-12-15: the proposal review", "2026-12-15: the second proposal review" and "2026-12-15: the user's calls"):
 
 | Decision | Tasks |
 |---|---|
@@ -293,21 +293,31 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
 | Proposal review, should fix 2: what the change does to gate.test.sh | 6.1 made :28 `temp_dir HERDR_STUB` (done); 12.6 adds the guard line; `signal_gate` stays #351's |
 | Proposal review, should fix 3: case 15's USR1 run and case 18 | 12.2, 12.9 |
 | Proposal review, should fix 4: `wait %%` | 12.4 |
-| Second proposal review, suggestion 1: the watcher's trap matters for INT; an INT before its traps | none: design.md text and Risks ("An INT before the watcher's traps"); the fifo handshake is not taken |
+| Second proposal review, suggestion 1: the watcher's trap matters for INT | none: design.md text |
 | Second proposal review, suggestion 2: INT and QUIT at their default only when run.sh has them there | none: design.md and proposal.md text |
 | Second proposal review, suggestion 5: readonly `_anchor_*` names | 12.4 |
 | Proposal review, suggestions D, E, F | 12.2 and 12.9 (D), 12.4 (E), 12.10 (F); the rest is design.md text |
+| User, call 1 (a): the anchor's handshake on its pipeline's own pipe | 12.4 (tests: case 20; cases 16 and 18 against the handshake anchor; 12.9) |
+| User, call 2 (a): the wrap hand-off, its two gaps in Risks | 12.0 (test: case 19; 12.9) |
+| User, call 3 (a): one shared stub writer at all seven sites | 12.0 |
 
+- [ ] 12.0 The stub writer (design.md "The stub writer"), before any run in this group. Test lock as above.
+  - lib.sh: `wrap_at <file> <name> [<body>]` as design.md describes it: the walk of the caller's PATH at write time, the `/bin/sh` stub that steps through its candidates by the `_orca_wrap_<name>` marker, the 126 line with none left and the 127 line with none at all. Apply picks the final name. The writer names no path and no tool, and runs no `rm`. The held lines :11-16 stay as they are.
+  - The seven sites in design.md's table move to it: install-lib.sh's `wrap` (:11) and copy mode's `ln` (:33-35), install.test.sh's `t_shasum` (:540-541), `t_symlink_nof` (:571-572) and `t_crlf_jq` (:830-832, its `sed` in a directory of its own under `$d`, never `$d/bin`), and temp-safety.test.sh's `mktemp` and `sleep` stubs (:10) and its `cat` stub (:327). `wrap`'s unused second argument goes.
+  - temp-safety.test.sh's fixture redefines `wrap_at` to record, beside `wrap` and `stub`, since copy mode calls it directly.
+  - Case 19, as design.md describes it, with its stand-in guard that refuses a second entry.
+  - All of it is one commit, or nothing runs between its commits. Until every site is moved, a run that reaches install.test.sh loops on a host with an `rm` guard ahead on PATH, as apply's first run of 12.1 did.
+  - Test: `orca-lc test-affected` after the last site. install.test.sh's copy cases end and pass, case 19 passes, and so does every other file the run reaches. `git grep -n 'command -v' -- tests/install-lib.sh tests/install.test.sh tests/temp-safety.test.sh` finds no `command -v` path written into a stub. Case 19 has no red run on the tree before this task, where any run that reaches install.test.sh can loop; its red runs are 12.9's and design.md's scratch runs. Say so in the commit body.
 - [ ] 12.1 temp-safety.test.sh: remove case 13 and its overrun KILL, `kill_child`, the case-13 exclusion in `outside()`, and case 6's `kill_child` call and the comment and pid lines that serve it. Case 6 keeps its polls, its signal to run.sh's pid, its overrun KILL and the check that a recorded pid still alive fails the case. Test lock as above.
-  - Test: `orca-lc test-affected`; case 6 and every other temp-safety case pass, and no `sleep 47` is left.
+  - Test: `orca-lc test-affected`, in 12.0's run, never before it: without 12.0, install.test.sh's copy cases loop through an `rm` guard ahead on PATH (apply's first run of this task). Case 6 and every other temp-safety case pass, and no `sleep 47` is left.
 - [ ] 12.2 temp-safety.test.sh: the red tests, written before their fixes (design.md "Cases"). Test lock as above.
   - Case 7: keep the `$(mktemp` rule and add the backtick form; add the guard-line check over all 31 `tests/*.test.sh`, its own file included (design.md "Case 7"). The home-rm and harness-rm rules stay until 12.10.
   - Case 8: the skip version, with the plain-only and bare runs.
   - Case 11: the `CLAUDE_CONFIG_DIR` rows and the two recorded runs.
-  - Cases 14, 15, 16, 17 and 18, as design.md describes them. Case 15 runs once with TERM and once with USR1.
+  - Cases 14, 15, 16, 17, 18 and 20, as design.md describes them. Case 15 runs once with TERM and once with USR1.
   - Cases 15, 16 and 18 make fresh fifos for each run and open them as `exec 9<>p1; exec 7<>P2; exec 8<P2; exec 7>&-`. Each sends `bye` on fd 9 once run.sh has exited, then closes fds 8 and 9. The children of cases 16 and 18 are shell functions, so bash 3.2 parses them.
-  - None of these waits on a timer: case 15 reads a fifo until `ready` or EOF, and cases 16 and 18 wait on run.sh, whose fixture reads its child's `ready`.
-  - Test: `orca-lc test-affected`. Confirm each new or changed case fails on what design.md "Running the cases before their fixes" names: case 7 on the guard line, case 8 on the counted `FAIL: not a test file`, case 11 on the old `CLAUDE_CONFIG_DIR` check, case 17 on the missing refusal, and case 15's USR1 run because the current run.sh does not trap USR1. Cases 14, 16 and 18, and case 15's TERM run, pass on the current run.sh; their red runs are 12.9. Say so in the commit body.
+  - None of these waits on a timer: case 15 reads a fifo until `ready` or EOF, cases 16 and 18 wait on run.sh, whose fixture reads its child's `ready`, and case 20 waits on run.sh.
+  - Test: `orca-lc test-affected`. Confirm each new or changed case fails on what design.md "Running the cases before their fixes" names: case 7 on the guard line, case 8 on the counted `FAIL: not a test file`, case 11 on the old `CLAUDE_CONFIG_DIR` check, case 17 on the missing refusal, case 15's USR1 run because the current run.sh does not trap USR1, and case 20 because the current run.sh has no anchor, so the marker is written and the file passes. Cases 14, 16 and 18, and case 15's TERM run, pass on the current run.sh; their red runs are 12.9. Say so in the commit body.
 - [ ] 12.3 Drop `testFiles` (design.md "The fork bomb"). `testFiles` is #301's.
   - `bin/orca-lc`, `orca.example.json` and `docs/daily-use.md` go back to base b407e0ec1f5e0305c880f0d49d5c09a9ba012ad9 whole: `git checkout b407e0e -- <file>`. Their only change on this branch is `testFiles`.
   - README.md: the `testCommand` and `testFiles` rows (:139-140) go back to base's single `testCommand` row. The #347 paragraph stays.
@@ -317,11 +327,11 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - Step 1 refuses to start when TERM is ignored on entry, with the captured probe `[ "$("$BASH" -c 'kill -TERM $$; echo ignored' 2>/dev/null)" = ignored ]`. Never `trap -p`, and never the probe as a plain command, which makes run.sh print `Terminated`.
   - No EXIT trap. The root goes through `safe_rm "$root" "$base" || keep_root` only at the normal end and in the handler. `keep_root` drops its `trap - EXIT`.
   - Each of the 19 signals is trapped on its own as `on_signal <n>`, after `kill -l <name>` knows it. The handler ignores all 19, stops the file with `kill -KILL %% 2>/dev/null; { wait %%; } 2>/dev/null`, deletes the root, and exits 128+signal.
-  - The anchor: `set -m`, the `"$BASH" -c` start with `</dev/null &`, `set +m`, `{ wait %%; } 2>/dev/null`. Inside it: first `readonly _anchor_lib=$1 _anchor_file=$2 _anchor_ok=$3 _anchor_sigs=$4`, so the test cannot change the marker path the anchor reads after sourcing it (design.md, the paragraph before the anchor's steps); then the leader check (`kill -0 -- -$$`, else `run.sh: <file> got no process group of its own; not run` and exit 1), a `kill -KILL 0` trap per listed signal, the test as the left side of a foreground pipeline with the watcher on the right, then `kill -KILL 0` last. The pipeline is design.md's ("One process group per file: the anchor", step 3): the test's stdout and stderr go to the anchor's fds 3 and 4, which are closed for the test itself, and `echo end` follows it; the watcher sets the same traps and runs `read -r _`; the pipeline's stderr goes to `/dev/null`. The test is never started with `&`, and there is no `trap - INT QUIT`.
+  - The anchor: `set -m`, the `"$BASH" -c` start with `</dev/null &`, `set +m`, `{ wait %%; } 2>/dev/null`. Inside it: first `readonly _anchor_lib=$1 _anchor_file=$2 _anchor_ok=$3 _anchor_sigs=$4`, so the test cannot change the marker path the anchor reads after sourcing it (design.md, the paragraph before the anchor's steps); then the leader check (`kill -0 -- -$$`, else `run.sh: <file> got no process group of its own; not run` and exit 1), a `kill -KILL 0` trap per listed signal, a foreground pipeline with the watcher on the left and the test side on the right, then `kill -KILL 0` last. The pipeline is design.md's ("One process group per file: the anchor", step 3). The watcher sets the same traps, writes `ready`, fills the pipe with `while printf '%0511d\n' 0; do :; done` and ends in `kill -KILL 0`. The test side runs `read -r _`, and on EOF prints `run.sh: <file>: its watcher ended before the test started; not run` on fd 4 and exits 1; otherwise it runs the test with stdin from `/dev/null`, its stdout and stderr on the anchor's fds 3 and 4, and fds 3 and 4 closed for the test itself, then `exit`. The pipeline's stderr goes to `/dev/null`. The test is never started with `&`, and there is no `trap - INT QUIT`.
   - `stop_running`, `pid`, the post-wait `kill -0 -- -$pid` and every poll go.
   - A non-test name prints `SKIP: <file> is not a test file` with the path as given, at column 0, uncounted and unsourced, after the missing-file check. The summary adds `, K skipped` when K is above 0. Exit 0 iff nothing counted failed and at least one file was given.
   - The comments say why each claim holds (should fix 5): signals reach the file's own group because they go only through `%%` while the anchor holds the group id.
-  - Test: `orca-lc test-affected`; cases 6, 8, 12, 14, 15 (both runs), 16, 17 and 18 pass. run.sh has no `sleep`, no `$!`, no bare `wait`, no `trap … EXIT`, and no `kill -0` but the anchor's leader check. The anchor reads `$1`–`$4` only on its first line.
+  - Test: `orca-lc test-affected`; cases 6, 8, 12, 14, 15 (both runs), 16, 17, 18 and 20 pass. run.sh has no `sleep`, no `$!`, no bare `wait`, no `trap … EXIT`, and no `kill -0` but the anchor's leader check. The anchor reads `$1`–`$4` only on its first line.
 - [ ] 12.5 lib.sh `stop_file`: `kill -KILL -- "-$$"` in place of TERM, with design.md's comment ("`stop_file <reason>`"). Test lock as above.
   - Test: test-affected; cases 1–5 and 10 pass, and each stopped fixture counts as a FAIL. They pass with TERM in place of the KILL too, since the watcher turns a TERM into the group KILL, so they do not show the KILL; design.md Risks records it as defence in depth.
 - [ ] 12.6 The guard line (design.md "The guard line"). Test lock as above.
@@ -335,9 +345,12 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - Should fix 7, mktemp: run.sh's mktemp checks replaced by `rr=$root`. Case 14 fails: shapes 1 and 2 on the message (`cannot mark`), and shape 3 runs the file and marks `$k/outside`.
   - Should fix 7, stop: in run.sh's handler, the root's `safe_rm` moved before the stop. Both of case 15's runs fail with a `LIVE` line.
   - The proposal review's should fix 3, USR1: run.sh traps only TERM, HUP and INT. Case 15's USR1 run fails: exit 138 with no `none` line for the root. Its file runs on until the test's `bye` ends the child.
-  - The anchor without its last `kill -KILL 0`. Case 16 fails with a `LIVE` line. The child it leaves holds `p1` on its own fd 9, so it never sees EOF; the test's `bye` after run.sh has exited ends it.
+  - The anchor without its last `kill -KILL 0` and the watcher without its PIPE trap, together. Case 16 fails with a `LIVE` line. The child it leaves holds `p1` on its own fd 9, so it never sees EOF; the test's `bye` after run.sh has exited ends it. Either one alone is not a mutation case 16 can see (design.md Risks, "Protections no case can fail").
   - The proposal review's should fix 3, the group signal: no `kill -KILL 0` trap in the anchor or in its watcher. Case 18 fails with a `LIVE` line, and the test's `bye` ends the child. Neither trap alone is a reliable mutation (design.md Risks, "Protections no case can fail").
   - run.sh without the TERM refusal. Case 17 fails.
+  - The old one-line `wrap`, written in case 19's own call in place of its `wrap_at "$k/sb/rm" rm`. Shapes 1 and 2 fail with exit 97 and `standin: entered twice`. Never put the old writer in lib.sh: there it writes install.test.sh's wraps too, and this run reaches install.test.sh, whose copy cases would loop through an `rm` guard ahead on PATH.
+  - lib.sh's writer keeping only its first candidate. Case 19's shape 1 fails with exit 126 in place of 0. With an `rm` guard ahead on PATH, install.test.sh's `rm` then exits 126 and its cases fail loudly; nothing loops.
+  - The anchor's test side without its `read -r _`. Case 20 fails: the marker is written and the file passes.
   - The report lists, per mutation, the diff and the failing output lines. The reply to should fix 7 quotes the first two, and the reply to the proposal review's should fix 3 quotes the USR1 and group-signal ones.
 - [ ] 12.10 Case 7's dropped rules (design.md "Case 7"). Run each mutation as 12.9 does, and record which case fails or that none does. Keep the checks before each mutated line, so a mutation can only reach a dir inside the file's own root.
   - Home rule:
@@ -355,7 +368,7 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - Test: test-affected; case 7 passes.
 - [ ] 12.11 Comments and headers. Test lock as above.
   - safe-rm.sh :1-4: case 7 fails another harness delete only while the harness rule stays (12.10). Otherwise it says that deletes through `safe_rm` are an authors' rule.
-  - temp-safety.test.sh :1-4: drop "a group run.sh cannot stop keeps the root", and say what the cases now cover: the stop by KILL, the skip, the guard line and the mktemp shapes. Leave :8 as it is (held).
+  - temp-safety.test.sh :1-4: drop "a group run.sh cannot stop keeps the root", and say what the cases now cover: the stop by KILL, the skip, the guard line, the mktemp shapes, the stub hand-off and the watcher's handshake. Leave :8 as it is (held).
   - Any comment in `tests/` that still names `stop_running`, a TERM before the KILL, a 10s bound, the EXIT trap or case 13.
   - Test: `git grep -nE 'stop_running|kill_child|[Cc]ase 13' -- tests/` finds nothing. Each `EXIT` or `10s` hit in run.sh, lib.sh, install-lib.sh, safe-rm.sh and temp-safety.test.sh is `one()`'s own trap or case 6's lines that #352 owns.
 - [ ] 12.12 README.md Contributing, the #347 paragraph, as design.md "README" says: the 19-signal list, "no process left in the file's own process group" with the #354 exception, the skip, only what case 7 checks, and `safe_rm` as an authors' rule. The "never set `TMPDIR`" sentence stays as it is (held).

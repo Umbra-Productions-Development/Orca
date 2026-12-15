@@ -32,20 +32,22 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - refuses to start when `${TMPDIR:-/tmp}` does not resolve, and checks its own `mktemp -d`: the root must be a directory strictly inside the resolved TMPDIR;
   - marks its root and each file's dir with the token, and deletes them only through `safe_rm`. A refusal keeps the root and exits 1. There is no EXIT trap: the root goes only at the normal end and in the signal handler;
   - skips any argument that is not a `*.test.sh`, uncounted and never sourced, with `SKIP: <file> is not a test file`;
-  - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor runs the test in the foreground, as one side of a pipeline, so the test keeps INT and QUIT at their default on bash 3.2 too, when run.sh itself has them there. A watcher on the pipeline's other side KILLs the group at once on a signal to it, and the anchor KILLs the group again as its last act, so nothing the file left in its group outlives it;
+  - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor runs the test in the foreground, as one side of a pipeline, so the test keeps INT and QUIT at their default on bash 3.2 too, when run.sh itself has them there. A watcher on the pipeline's other side sets its traps and writes `ready` before the test starts: the test side starts the test only once it has read `ready`, and a watcher gone before that makes the file a FAIL without running it. The watcher KILLs the group at once on a signal to it and when the test side ends, and the anchor KILLs the group again as its last act, so nothing the file left in its group outlives it;
   - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor with `wait %%`, removes its root and exits 128+signal. Both of its waits are `wait %%`, so a finished anchor leaves the job table.
 - **`tests/lib.sh`**
   - refuses to start unless `$TMPDIR` is an existing directory and run.sh's env is set;
   - names the sandbox HOME `SANDBOX_HOME`;
   - adds `stop_file`, which prints why and KILLs the whole test file's group, the anchor included, even from inside `$(...)`;
-  - adds `temp_dir <var>`, which accepts only a directory under `$ORCA_TEST_TMP` and stops the file otherwise.
+  - adds `temp_dir <var>`, which accepts only a directory under `$ORCA_TEST_TMP` and stops the file otherwise;
+  - adds one writer for every stub that hands a call on to a real tool. It walks the caller's PATH when it writes, and a stub run again by the program it handed the call to hands it on to the next program of that name on that PATH. With none left it exits 126, and with none at all 127.
 - **The guard line.** All 31 `tests/*.test.sh` files carry one identical line as their first line that is neither blank nor a comment. It stops the file unless lib.sh has sandboxed HOME, printing `run via tests/run.sh`. It replaces the guards in install-keep.test.sh and install-config-dir.test.sh.
 - **`temp_dir` everywhere.** Every `$(mktemp -d)` in `tests/` but run.sh's root goes through it: 26 sites in 13 test files, plus `new_repo`, the `links_ok` probe and `sandbox`.
 - **New `tests/install-lib.sh`** takes `install.test.sh`'s machinery: `sandbox`, `one`, `both`, `wrap`, `stub`, `guard` and `inst`, plus what they need. With it:
   - `sandbox` marks its dir, stops the file when it cannot be built or HOME is not under its dir, and moves the clone's dirs aside instead of deleting them;
   - `guard` refuses an install whose HOME or `CLAUDE_CONFIG_DIR` does not resolve inside the sandbox, or is the real HOME or a dir above it, through one shared check with the same messages for both;
   - a new `reset_home` replaces the 15 `rm -rf "$HOME"` lines. It deletes nothing: it makes a new home dir in the sandbox and points `HOME`, `C` and `M` at it through `point_home`;
-  - `one()` deletes its sandbox only through `safe_rm`, and the `links_ok` probe deletes nothing.
+  - `one()` deletes its sandbox only through `safe_rm`, and the `links_ok` probe deletes nothing;
+  - `wrap` and copy mode's `ln` write their stubs through lib.sh's writer, as do install.test.sh's `shasum`, `readlink` and `jq` stubs and temp-safety.test.sh's `mktemp`, `sleep` and `cat` stubs. No stub has a `command -v` path baked in, so an `rm` guard on the caller's PATH can no longer loop install.test.sh's copy cases.
 - **New `tests/temp-safety.test.sh`** holds the regression tests. They run under recording stubs only, with the stub `rm` first on PATH, and cover:
   - `sandbox` with an unusable TMPDIR or a bad `mktemp` result, and a temp failure inside `$(new_repo)`;
   - a runner ended by TERM, HUP or INT (case 6; its bounded waits are #352's). On bash 3.2 its INT round passes only because the anchor leaves the test's INT at its default;
@@ -55,7 +57,9 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - run.sh's own `mktemp -d` checks under a stub `mktemp`;
   - the stop before the delete, on TERM and on USR1, and the anchor's final KILL, through a probe `rm` that asks whether the file still has a live process;
   - run.sh refusing to start with TERM ignored;
-  - a TERM the file sends to its own group, which the anchor turns into the group KILL.
+  - a TERM the file sends to its own group, which the anchor turns into the group KILL;
+  - a stub handing on past a program that runs it again, under a stand-in guard that refuses a second entry, so a loop ends in a FAIL, never a hang;
+  - a watcher gone before `ready`, which makes the file a FAIL without running it.
 - **README Contributing** says the suite never deletes a HOME, what guards the real one, and only what the tree check checks.
 
 ## Requirements
@@ -64,7 +68,7 @@ The change has `skip_specs: true`, so the requirements it changes are written he
 
 ### Requirement: run.sh stops a file by KILL through the job table
 
-`tests/run.sh` SHALL start each test file's anchor under `set -m`, SHALL signal it only through `%%`, while the anchor is alive, and SHALL wait for it only with `wait %%`. The anchor SHALL refuse to run the file unless it leads its own process group, SHALL run the test in the foreground, SHALL KILL its own group at once on a signal to the group, and SHALL end with `kill -KILL 0`. An INT the test sends to its group before the watcher has set its traps is KILLed only when the test ends (design.md Risks, "An INT before the watcher's traps"). Nothing SHALL wait on a timer, poll, or keep a pid.
+`tests/run.sh` SHALL start each test file's anchor under `set -m`, SHALL signal it only through `%%`, while the anchor is alive, and SHALL wait for it only with `wait %%`. The anchor SHALL refuse to run the file unless it leads its own process group, SHALL run the test in the foreground, SHALL start the test only after its watcher has set its traps, SHALL KILL its own group at once on a signal to the group, and SHALL end with `kill -KILL 0`. Nothing SHALL wait on a timer, poll, or keep a pid.
 
 #### Scenario: a file leaves a process behind
 - **WHEN** a test file ends and leaves a background child in its group
@@ -85,6 +89,30 @@ The change has `skip_specs: true`, so the requirements it changes are written he
 #### Scenario: stop_file
 - **WHEN** a test file calls `stop_file`
 - **THEN** `kill -KILL -- "-$$"` ends the test, its subshells and the anchor, and run.sh counts the file as a FAIL
+
+#### Scenario: the watcher is gone before the test starts
+- **WHEN** the anchor's watcher ends before it has written `ready`
+- **THEN** the anchor prints `run.sh: <file>: its watcher ended before the test started; not run`, the test never runs, and run.sh counts the file as a FAIL
+
+#### Scenario: a test that sends INT to its own group
+- **WHEN** a test traps INT and, as its first act, sends INT to its own group
+- **THEN** the group is KILLed at once and the test does not run on
+
+### Requirement: a sandbox stub never hands a call back to the program that ran it
+
+Each stub that hands a call on to a real tool and runs on a PATH of stubs, in install-lib.sh's sandbox and in install.test.sh and temp-safety.test.sh, SHALL be written by lib.sh's one writer, from the candidates on the caller's PATH at write time, and SHALL have no `command -v` path baked in. A stub run again by the program it handed the call to SHALL hand the call to the next candidate, and with none left SHALL print `wrap: <name>: each <name> on the caller's PATH ran the sandbox's <name> again` and exit 126. A stub with no candidate SHALL print `wrap: <name>: not on the caller's PATH` and exit 127. The writer SHALL name no path and no tool of its own.
+
+#### Scenario: a guard ahead of the real tool
+- **WHEN** the caller's PATH has, ahead of the real `rm`, a guard that runs the first `rm` on its own PATH, and install.sh runs `rm` on a PATH of stubs
+- **THEN** the guard runs once, the real `rm` runs next, and the call exits 0
+
+#### Scenario: only the guard
+- **WHEN** the guard is the only `rm` on the caller's PATH
+- **THEN** the stub prints the 126 line and exits 126, and the guard ran once
+
+#### Scenario: no such tool
+- **WHEN** the caller's PATH has no program of the stub's name
+- **THEN** the stub prints the 127 line and exits 127
 
 ### Requirement: run.sh handles every listed fatal signal
 
@@ -145,7 +173,7 @@ Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$
 ## Impact
 
 - **Code:**
-  - `tests/run.sh`, `tests/lib.sh`, `tests/install.test.sh` and the guard line in every `tests/*.test.sh`.
+  - `tests/run.sh`, `tests/lib.sh` (with the stub writer), `tests/install.test.sh` (three stubs through the writer) and the guard line in every `tests/*.test.sh`.
   - new `tests/safe-rm.sh`, `tests/install-lib.sh` and `tests/temp-safety.test.sh`.
   - the 13 test files with `$(mktemp -d)` sites.
   - `README.md` Contributing.
@@ -155,6 +183,8 @@ Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$
   - A test file that loses its temp root, or cannot build a sandbox, stops with a FAIL line. Before, it carried on against `/`.
   - Stopping `tests/run.sh`, or a gate running it, KILLs the running test file's group at once, before cleanup. There is no grace period: run.sh owns every temp dir, so a test has nothing to clean up.
   - Test files read stdin from `/dev/null` and run in their own process group, and nothing a file leaves in that group outlives it.
+  - A test file starts only after its watcher is ready; a watcher gone before that is a FAIL.
+  - A tool shim on the caller's PATH that runs the first program of its name, such as an `rm` guard, no longer loops the sandbox's stubs: the call reaches the next program of that name, or fails with 126.
   - The suite never deletes a HOME. A harness delete that fails a check is refused and reported, and its dir is left behind.
   - `tests/run.sh <file>` skips any file whose name is not `*.test.sh`.
   - A test file run directly stops at its guard line.
@@ -169,5 +199,6 @@ Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$
   - gate.test.sh's `signal_gate` (:57-66), which signals through a saved pid: #351. In gate.test.sh this change touches only :28, which makes `HERDR_STUB` with `temp_dir`, and the guard line.
   - temp-safety case 6's bounded waits, its signal to run.sh's pid and its overrun KILL: #352. They stay as they are here.
   - `install.sh`'s own unchecked `mktemp` calls. That is product code; a follow-up covers it.
+  - The `command -v` stubs that run with their own directory ahead of the caller's full PATH: base.test.sh:108, leak-check.test.sh:266 and role-sessions.test.sh:212 and :257, and role-sessions.test.sh:206's copy of `bash`. No tool they wrap has a shim on the hosts seen; a follow-up may move them to the writer.
   - Held by the user until this round is developed and reviewed: `clone-dirs` and the probe dir, `SANDBOX_HOME`, `sandbox`'s final HOME check, `reset_home`'s checks, `temp-safety.test.sh:8`'s wording, README's "never set TMPDIR", case 10's real PATH, design.md's length, the small simplifications and the PR body.
   - Left out after PR #350's local review, by the user: handling a failed `rm`, `guard`'s `$d` check, and the suggested simplifications.
