@@ -373,7 +373,7 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - The fourth proposal review's should fix D: `safe_rm`'s `_safe_rm_base` named `base` again, in its `local` line and at each use. Case 24 fails: exit 1 with `safe_rm: refused <root>: is not strictly under <root>` and `run.sh: kept <root>`, and no probe line for the root.
   - Not a mutation here: the anchor's test side without its `</dev/null`. Under it case 16 never ends (design.md Risks, "Protections no case can fail").
   - The report lists, per mutation, the diff and the failing output lines. The reply to should fix 7 quotes the first two, the reply to the proposal review's should fix 3 quotes the USR1 and group-signal ones, the replies to the third proposal review's should fix A and C quote cases 21, 22 and 23's, and the reply to the fourth proposal review's should fix D quotes case 24's.
-- [ ] 12.10 Case 7's dropped rules (design.md "Case 7"). Run each mutation as 12.9 does, and record which case fails or that none does. Keep the checks before each mutated line, so a mutation can only reach a dir inside the file's own root.
+- [x] 12.10 Case 7's dropped rules (design.md "Case 7"). Run each mutation as 12.9 does, and record which case fails or that none does. Keep the checks before each mutated line, so a mutation can only reach a dir inside the file's own root.
   - Home rule:
     - M1: `reset_home` back to `rm -rf "$HOME"`: its last three lines (:81-83) replaced by `case $HOME in "$d"/?*) rm -rf "$HOME" && mkdir "$HOME";; esac`. Its checks at :76-80 stay before it. Expected: case 10.
     - M2: install.test.sh :264's `reset_home` replaced by the same `case` line.
