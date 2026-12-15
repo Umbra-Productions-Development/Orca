@@ -21,35 +21,38 @@ resolve_dir() {
 # and is neither / nor the real HOME (ORCA_TEST_REAL_HOME) nor a dir above it. All paths are compared resolved. A
 # path that does not exist is already gone: status 0, nothing deleted. Every check runs before the delete. A refusal
 # prints "safe_rm: refused <dir>: <reason>" on stderr and returns 1; the caller decides what a refusal stops.
+# Its locals carry a _safe_rm_ prefix: run.sh's signal handler can run inside it, and bash's locals are dynamic, so
+# a plain base or root here would hide run.sh's own. No redirection sits on a compound command here, and the token
+# read is a simple command, so a handler that runs inside it keeps run.sh's stderr.
 safe_rm() {
-  local dir=${1:-} base p why='' r='' b='' h='' m t=''
-  if [ $# -ge 2 ]; then base=$2; else base=${ORCA_TEST_ROOT:-}; fi
+  local _safe_rm_d=${1:-} _safe_rm_b _safe_rm_p _safe_rm_why='' _safe_rm_r='' _safe_rm_rb='' _safe_rm_h='' _safe_rm_m _safe_rm_t=''
+  if [ $# -ge 2 ]; then _safe_rm_b=$2; else _safe_rm_b=${ORCA_TEST_ROOT:-}; fi
   # <dir> with its trailing slashes dropped, so a link named "link/" is still seen as a link.
-  p=$dir; while [ "${#p}" -gt 1 ] && [ "${p%/}" != "$p" ]; do p=${p%/}; done
-  if [ -z "$dir" ]; then why='no path given'
-  elif [ -z "$base" ] && [ $# -ge 2 ]; then why='no base given'
-  elif [ -z "$base" ]; then why='no base: ORCA_TEST_ROOT is empty'
-  elif [ -z "${ORCA_TEST_TOKEN:-}" ]; then why='ORCA_TEST_TOKEN is empty'
-  elif [ -z "${ORCA_TEST_REAL_HOME:-}" ]; then why='ORCA_TEST_REAL_HOME is empty'
-  elif [ -L "$p" ]; then why='is a symlink'
-  elif [ ! -e "$dir" ]; then return 0
-  elif ! resolve_dir r "$dir"; then why='is not a directory'
-  elif ! resolve_dir b "$base"; then why="its base is not a directory: $base"
-  elif ! resolve_dir h "$ORCA_TEST_REAL_HOME"; then why="the real HOME is not a directory: $ORCA_TEST_REAL_HOME"
-  elif [ "$r" = / ]; then why='is /'
-  elif case $r in "$b"/?*) false;; *) true;; esac; then why="is not strictly under $b"
-  elif [ "$r" = "$h" ]; then why='is the real HOME'
-  elif case $h/ in "$r"/*) true;; *) false;; esac; then why='holds the real HOME'
+  _safe_rm_p=$_safe_rm_d; while [ "${#_safe_rm_p}" -gt 1 ] && [ "${_safe_rm_p%/}" != "$_safe_rm_p" ]; do _safe_rm_p=${_safe_rm_p%/}; done
+  if [ -z "$_safe_rm_d" ]; then _safe_rm_why='no path given'
+  elif [ -z "$_safe_rm_b" ] && [ $# -ge 2 ]; then _safe_rm_why='no base given'
+  elif [ -z "$_safe_rm_b" ]; then _safe_rm_why='no base: ORCA_TEST_ROOT is empty'
+  elif [ -z "${ORCA_TEST_TOKEN:-}" ]; then _safe_rm_why='ORCA_TEST_TOKEN is empty'
+  elif [ -z "${ORCA_TEST_REAL_HOME:-}" ]; then _safe_rm_why='ORCA_TEST_REAL_HOME is empty'
+  elif [ -L "$_safe_rm_p" ]; then _safe_rm_why='is a symlink'
+  elif [ ! -e "$_safe_rm_d" ]; then return 0
+  elif ! resolve_dir _safe_rm_r "$_safe_rm_d"; then _safe_rm_why='is not a directory'
+  elif ! resolve_dir _safe_rm_rb "$_safe_rm_b"; then _safe_rm_why="its base is not a directory: $_safe_rm_b"
+  elif ! resolve_dir _safe_rm_h "$ORCA_TEST_REAL_HOME"; then _safe_rm_why="the real HOME is not a directory: $ORCA_TEST_REAL_HOME"
+  elif [ "$_safe_rm_r" = / ]; then _safe_rm_why='is /'
+  elif case $_safe_rm_r in "$_safe_rm_rb"/?*) false;; *) true;; esac; then _safe_rm_why="is not strictly under $_safe_rm_rb"
+  elif [ "$_safe_rm_r" = "$_safe_rm_h" ]; then _safe_rm_why='is the real HOME'
+  elif case $_safe_rm_h/ in "$_safe_rm_r"/*) true;; *) false;; esac; then _safe_rm_why='holds the real HOME'
   else
-    m=$r/.orca-test-dir
-    if [ -L "$m" ]; then why='its .orca-test-dir is a symlink'
-    elif [ ! -e "$m" ]; then why='has no .orca-test-dir marker'
-    elif [ ! -f "$m" ]; then why='its .orca-test-dir is not a regular file'
+    _safe_rm_m=$_safe_rm_r/.orca-test-dir
+    if [ -L "$_safe_rm_m" ]; then _safe_rm_why='its .orca-test-dir is a symlink'
+    elif [ ! -e "$_safe_rm_m" ]; then _safe_rm_why='has no .orca-test-dir marker'
+    elif [ ! -f "$_safe_rm_m" ]; then _safe_rm_why='its .orca-test-dir is not a regular file'
     else
-      { read -r t < "$m"; } 2>/dev/null
-      [ "$t" = "$ORCA_TEST_TOKEN" ] || why='its .orca-test-dir holds another token'
+      read -r _safe_rm_t 2>/dev/null < "$_safe_rm_m"
+      [ "$_safe_rm_t" = "$ORCA_TEST_TOKEN" ] || _safe_rm_why='its .orca-test-dir holds another token'
     fi
   fi
-  if [ -n "$why" ]; then printf 'safe_rm: refused %s: %s\n' "$dir" "$why" >&2; return 1; fi
-  rm -rf -- "$r"
+  if [ -n "$_safe_rm_why" ]; then printf 'safe_rm: refused %s: %s\n' "$_safe_rm_d" "$_safe_rm_why" >&2; return 1; fi
+  rm -rf -- "$_safe_rm_r"
 }

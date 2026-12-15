@@ -336,7 +336,7 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - README.md: the `testCommand` and `testFiles` rows (:139-140) go back to base's single `testCommand` row. The #347 paragraph stays.
   - base.test.sh: remove cases 15-17 and `tf_repo` (:163-195). Its `temp_dir` sites stay. Test lock as above.
   - Test: `git diff "$(git merge-base HEAD main)" -- bin/orca-lc orca.example.json docs/daily-use.md` is empty, `git grep -n testFiles` finds only openspec text, and test-affected runs base.test.sh green.
-- [ ] 12.4 run.sh (design.md "Runner"). Test lock as above.
+- [x] 12.4 run.sh (design.md "Runner"). Test lock as above.
   - Step 1 refuses to start when TERM is ignored on entry, with the captured probe `[ "$("$BASH" -c 'kill -TERM $$; echo ignored' 2>/dev/null)" = ignored ]`. Never `trap -p`, and never the probe as a plain command, which makes run.sh print `Terminated`.
   - No EXIT trap. The root goes through `safe_rm "$root" "$base" || keep_root` only at the normal end and in the handler. `keep_root` drops its `trap - EXIT`.
   - Each of the 19 signals is trapped on its own as `on_signal <n>`, after `kill -l <name>` knows it. The handler ignores all 19, stops the file with `kill -KILL %% 2>/dev/null; wait %% 2>/dev/null`, deletes the root, and exits 128+signal. Both waits carry their redirection on `wait` itself, never on a `{ …; }` group, so the handler keeps run.sh's stderr (design.md "Stopping a file").
