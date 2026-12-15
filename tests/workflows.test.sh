@@ -7,18 +7,21 @@ shopt -s nullglob
 pin="^[^@ \"']+@[0-9a-f]{40}[[:space:]]+#[[:space:]]*v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|\$)"
 
 # The scan reads a line's structure from its normalized copy (see normalize), where a quoted uses key
-# is already bare: the key is uses, optional whitespace, then a colon. Node properties (a !tag or an
-# &anchor, then whitespace) may stand before it.
+# is already bare: the key is uses, optional whitespace, then a colon. Node properties (a !tag, an
+# &anchor or a verbatim !<…> tag, read up to its >, then whitespace) may stand before it. A verbatim
+# tag may hold a comma, which no other tag may; normalize makes it !<> where a node can start.
 key="uses[[:space:]]*:"
-props="[!&][^][:space:],{}[]*[[:space:]]+"
+props="([!&][^][:space:],{}[]*|!<[^>]*>)[[:space:]]+"
+vtag="^!<[^>]*>"
 # A block key, at line start or after `- `; group 1 ends at the key's column. raw_key is the same key
 # on the raw line, bare or quoted, which the value is read after.
 block_key="^([[:space:]]*(-[[:space:]]+)?)($props)*$key"
 raw_key="^[[:space:]]*(-[[:space:]]+)?($props)*(uses|\"uses\"|'uses')[[:space:]]*:"
-# A line opens a flow collection when its value, after an optional `- `, an optional `key: ` and
-# optional node properties, starts with { or [; the match ends at that bracket. On that line a uses
-# key sits after {, [ or , from the bracket on; on a line inside one, anywhere a key can.
-flow_open="^[[:space:]]*(-[[:space:]]+)?([^[:space:]{[-][^:{[]*:[[:space:]]+)?($props)*[{[]"
+# A line opens a flow collection when its value, after a document-start marker (--- at the line's
+# start, then whitespace) or after an optional `- ` and an optional `key: `, and then optional node
+# properties, starts with { or [; the match ends at that bracket. On that line a uses key sits after
+# {, [ or , from the bracket on; on a line inside one, anywhere a key can.
+flow_open="^(---[[:space:]]+|[[:space:]]*(-[[:space:]]+)?([^[:space:]{[-][^:{[]*:[[:space:]]+)?)($props)*[{[]"
 flow_open_key="[{[,][[:space:]]*($props)*$key"
 flow_key="(^|[[:space:]{[,])($props)*$key"
 flow_msg="uses in a flow mapping; write it as a block mapping (- uses: <ref> # vX.Y.Z)"
@@ -50,11 +53,12 @@ indicator="(^|[[:space:]])[-?][[:space:]]+\$"
 after_props="(^|[[:space:]{[,])$props\$"
 
 # node_start <prefix> -> 0 when a YAML node can start right after <prefix>, the normalized line so far.
-# At the line's start that is ctx (1 or 0); directly after a : that follows a quoted string it is yes.
+# At the line's start, or after a document-start marker (--- at the line's start, then whitespace),
+# that is ctx (1 or 0); directly after a : that follows a quoted string it is yes.
 node_start() {
   local p=$1
   while :; do
-    [[ $p =~ ^[[:space:]]*$ ]] && return $((1 - ctx))
+    [[ $p =~ ^(---[[:space:]]+|[[:space:]]*)$ ]] && return $((1 - ctx))
     [[ $p =~ $after_open ]] && return 0
     [[ $p == *: ]] && ((${#p} == qend + 1)) && return 0
     if [[ $p =~ $indicator || $p =~ $after_props ]]; then
@@ -66,18 +70,22 @@ node_start() {
 }
 
 # normalize <line> -> sets norm: the line with a quoted uses key made bare, every other quoted string
-# emptied to "", and a comment (# at line start or after whitespace) cut off. A quote opens a string
-# only where a node can start (node_start, reading ctx for the line's start); elsewhere it is a plain
-# character, as in YAML. Also sets unclosed when a string is not closed on the line (it is emptied to
-# the line's end) and badkey when a double-quoted key holds a \ escape.
+# emptied to "", a verbatim tag (!<…>, up to its >) made !<>, and a comment (# at line start or after
+# whitespace) cut off. A quote or a verbatim tag opens only where a node can start (node_start, reading
+# ctx for the line's start); elsewhere it is plain text, as in YAML. Also sets unclosed when a string
+# is not closed on the line (it is emptied to the line's end) and badkey when a double-quoted key
+# holds a \ escape.
 normalize() {
   local s=$1 pre m; norm='' qend=-2 unclosed='' badkey=''
   while :; do
-    pre=${s%%[\"\'#]*}; norm+=$pre; s=${s:${#pre}}
+    pre=${s%%[\"\'#\!]*}; norm+=$pre; s=${s:${#pre}}
     [ -z "$s" ] && return
     if [[ $s == '#'* ]]; then
       [[ -z $norm || $norm == *[[:space:]] ]] && return
       norm+='#'; s=${s:1}
+    elif [[ $s == '!'* ]]; then
+      m=''; [[ $s =~ $vtag ]] && m=${BASH_REMATCH[0]}
+      if [[ -n $m ]] && node_start "$norm"; then norm+='!<>'; s=${s:${#m}}; else norm+='!'; s=${s:1}; fi
     elif ! node_start "$norm"; then norm+=${s:0:1}; s=${s:1}
     elif [[ $s =~ $qkey ]]; then norm+=uses; s=${s:${#BASH_REMATCH[1]}}; qend=${#norm}
     elif [[ $s =~ $dq || $s =~ $sq ]]; then
@@ -140,7 +148,9 @@ scan() {
     # a block line, the line that opens a flow collection included
     [[ $norm =~ $block_key ]] || continue
     col=${#BASH_REMATCH[1]}; trim "${norm#"${BASH_REMATCH[0]}"}"; nv=$trimmed
-    [[ $raw =~ $raw_key ]]; trim "${raw#"${BASH_REMATCH[0]}"}"; v=$trimmed
+    # the same key on the raw line; when it does not match there, the key cannot be read
+    if ! [[ $raw =~ $raw_key ]]; then echo "$name:$n: $odd_msg"; continue; fi
+    trim "${raw#"${BASH_REMATCH[0]}"}"; v=$trimmed
     if [[ $nv =~ $scalar ]]; then
       # a block scalar: the ref is its first content line, the next non-blank one, a # line included
       for ((j = i + 1; j < ${#lines[@]}; j++)); do [[ ${lines[j]} =~ [^[:space:]] ]] && break; done
