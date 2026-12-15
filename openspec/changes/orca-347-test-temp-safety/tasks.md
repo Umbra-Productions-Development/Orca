@@ -225,7 +225,7 @@ Where each decision of round 2 is covered (design.md "Decisions", "2026-12-14: P
   - The comment's description of the log names the new line.
   - The fixture stays as it is.
   - Test: case 13.
-- [ ] 11.2 Run `orca-lc test-affected`. Confirm case 13 fails only on the KILL's `gone` line, because run.sh's TERM already ended the child, and that every other temp-safety case passes. Say so in the commit body. This run sends the old fixture's KILL once more, as every run since 10.1 has.
+- [x] 11.2 Run `orca-lc test-affected`. Confirm case 13 fails only on the KILL's `gone` line, because run.sh's TERM already ended the child, and that every other temp-safety case passes. Say so in the commit body. This run sends the old fixture's KILL once more, as every run since 10.1 has.
 - [ ] 11.3 Case 13's fixture: `trap '' TERM`, then `sleep 47 &` and its pid, then `trap - TERM`. Do not use a `( trap '' TERM; exec sleep 47 ) &` subshell. Test lock as above.
   - Rewrite case 13's comment to match design.md "Containment" and "Cases":
     - drop "the only real signals are run.sh's own, to the fixture's group";
