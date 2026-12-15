@@ -272,7 +272,7 @@ Until 12.4 lands, test-affected exits 1 with `not a test file` lines for the har
 
 Every task in group 12 that edits a file under `tests/` is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`. That includes the harness files and each temporary mutation in 12.9 and 12.10.
 
-Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito's PR #350 review", "2026-12-15: the proposal review", "2026-12-15: the second proposal review", "2026-12-15: the user's calls", "2026-12-15: the third proposal review" and "2026-12-15: the fourth proposal review"):
+Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito's PR #350 review", "2026-12-15: the proposal review", "2026-12-15: the second proposal review", "2026-12-15: the user's calls", "2026-12-15: the third proposal review", "2026-12-15: the fourth proposal review" and "2026-12-15: the fifth proposal review"):
 
 | Decision | Tasks |
 |---|---|
@@ -308,7 +308,11 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
 | Third proposal review, suggestion S4: the base by merge-base, not a sha | 12.3 |
 | Fourth proposal review, should fix D: `safe_rm`'s locals prefixed, so a handler run inside it reads run.sh's `root` and `base` | 12.4 (test: case 24; 12.9) |
 | Fourth proposal review, suggestion S5: the anchor's `Killed` line when a signal lands as it dies | none: design.md text and Risks, "A finished job not yet reported" |
-| Fourth proposal review, suggestion S6: no redirection on a compound command run.sh can be inside; `safe_rm`'s token read as a simple command | 12.4. No case: the signal has to land inside the read of one small file (the review's strace on 5.3) |
+| Fourth proposal review, suggestion S6: no redirection on a compound command run.sh can be inside; `safe_rm`'s token read as a simple command | 12.4. No case: the signal has to land inside the read of one small file (the review's strace on 5.3; design.md Risks, "Protections no case can fail") |
+| Fifth proposal review, suggestion S7: no redirection on a function call run.sh can be inside | 12.4's text check. No case: no such call is written (design.md Risks, "Protections no case can fail") |
+| Fifth proposal review, suggestion S8: a signal during the root's own delete keeps the root | none: proposal.md's requirement and design.md Risks, "A signal during the root's own delete" |
+| Fifth proposal review, suggestion S9: design.md's opening | none: design.md text |
+| Fifth proposal review, suggestion S10: the token read among the protections no case can fail | none: design.md Risks, "Protections no case can fail" |
 
 - [ ] 12.0 The stub writer (design.md "The stub writer"), before any run in this group. Test lock as above.
   - lib.sh: `wrap_at <file> <name> [<body>]` as design.md describes it: the walk of the caller's PATH at write time, the `/bin/sh` stub that steps through its candidates by the `_orca_wrap_<name>` marker, the 126 line with none left and the 127 line with none at all. It refuses a name that is not a shell name with `wrap: <name>: not a shell name`, writes nothing and returns 1, and it writes each candidate inside `'…'` with each `'` as `'\''`. Apply picks the final name. The writer names no path and no tool, and runs no `rm`. The held lines :11-16 stay as they are.
@@ -341,7 +345,7 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - `stop_running`, `pid`, the post-wait `kill -0 -- -$pid` and every poll go.
   - A non-test name prints `SKIP: <file> is not a test file` with the path as given, at column 0, uncounted and unsourced, after the missing-file check. The summary adds `, K skipped` when K is above 0. Exit 0 iff nothing counted failed and at least one file was given.
   - The comments say why each claim holds (should fix 5): signals reach the file's own group because they go only through `%%` while the anchor holds the group id.
-  - Test: `orca-lc test-affected`; cases 6, 8, 9, 12, 14, 15 (both runs), 16, 17, 18, 20, 21, 22, 23 and 24 pass. run.sh has no `sleep`, no `$!`, no bare `wait`, no `{ wait`, no `trap … EXIT`, and no `kill -0` but the anchor's leader check. The anchor reads `$1`–`$4` only on its first line. Outside the anchor's own text, no `{ …; }` group, loop or other compound command in run.sh or safe-rm.sh carries a redirection, and `safe_rm` declares no local without its prefix.
+  - Test: `orca-lc test-affected`; cases 6, 8, 9, 12, 14, 15 (both runs), 16, 17, 18, 20, 21, 22, 23 and 24 pass. run.sh has no `sleep`, no `$!`, no bare `wait`, no `{ wait`, no `trap … EXIT`, and no `kill -0` but the anchor's leader check. The anchor reads `$1`–`$4` only on its first line. Outside the anchor's own text, no `{ …; }` group, loop or other compound command in run.sh or safe-rm.sh carries a redirection, nor does any call of a function run.sh or safe-rm.sh defines (`safe_rm`, `resolve_dir`, `keep_root`, `on_signal` or any other), and `safe_rm` declares no local without its prefix.
 - [ ] 12.5 lib.sh `stop_file`: `kill -KILL -- "-$$"` in place of TERM, with design.md's comment ("`stop_file <reason>`"). Test lock as above.
   - Test: test-affected; cases 1–5 and 10 pass, and each stopped fixture counts as a FAIL. They pass with TERM in place of the KILL too, since the watcher turns a TERM into the group KILL, so they do not show the KILL; design.md Risks records it as defence in depth.
 - [ ] 12.6 The guard line (design.md "The guard line"). Test lock as above.
