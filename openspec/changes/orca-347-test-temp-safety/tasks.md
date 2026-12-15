@@ -201,5 +201,5 @@ Where each decision of the PR #350 local review is covered (design.md "Decisions
   - Update the comment above `stop_running` to match.
 
   Tests: case 13, and case 6 for a normal stop.
-- [ ] 10.4 Run `orca-lc test-affected`. Confirm case 13 and every other temp-safety case pass, and say so in the commit body.
+- [x] 10.4 Run `orca-lc test-affected`. Confirm case 13 and every other temp-safety case pass, and say so in the commit body.
 - [ ] 10.5 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.
