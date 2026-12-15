@@ -4,19 +4,19 @@ Binding constraints, verbatim from the ORCA-347 handoff:
 - "Any experiment that reproduces the empty-`$d` path runs only with a stub `rm` or against a throwaway directory, never against a real HOME."
 - "Never run `tests/install.test.sh` ad hoc with a hand-set TMPDIR or ORCA_TEST_TMP. Run tests only through orca-lc (gate / test-affected). Never stop, time out or background a running gate or `tests/run.sh`."
 
-Every task in groups 1–6 edits files under `tests/`. Each one is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`. Groups 9 and 10 have their own heads below.
+Every task in groups 1–6 edits files under `tests/`. Each one is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`. Groups 9 to 12 have their own heads below.
 
 Where each Done-when item of issue #347 is covered:
 
 | Done when | Tasks |
 |---|---|
 | `sandbox()` aborts on a failed, empty or non-directory `mktemp -d`, as a failure of the file, distinct from SKIP | 5.1 (test: 2.2) |
-| The HOME and `CLAUDE_CONFIG_DIR` guards reject an empty `$d` and end the case | 5.1, 5.2 |
-| No bare `rm -rf "$HOME"`; the 15 sites go through one checked helper | 5.3, then 9.9: the helper deletes nothing, and the harness deletes only through `safe_rm` (tests: 2.5, then 9.4's cases 7, 9 and 10) |
-| `run.sh` checks its own `mktemp -d` and ends the running file on TERM, HUP and INT before removing `$root`; `lib.sh` refuses to start without an existing `$TMPDIR` | 3.1–3.4, 4.1 (test: 2.4), then 10.3: the stop gives up 10s after the KILL and keeps `$root` (test: 10.1 case 13) |
+| The HOME and `CLAUDE_CONFIG_DIR` guards reject an empty `$d` and end the case | 5.1, 5.2, then 12.7: one shared check for both (test: 12.2's case 11) |
+| No bare `rm -rf "$HOME"`; the 15 sites go through one checked helper | 5.3, then 9.9: the helper deletes nothing, and the harness deletes only through `safe_rm` (tests: 2.5, then 9.4's cases 7, 9 and 10); 12.10 keeps or drops case 7's rules by their mutations |
+| `run.sh` checks its own `mktemp -d` and ends the running file on TERM, HUP and INT before removing `$root`; `lib.sh` refuses to start without an existing `$TMPDIR` | 3.1–3.4, 4.1 (test: 2.4), then 12.4: the stop KILLs the file's group at once through the job table, with no bound (tests: 12.2's cases 14–17) |
 | The other unchecked `$(mktemp …)` calls go through one `lib.sh` helper that exits on failure | 4.2, 4.3, 5.4, 6.1 (test: 2.5) |
-| Regression tests for the unusable-TMPDIR sandbox and the TERM-ended runner, unable to reach a real `rm` | 2.1–2.4, 2.6 |
-| README or docs say the suite deletes and recreates its sandbox HOME, and what protects the real one | 7.1, then 9.10: since 2026-12-14 the suite never deletes a HOME, and the README says so |
+| Regression tests for the unusable-TMPDIR sandbox and the TERM-ended runner, unable to reach a real `rm` | 2.1–2.4, 2.6, then 12.2: cases 15 and 16 find no live process in the file's group at the delete |
+| README or docs say the suite deletes and recreates its sandbox HOME, and what protects the real one | 7.1, then 9.10: since 2026-12-14 the suite never deletes a HOME, and the README says so; 12.12 names the signals, the #354 exception and only what case 7 checks |
 
 ## 1. Move
 
@@ -161,7 +161,7 @@ Where each 2026-12-14 decision is covered (design.md "Decisions", "2026-12-14: e
 - [x] 9.11 Run `orca-lc test-affected` and confirm cases 7–12 pass, and base.test.sh's `testFiles` cases too. Say so in the commit bodies.
 - [x] 9.12 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground; it passes.
 
-Follow-up outside the diff, for the orchestrator: set `"testFiles": "\\.test\\.sh$"` in Orca's own `.orca/config.json`. It is untracked (the shared dir), so apply does not touch it.
+`testFiles` left this change for #301 on 2026-12-15 (task 12.3), and with it this group's config follow-up.
 
 ## 10. Bounded stop (PR #350 local review, 2026-12-14)
 
@@ -242,3 +242,111 @@ Where each decision of round 2 is covered (design.md "Decisions", "2026-12-14: P
 - [x] 11.5 Rewrap temp-safety.test.sh's header comment to the block's width. Its fourth line runs to 162 characters. Words only, no meaning change. Test lock as above.
 - [x] 11.6 Run `orca-lc test-affected`. Confirm case 13 (`live` for both signals), case 6 and every other temp-safety case pass, and that no `sleep 47` or nested run.sh is left. Say so in the commit body.
 - [x] 11.7 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.
+
+## 12. Excalimbito's PR #350 review (2026-12-15)
+
+Binding rules, verbatim from the 2026-12-15 propose handoff:
+
+- "The user's rule: nothing waits on a timer or timeout; an error is handled where it happens and signals back. No sleep loop, poll or time bound anywhere in what this change adds or keeps in run.sh, lib.sh, install-lib.sh and the cases this PR owns (case 6's polls belong to #352 and stay as they are here)."
+- "A process group is signalled only while a process run.sh controls is alive in it (the anchor), never through a saved pid."
+- "The held suggestions at the end of the decisions file are out of this round: do not act on them, even where a file you touch is nearby."
+
+The held items, untouched even where a task edits the same file:
+
+- `clone-dirs` and the probe dir (install-lib.sh :8-9, :43-46);
+- `SANDBOX_HOME`, `sandbox`'s final HOME check (install-lib.sh :49) and `reset_home`'s checks (:76-80);
+- temp-safety.test.sh :8's wording, and case 10's real PATH (:307-308);
+- README's "never set `TMPDIR`";
+- the small simplifications at run.sh :24, lib.sh :11-16 and run.sh :63-65. 12.4 changes what :63-65 print and count, nothing else there;
+- design.md's length and the PR body.
+
+Group 10's constraints still hold:
+
+- Gate runs use `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` (#259), in the foreground.
+- Regression fixtures have the stub `rm` first on PATH.
+- No ad-hoc test runs: tests run only through `orca-lc test-affected` and the gate, never `bash tests/<file>.test.sh`.
+- Never stop a running run.
+- The last task is a gate pass on the final HEAD.
+
+Until 12.4 lands, test-affected exits 1 with `not a test file` lines for the harness files; after it they are `SKIP` lines. Read the per-file lines.
+
+Every task in group 12 that edits a file under `tests/` is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`. That includes the harness files and each temporary mutation in 12.9 and 12.10.
+
+Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito's PR #350 review"):
+
+| Decision | Tasks |
+|---|---|
+| Suggestion `testFiles`, option D: drop it; run.sh skips a non-test | 12.3, 12.4 (test: case 8) |
+| Timer rule: KILL at once, no poll, no bound, no give-up | 12.4 (tests: cases 15, 16) |
+| Blocker 1: the anchor; signals only through `%%` | 12.4 (tests: cases 15, 16; 12.9) |
+| Blocker 2: case 13, its overrun KILL and `kill_child` go | 12.1 |
+| Should fix 1: `stop_file` KILLs; run.sh refuses TERM ignored on entry | 12.4, 12.5 (tests: case 17, cases 1–5) |
+| Should fix 2: the guard line in every test file | 12.6 (test: case 7) |
+| Should fix 3: one handler for 19 signals, no EXIT trap | 12.4 (tests: cases 6, 15) |
+| Should fix 4: no `$pid` | 12.4: no fix or test of its own |
+| Should fix 5: wording | 12.4, 12.5, 12.11, 12.12; proposal.md and design.md: none, propose did them |
+| Should fix 6: one check for HOME and `CLAUDE_CONFIG_DIR` | 12.7 (test: case 11) |
+| Should fix 7: the mktemp test and the stop-before-delete test | 12.2 (cases 14, 15), 12.9 |
+| Should fix 8: settled by the timer rule | 12.1, 12.4 |
+| Suggestion case 7, option A | 12.2, 12.10 |
+
+- [ ] 12.1 temp-safety.test.sh: remove case 13 and its overrun KILL, `kill_child`, the case-13 exclusion in `outside()`, and case 6's `kill_child` call and the comment and pid lines that serve it. Case 6 keeps its polls, its signal to run.sh's pid, its overrun KILL and the check that a recorded pid still alive fails the case. Test lock as above.
+  - Test: `orca-lc test-affected`; case 6 and every other temp-safety case pass, and no `sleep 47` is left.
+- [ ] 12.2 temp-safety.test.sh: the red tests, written before their fixes (design.md "Cases"). Test lock as above.
+  - Case 7: keep the `$(mktemp` rule and add the backtick form; add the guard-line check over all 31 `tests/*.test.sh`, its own file included (design.md "Case 7"). The home-rm and harness-rm rules stay until 12.10.
+  - Case 8: the skip version, with the plain-only and bare runs.
+  - Case 11: the `CLAUDE_CONFIG_DIR` rows and the two recorded runs.
+  - Cases 14, 15, 16 and 17, as design.md describes them. Cases 15 and 16 use fds 8 and 9 and close them after the case.
+  - None of these waits on a timer. Cases 15 and 16 read a fifo until `ready` or EOF.
+  - Test: `orca-lc test-affected`. Confirm each new or changed case fails on what design.md "Running the cases before their fixes" names: case 7 on the guard line, case 8 on the counted `FAIL: not a test file`, case 11 on the old `CLAUDE_CONFIG_DIR` check, case 17 on the missing refusal. Cases 14, 15 and 16 pass on the current run.sh; their red runs are 12.9. Say so in the commit body.
+- [ ] 12.3 Drop `testFiles` (design.md "The fork bomb"). `testFiles` is #301's.
+  - `bin/orca-lc`, `orca.example.json` and `docs/daily-use.md` go back to base b407e0ec1f5e0305c880f0d49d5c09a9ba012ad9 whole: `git checkout b407e0e -- <file>`. Their only change on this branch is `testFiles`.
+  - README.md: the `testCommand` and `testFiles` rows (:139-140) go back to base's single `testCommand` row. The #347 paragraph stays.
+  - base.test.sh: remove cases 15-17 and `tf_repo` (:163-195). Its `temp_dir` sites stay. Test lock as above.
+  - Test: `git diff b407e0e -- bin/orca-lc orca.example.json docs/daily-use.md` is empty, `git grep -n testFiles` finds only openspec text, and test-affected runs base.test.sh green.
+- [ ] 12.4 run.sh (design.md "Runner"). Test lock as above.
+  - Step 1 refuses to start when TERM is ignored on entry, with the probe `"$BASH" -c 'kill -TERM $$; echo ignored'`, never `trap -p`.
+  - No EXIT trap. The root goes through `safe_rm "$root" "$base" || keep_root` only at the normal end and in the handler. `keep_root` drops its `trap - EXIT`.
+  - Each of the 19 signals is trapped on its own as `on_signal <n>`, after `kill -l <name>` knows it. The handler ignores all 19, stops the file with `kill -KILL %% 2>/dev/null; { wait; } 2>/dev/null`, deletes the root, and exits 128+signal.
+  - The anchor: `set -m`, the `"$BASH" -c` start with `</dev/null &`, `set +m`, `{ wait; } 2>/dev/null`. Inside it: the leader check (`kill -0 -- -$$`, else `run.sh: <file> got no process group of its own; not run` and exit 1), a `kill -KILL 0` trap per listed signal, the test in the background with `trap - INT QUIT` first, `{ wait; } 2>/dev/null`, then `kill -KILL 0` last.
+  - `stop_running`, `pid`, the post-wait `kill -0 -- -$pid` and every poll go.
+  - A non-test name prints `SKIP: <file> is not a test file` with the path as given, at column 0, uncounted and unsourced, after the missing-file check. The summary adds `, K skipped` when K is above 0. Exit 0 iff nothing counted failed and at least one file was given.
+  - The comments say why each claim holds (should fix 5): signals reach the file's own group because they go only through `%%` while the anchor holds the group id.
+  - Test: `orca-lc test-affected`; cases 6, 8, 12, 14, 15, 16 and 17 pass. run.sh has no `sleep`, no `$!`, no `trap … EXIT`, and no `kill -0` but the anchor's leader check.
+- [ ] 12.5 lib.sh `stop_file`: `kill -KILL -- "-$$"` in place of TERM, with design.md's comment ("`stop_file <reason>`"). Test lock as above.
+  - Test: test-affected; cases 1–5 and 10 pass, and each stopped fixture counts as a FAIL.
+- [ ] 12.6 The guard line (design.md "The guard line"). Test lock as above.
+  - Put the exact line as the first line that is neither blank nor a comment in each of the 31 `tests/*.test.sh`. Header comments stay above it.
+  - It replaces install-keep.test.sh's guard and its comment (:4-7) and install-config-dir.test.sh's (:1-2).
+  - Test: test-affected; case 7 passes, and so does every file it reaches.
+- [ ] 12.7 install-lib.sh `guard`: one shared check for HOME and `CLAUDE_CONFIG_DIR`, with the nearest-existing-parent resolution and the messages in design.md "`guard`". Apply names the check's function. Test lock as above.
+  - Test: case 11 passes, and install.test.sh's cases that set `CLAUDE_CONFIG_DIR` (:105, :126, :135-136, :154, :161, :163, :392, :474) still pass.
+- [ ] 12.8 Run `orca-lc test-affected`. Every temp-safety case passes, and every other file the diff reaches. Say so in the commit body of the last of 12.4–12.7.
+- [ ] 12.9 Show the new tests failing on their mutations. Each mutation is temporary: make it under the test lock, run `orca-lc test-affected`, copy the failing lines into the report, then `git checkout -- <file>`. Nothing is committed, and `git status --short tests/` is clean after each.
+  - Should fix 7, mktemp: run.sh's mktemp checks replaced by `rr=$root`. Case 14 fails: shapes 1 and 2 on the message (`cannot mark`), and shape 3 runs the file and marks `$k/outside`.
+  - Should fix 7, stop: in run.sh's handler, the root's `safe_rm` moved before the stop. Case 15 fails with a `LIVE` line.
+  - The anchor without its last `kill -KILL 0`. Case 16 fails with a `LIVE` line.
+  - run.sh without the TERM refusal. Case 17 fails.
+  - The report lists, per mutation, the diff and the failing output lines. The reply to should fix 7 quotes the first two.
+- [ ] 12.10 Case 7's dropped rules (design.md "Case 7"). Run each mutation as 12.9 does, and record which case fails or that none does. Keep the checks before each mutated line, so a mutation can only reach a dir inside the file's own root.
+  - Home rule:
+    - M1: `reset_home` back to `rm -rf "$HOME"`: its last three lines (:81-83) replaced by `case $HOME in "$d"/?*) rm -rf "$HOME" && mkdir "$HOME";; esac`. Its checks at :76-80 stay before it. Expected: case 10.
+    - M2: install.test.sh :264's `reset_home` replaced by the same `case` line.
+  - Harness rule:
+    - M3: `one()`'s trap (install-lib.sh :99) set to `rm -rf "$d"`.
+    - M4: run.sh's per-file delete replaced by `rm -rf "$root/$total"`.
+    - M5: run.sh's root delete replaced by `rm -rf "$root"`.
+    - M6: the `links_ok` probe (install-lib.sh :9) ends with `rm -rf "$_p"`.
+    - M7: `sandbox`'s `mv` into `clone-dirs` (:45-46) replaced by `rm -rf` of the same four dirs.
+  - A rule goes, with the samples self-test and, for the harness rule, the function tracker, only when every mutation listed for it fails a case other than case 7. Otherwise it stays as it is. Test lock as above.
+  - The report lists each mutation, the case that failed or `none`, and what happened to each rule.
+  - Test: test-affected; case 7 passes.
+- [ ] 12.11 Comments and headers. Test lock as above.
+  - safe-rm.sh :1-4: case 7 fails another harness delete only while the harness rule stays (12.10). Otherwise it says that deletes through `safe_rm` are an authors' rule.
+  - temp-safety.test.sh :1-4: drop "a group run.sh cannot stop keeps the root", and say what the cases now cover: the stop by KILL, the skip, the guard line and the mktemp shapes. Leave :8 as it is (held).
+  - Any comment in `tests/` that still names `stop_running`, a TERM before the KILL, a 10s bound, the EXIT trap or case 13.
+  - Test: `git grep -nE 'stop_running|kill_child|[Cc]ase 13' -- tests/` finds nothing. Each `EXIT` or `10s` hit in run.sh, lib.sh, install-lib.sh, safe-rm.sh and temp-safety.test.sh is `one()`'s own trap or case 6's lines that #352 owns.
+- [ ] 12.12 README.md Contributing, the #347 paragraph, as design.md "README" says: the 19-signal list, "no process left in the file's own process group" with the #354 exception, the skip, only what case 7 checks, and `safe_rm` as an authors' rule. The "never set `TMPDIR`" sentence stays as it is (held).
+  - Test: the paragraph names no `testFiles`, no "TERM, HUP or INT" and no 10s bound.
+- [ ] 12.13 Run `orca-lc test-affected`. Every file it runs passes; the harness files show `SKIP` lines and the run exits 0. Say so in the commit body.
+- [ ] 12.14 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.

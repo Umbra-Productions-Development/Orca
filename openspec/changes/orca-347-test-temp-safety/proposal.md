@@ -17,7 +17,7 @@ On 2026-12-14 the user asked for more: the suite must never delete a critical HO
 
 ## What Changes
 
-The goal: the suite never deletes a HOME, whatever else goes wrong. Every harness delete goes through one guarded `safe_rm`, which deletes only a directory carrying this run's marker, and only test files run.
+The goal: the suite never deletes a HOME, whatever else goes wrong. Every harness delete goes through one guarded `safe_rm`, which deletes only a directory carrying this run's marker, and only test files run. Nothing in the harness waits on a timer, and a process group is signalled only while a process run.sh controls is alive in it.
 
 - **New `tests/safe-rm.sh`** holds `safe_rm`, the only harness `rm` of a variable path. Before it deletes, it resolves symlinks and refuses:
   - `/`;
@@ -27,58 +27,138 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
 
   A refusal keeps the dir and says why; the caller fails loudly.
 - **`tests/run.sh`**
+  - refuses to start when TERM is ignored on entry;
   - records the real HOME as `ORCA_TEST_REAL_HOME` and makes a random token per run;
   - refuses to start when `${TMPDIR:-/tmp}` does not resolve, and checks its own `mktemp -d`: the root must be a directory strictly inside the resolved TMPDIR;
-  - marks its root and each file's dir with the token, and deletes them only through `safe_rm`. A refusal keeps the root and exits 1;
-  - runs only `*.test.sh` files, and FAILs any other argument without sourcing it;
-  - runs each test file as its own process group, with stdin from `/dev/null`;
-  - stops a running file's group, on TERM, HUP or INT, before it removes its root, then exits 128+signal. It also stops a finished file's leftover processes before it removes that file's dir. A stop TERMs the group, KILLs it after 10s, and gives up 10s after the KILL: it names the group, keeps the root and exits 1.
+  - marks its root and each file's dir with the token, and deletes them only through `safe_rm`. A refusal keeps the root and exits 1. There is no EXIT trap: the root goes only at the normal end and in the signal handler;
+  - skips any argument that is not a `*.test.sh`, uncounted and never sourced, with `SKIP: <file> is not a test file`;
+  - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor runs the test, KILLs its group at once on a signal, and KILLs it again as its last act, so nothing the file left in its group outlives it;
+  - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor, removes its root and exits 128+signal.
 - **`tests/lib.sh`**
   - refuses to start unless `$TMPDIR` is an existing directory and run.sh's env is set;
   - names the sandbox HOME `SANDBOX_HOME`;
-  - adds `stop_file`, which prints why and ends the whole test file, even from inside `$(...)`;
+  - adds `stop_file`, which prints why and KILLs the whole test file's group, the anchor included, even from inside `$(...)`;
   - adds `temp_dir <var>`, which accepts only a directory under `$ORCA_TEST_TMP` and stops the file otherwise.
+- **The guard line.** All 31 `tests/*.test.sh` files carry one identical line as their first line that is neither blank nor a comment. It stops the file unless lib.sh has sandboxed HOME, printing `run via tests/run.sh`. It replaces the guards in install-keep.test.sh and install-config-dir.test.sh.
 - **`temp_dir` everywhere.** Every `$(mktemp -d)` in `tests/` but run.sh's root goes through it: 26 sites in 13 test files, plus `new_repo`, the `links_ok` probe and `sandbox`.
 - **New `tests/install-lib.sh`** takes `install.test.sh`'s machinery: `sandbox`, `one`, `both`, `wrap`, `stub`, `guard` and `inst`, plus what they need. With it:
   - `sandbox` marks its dir, stops the file when it cannot be built or HOME is not under its dir, and moves the clone's dirs aside instead of deleting them;
-  - `guard` refuses an install whose HOME does not resolve inside the sandbox, or is the real HOME or a dir above it;
+  - `guard` refuses an install whose HOME or `CLAUDE_CONFIG_DIR` does not resolve inside the sandbox, or is the real HOME or a dir above it, through one shared check with the same messages for both;
   - a new `reset_home` replaces the 15 `rm -rf "$HOME"` lines. It deletes nothing: it makes a new home dir in the sandbox and points `HOME`, `C` and `M` at it through `point_home`;
   - `one()` deletes its sandbox only through `safe_rm`, and the `links_ok` probe deletes nothing.
-- **`testFiles`**, a new optional config key, filters what `orca-lc test-affected` passes to `testCommand`.
 - **New `tests/temp-safety.test.sh`** holds the regression tests. They run under recording stubs only, with the stub `rm` first on PATH, and cover:
   - `sandbox` with an unusable TMPDIR or a bad `mktemp` result, and a temp failure inside `$(new_repo)`;
-  - a runner ended by TERM, HUP or INT;
-  - a check of the tree: `$(mktemp` only in its helpers, no `rm` of a whole HOME anywhere under `tests/`, and no harness `rm` of a variable path outside `safe_rm`;
-  - run.sh refusing a non-test file;
-  - `safe_rm`'s refusals, `reset_home`, `guard`, the markers and run.sh's refusal;
-  - run.sh giving up on a group that outlives its KILL.
-- **README Contributing** says the suite never deletes a HOME, and what guards the real one.
+  - a runner ended by TERM, HUP or INT (case 6; its bounded waits are #352's);
+  - a check of the tree: `$(mktemp` and `` `mktemp `` only in their helpers, and the guard line in every test file. Its HOME-`rm` and harness-`rm` rules go only if a behaviour test catches each of their mutations;
+  - run.sh skipping a non-test file;
+  - `safe_rm`'s refusals, `reset_home`, `guard` for HOME and `CLAUDE_CONFIG_DIR`, the markers and run.sh's refusal;
+  - run.sh's own `mktemp -d` checks under a stub `mktemp`;
+  - the stop before the delete, and the anchor's final KILL, through a probe `rm` that asks whether the file still has a live process;
+  - run.sh refusing to start with TERM ignored.
+- **README Contributing** says the suite never deletes a HOME, what guards the real one, and only what the tree check checks.
+
+## Requirements
+
+The change has `skip_specs: true`, so the requirements it changes are written here, not as a spec delta.
+
+### Requirement: run.sh stops a file by KILL through the job table
+
+`tests/run.sh` SHALL start each test file's anchor under `set -m` and SHALL signal it only through `%%`, while the anchor is alive. The anchor SHALL refuse to run the file unless it leads its own process group, SHALL KILL its own group at once on a signal, and SHALL end with `kill -KILL 0`. Nothing SHALL wait on a timer, poll, or keep a pid.
+
+#### Scenario: a file leaves a process behind
+- **WHEN** a test file ends and leaves a background child in its group
+- **THEN** the anchor KILLs the child before run.sh deletes the file's dir, and the file keeps its own result
+
+#### Scenario: run.sh is signalled while a file runs
+- **WHEN** run.sh receives TERM while a test file runs
+- **THEN** it sends `kill -KILL %%`, waits for the anchor, and only then deletes its root
+
+#### Scenario: stop_file
+- **WHEN** a test file calls `stop_file`
+- **THEN** `kill -KILL -- "-$$"` ends the test, its subshells and the anchor, and run.sh counts the file as a FAIL
+
+### Requirement: run.sh handles every listed fatal signal
+
+`tests/run.sh` SHALL trap each of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS that the platform knows, with one handler that ignores repeats, stops the running file, deletes the root and exits 128+signal. It SHALL refuse to start when TERM is ignored on entry.
+
+#### Scenario: a listed signal
+- **WHEN** run.sh receives USR1 while a file runs
+- **THEN** it stops the file's group, deletes its root and exits 128 plus USR1's number (138 on Linux), with no FAIL line and no summary
+
+#### Scenario: TERM ignored on entry
+- **WHEN** run.sh starts with TERM ignored
+- **THEN** it prints `run.sh: TERM is ignored on entry; not started`, exits 1, and runs and deletes nothing
+
+### Requirement: run.sh deletes its root in exactly two places
+
+`tests/run.sh` SHALL have no EXIT trap. It SHALL delete its root through `safe_rm` only at the normal end and in the signal handler after the running file's group is gone.
+
+#### Scenario: an unlisted end
+- **WHEN** run.sh is ended by KILL or by a signal outside the list
+- **THEN** its root stays in TMPDIR, and the anchor still KILLs its own group when the test ends
+
+### Requirement: every test file starts with the guard line
+
+Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }` as its first line that is neither blank nor a comment.
+
+#### Scenario: a direct run
+- **WHEN** a test file is run or sourced without `tests/run.sh`
+- **THEN** it prints `run via tests/run.sh` and stops before anything else runs
+
+#### Scenario: a stray export
+- **WHEN** only `ORCA_TEST_TMP` is set and HOME is not `$ORCA_TEST_TMP/home`
+- **THEN** the file stops the same way
+
+### Requirement: run.sh skips a file that is not a test
+
+`tests/run.sh` SHALL skip an argument whose name, or whose real path's name, does not end in `.test.sh`: it SHALL print `SKIP: <file> is not a test file` with the path as given, SHALL not count or source it, and SHALL add `, K skipped` to the summary.
+
+#### Scenario: only non-tests named
+- **WHEN** run.sh is given only `tests/lib.sh`
+- **THEN** it prints `SKIP: tests/lib.sh is not a test file` and `0/0 test files passed, 1 skipped`, and exits 0
+
+#### Scenario: a bare run with no test file
+- **WHEN** run.sh runs with no argument and no `*.test.sh` stands beside it
+- **THEN** it prints `FAIL: no such file` and exits 1
+
+### Requirement: one check guards HOME and CLAUDE_CONFIG_DIR
+
+`guard` SHALL run one shared check on HOME and, when set, `CLAUDE_CONFIG_DIR`: each resolved value SHALL lie strictly under the resolved `$d` and SHALL be neither the real HOME nor a dir above it, with the same messages for both. A `CLAUDE_CONFIG_DIR` that does not exist yet SHALL resolve through its nearest existing parent, and a `.` or `..` after that parent SHALL be refused.
+
+#### Scenario: a config dir that climbs out
+- **WHEN** `CLAUDE_CONFIG_DIR` is `$d/x/../..`, or a symlink in `$d` to a dir outside, or the real HOME
+- **THEN** `guard` fails the case and install.sh never runs
+
+#### Scenario: a config dir not made yet
+- **WHEN** `CLAUDE_CONFIG_DIR` is `$d/cfg` and `$d/cfg` does not exist
+- **THEN** `guard` passes it
 
 ## Impact
 
 - **Code:**
-  - `tests/run.sh`, `tests/lib.sh`, `tests/install.test.sh` and `tests/base.test.sh`.
+  - `tests/run.sh`, `tests/lib.sh`, `tests/install.test.sh` and the guard line in every `tests/*.test.sh`.
   - new `tests/safe-rm.sh`, `tests/install-lib.sh` and `tests/temp-safety.test.sh`.
   - the 13 test files with `$(mktemp -d)` sites.
-  - `bin/orca-lc`: `cmd_test_affected`, `init_defaults` and the help text, for `testFiles`.
-  - `README.md` (the config table and Contributing), `orca.example.json` and `docs/daily-use.md`.
+  - `README.md` Contributing.
+  - `bin/orca-lc`, `orca.example.json`, `docs/daily-use.md` and README's config table stay as on base, and `tests/base.test.sh` keeps no `testFiles` case.
   - No change to `hooks/`, `install.sh` or any command or flag.
 - **Behaviour:**
   - A test file that loses its temp root, or cannot build a sandbox, stops with a FAIL line. Before, it carried on against `/`.
-  - Stopping `tests/run.sh`, or a gate running it, stops the running test file before cleanup. It waits up to 10s for the file to exit, then KILLs it. If anything is still there 10s after the KILL, run.sh names the group, keeps its temp root and exits 1.
-  - Test files read stdin from `/dev/null` and run in their own process group.
+  - Stopping `tests/run.sh`, or a gate running it, KILLs the running test file's group at once, before cleanup. There is no grace period: run.sh owns every temp dir, so a test has nothing to clean up.
+  - Test files read stdin from `/dev/null` and run in their own process group, and nothing a file leaves in that group outlives it.
   - The suite never deletes a HOME. A harness delete that fails a check is refused and reported, and its dir is left behind.
-  - `tests/run.sh <file>` FAILs any file whose name is not `*.test.sh`.
-  - `testFiles`, when set, keeps non-matching files out of `orca-lc test-affected`. Left unset, test-affected behaves as before. `orca-lc init` writes it empty.
+  - `tests/run.sh <file>` skips any file whose name is not `*.test.sh`.
+  - A test file run directly stops at its guard line.
 - **Overlaps:**
   - PR #342 (ORCA-340) and PR #296 change `tests/run.sh`, and #342 rewrites `one()`. Both rebase onto this change.
   - PR #325 (ORCA-302) changes `lib.sh`'s env clearing.
   - All three edit README line 173.
-- **Follow-up outside the diff:** set `"testFiles": "\\.test\\.sh$"` in Orca's own `.orca/config.json`, which is untracked (the shared dir). Until then, test-affected on Orca also passes the harness files, and run.sh FAILs them as not tests.
 - **Out of scope:**
+  - A process that starts its own process group or session survives the stop: `orca-lc gate`'s own `set -m` group (`bin/orca-lc:159`) and `setsid` (`gate.test.sh:59`). #354 owns it.
+  - A run.sh ended by an unlisted signal or by KILL keeps its root in TMPDIR.
+  - `testFiles`, the filter in `orca-lc test-affected` itself: #301.
+  - gate.test.sh's `signal_gate`: #351. This change does not touch gate.test.sh.
+  - temp-safety case 6's bounded waits, its signal to run.sh's pid and its overrun KILL: #352. They stay as they are here.
   - `install.sh`'s own unchecked `mktemp` calls. That is product code; a follow-up covers it.
-  - Processes a test moves into a session of their own with `setsid`. No group kill reaches them.
-  - Ending a process that outlives its KILL. run.sh gives up on it, names its group and keeps its temp root.
-  - gate.test.sh's `signal_gate`, which signals a recorded pid without checking that it is still the fixture's. Cases 6 and 13 add that check for their own recorded pids, and follow-up #351 covers `signal_gate`.
-  - The window between the `kill -0` check and the overrun KILL of run.sh's own group in cases 6 and 13. The KILL stays as it is here; follow-up #352 owns a better solution.
-  - Left out after PR #350's local review, by the user: handling a failed `rm`, the signal gap at `pid=$!`, `guard`'s `$d` check, and the suggested simplifications.
+  - Held by the user until this round is developed and reviewed: `clone-dirs` and the probe dir, `SANDBOX_HOME`, `sandbox`'s final HOME check, `reset_home`'s checks, `temp-safety.test.sh:8`'s wording, README's "never set TMPDIR", case 10's real PATH, design.md's length, the small simplifications and the PR body.
+  - Left out after PR #350's local review, by the user: handling a failed `rm`, `guard`'s `$d` check, and the suggested simplifications.
