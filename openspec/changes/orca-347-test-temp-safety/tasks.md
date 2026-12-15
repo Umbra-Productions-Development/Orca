@@ -272,7 +272,7 @@ Until 12.4 lands, test-affected exits 1 with `not a test file` lines for the har
 
 Every task in group 12 that edits a file under `tests/` is done with `orca-lc test-lock on`, the reason in the commit body, then `orca-lc test-lock off`. That includes the harness files and each temporary mutation in 12.9 and 12.10.
 
-Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito's PR #350 review" and "2026-12-15: the proposal review"):
+Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito's PR #350 review", "2026-12-15: the proposal review" and "2026-12-15: the second proposal review"):
 
 | Decision | Tasks |
 |---|---|
@@ -293,6 +293,9 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
 | Proposal review, should fix 2: what the change does to gate.test.sh | 6.1 made :28 `temp_dir HERDR_STUB` (done); 12.6 adds the guard line; `signal_gate` stays #351's |
 | Proposal review, should fix 3: case 15's USR1 run and case 18 | 12.2, 12.9 |
 | Proposal review, should fix 4: `wait %%` | 12.4 |
+| Second proposal review, suggestion 1: the watcher's trap matters for INT; an INT before its traps | none: design.md text and Risks ("An INT before the watcher's traps"); the fifo handshake is not taken |
+| Second proposal review, suggestion 2: INT and QUIT at their default only when run.sh has them there | none: design.md and proposal.md text |
+| Second proposal review, suggestion 5: readonly `_anchor_*` names | 12.4 |
 | Proposal review, suggestions D, E, F | 12.2 and 12.9 (D), 12.4 (E), 12.10 (F); the rest is design.md text |
 
 - [ ] 12.1 temp-safety.test.sh: remove case 13 and its overrun KILL, `kill_child`, the case-13 exclusion in `outside()`, and case 6's `kill_child` call and the comment and pid lines that serve it. Case 6 keeps its polls, its signal to run.sh's pid, its overrun KILL and the check that a recorded pid still alive fails the case. Test lock as above.
@@ -314,11 +317,11 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - Step 1 refuses to start when TERM is ignored on entry, with the captured probe `[ "$("$BASH" -c 'kill -TERM $$; echo ignored' 2>/dev/null)" = ignored ]`. Never `trap -p`, and never the probe as a plain command, which makes run.sh print `Terminated`.
   - No EXIT trap. The root goes through `safe_rm "$root" "$base" || keep_root` only at the normal end and in the handler. `keep_root` drops its `trap - EXIT`.
   - Each of the 19 signals is trapped on its own as `on_signal <n>`, after `kill -l <name>` knows it. The handler ignores all 19, stops the file with `kill -KILL %% 2>/dev/null; { wait %%; } 2>/dev/null`, deletes the root, and exits 128+signal.
-  - The anchor: `set -m`, the `"$BASH" -c` start with `</dev/null &`, `set +m`, `{ wait %%; } 2>/dev/null`. Inside it: the leader check (`kill -0 -- -$$`, else `run.sh: <file> got no process group of its own; not run` and exit 1), a `kill -KILL 0` trap per listed signal, the test as the left side of a foreground pipeline with the watcher on the right, then `kill -KILL 0` last. The pipeline is design.md's ("One process group per file: the anchor", step 3): the test's stdout and stderr go to the anchor's fds 3 and 4, which are closed for the test itself, and `echo end` follows it; the watcher sets the same traps and runs `read -r _`; the pipeline's stderr goes to `/dev/null`. The test is never started with `&`, and there is no `trap - INT QUIT`.
+  - The anchor: `set -m`, the `"$BASH" -c` start with `</dev/null &`, `set +m`, `{ wait %%; } 2>/dev/null`. Inside it: first `readonly _anchor_lib=$1 _anchor_file=$2 _anchor_ok=$3 _anchor_sigs=$4`, so the test cannot change the marker path the anchor reads after sourcing it (design.md, the paragraph before the anchor's steps); then the leader check (`kill -0 -- -$$`, else `run.sh: <file> got no process group of its own; not run` and exit 1), a `kill -KILL 0` trap per listed signal, the test as the left side of a foreground pipeline with the watcher on the right, then `kill -KILL 0` last. The pipeline is design.md's ("One process group per file: the anchor", step 3): the test's stdout and stderr go to the anchor's fds 3 and 4, which are closed for the test itself, and `echo end` follows it; the watcher sets the same traps and runs `read -r _`; the pipeline's stderr goes to `/dev/null`. The test is never started with `&`, and there is no `trap - INT QUIT`.
   - `stop_running`, `pid`, the post-wait `kill -0 -- -$pid` and every poll go.
   - A non-test name prints `SKIP: <file> is not a test file` with the path as given, at column 0, uncounted and unsourced, after the missing-file check. The summary adds `, K skipped` when K is above 0. Exit 0 iff nothing counted failed and at least one file was given.
   - The comments say why each claim holds (should fix 5): signals reach the file's own group because they go only through `%%` while the anchor holds the group id.
-  - Test: `orca-lc test-affected`; cases 6, 8, 12, 14, 15 (both runs), 16, 17 and 18 pass. run.sh has no `sleep`, no `$!`, no bare `wait`, no `trap … EXIT`, and no `kill -0` but the anchor's leader check.
+  - Test: `orca-lc test-affected`; cases 6, 8, 12, 14, 15 (both runs), 16, 17 and 18 pass. run.sh has no `sleep`, no `$!`, no bare `wait`, no `trap … EXIT`, and no `kill -0` but the anchor's leader check. The anchor reads `$1`–`$4` only on its first line.
 - [ ] 12.5 lib.sh `stop_file`: `kill -KILL -- "-$$"` in place of TERM, with design.md's comment ("`stop_file <reason>`"). Test lock as above.
   - Test: test-affected; cases 1–5 and 10 pass, and each stopped fixture counts as a FAIL. They pass with TERM in place of the KILL too, since the watcher turns a TERM into the group KILL, so they do not show the KILL; design.md Risks records it as defence in depth.
 - [ ] 12.6 The guard line (design.md "The guard line"). Test lock as above.

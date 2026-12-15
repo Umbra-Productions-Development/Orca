@@ -32,7 +32,7 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - refuses to start when `${TMPDIR:-/tmp}` does not resolve, and checks its own `mktemp -d`: the root must be a directory strictly inside the resolved TMPDIR;
   - marks its root and each file's dir with the token, and deletes them only through `safe_rm`. A refusal keeps the root and exits 1. There is no EXIT trap: the root goes only at the normal end and in the signal handler;
   - skips any argument that is not a `*.test.sh`, uncounted and never sourced, with `SKIP: <file> is not a test file`;
-  - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor runs the test in the foreground, as one side of a pipeline, so the test keeps INT and QUIT at their default on bash 3.2 too. A watcher on the pipeline's other side KILLs the group at once on a signal to it, and the anchor KILLs the group again as its last act, so nothing the file left in its group outlives it;
+  - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor runs the test in the foreground, as one side of a pipeline, so the test keeps INT and QUIT at their default on bash 3.2 too, when run.sh itself has them there. A watcher on the pipeline's other side KILLs the group at once on a signal to it, and the anchor KILLs the group again as its last act, so nothing the file left in its group outlives it;
   - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor with `wait %%`, removes its root and exits 128+signal. Both of its waits are `wait %%`, so a finished anchor leaves the job table.
 - **`tests/lib.sh`**
   - refuses to start unless `$TMPDIR` is an existing directory and run.sh's env is set;
@@ -64,7 +64,7 @@ The change has `skip_specs: true`, so the requirements it changes are written he
 
 ### Requirement: run.sh stops a file by KILL through the job table
 
-`tests/run.sh` SHALL start each test file's anchor under `set -m`, SHALL signal it only through `%%`, while the anchor is alive, and SHALL wait for it only with `wait %%`. The anchor SHALL refuse to run the file unless it leads its own process group, SHALL run the test in the foreground, SHALL KILL its own group at once on a signal to the group, and SHALL end with `kill -KILL 0`. Nothing SHALL wait on a timer, poll, or keep a pid.
+`tests/run.sh` SHALL start each test file's anchor under `set -m`, SHALL signal it only through `%%`, while the anchor is alive, and SHALL wait for it only with `wait %%`. The anchor SHALL refuse to run the file unless it leads its own process group, SHALL run the test in the foreground, SHALL KILL its own group at once on a signal to the group, and SHALL end with `kill -KILL 0`. An INT the test sends to its group before the watcher has set its traps is KILLed only when the test ends (design.md Risks, "An INT before the watcher's traps"). Nothing SHALL wait on a timer, poll, or keep a pid.
 
 #### Scenario: a file leaves a process behind
 - **WHEN** a test file ends and leaves a background child in its group
@@ -79,7 +79,7 @@ The change has `skip_specs: true`, so the requirements it changes are written he
 - **THEN** the anchor KILLs the group, the child included, before run.sh deletes the file's dir, and the file counts as a FAIL
 
 #### Scenario: INT at its default
-- **WHEN** a test file runs under run.sh, on bash 3.2 too
+- **WHEN** a test file runs under run.sh, on bash 3.2 too, and run.sh itself has INT and QUIT at their default
 - **THEN** the test starts with INT and QUIT at their default, as it would at a prompt
 
 #### Scenario: stop_file
