@@ -1,5 +1,7 @@
-# Every `uses:` in .github/workflows names a 40-hex commit SHA and a `# vX.Y.Z` release comment (#170):
-# a tag can be moved to other code, a commit cannot. Local actions (./…) and docker:// are exempt.
+# Checks that .github/workflows pins its actions (#170): a `uses:` ref names a 40-hex commit SHA and a
+# `# vX.Y.Z` release comment, since a tag can be moved to other code and a commit cannot. Local actions
+# (./…) and docker:// are exempt. A line scan, not a YAML parser: it catches unpinned refs as workflows
+# are written, not YAML written to evade it, which review on the PR covers (design.md "Known limits").
 shopt -s nullglob
 
 # A pinned value: owner/repo[/path]@<40-hex sha> followed by a # vMAJOR.MINOR.PATCH comment naming the
@@ -106,9 +108,10 @@ unquote() { sed -E "s/^\"([^\"[:space:]]*)\"/\\1/; s/^'([^'[:space:]]*)'/\\1/" <
 # pinned <value> -> 0 when the value, quoted or not, is a pinned action reference
 pinned() { grep -qE "$pin" <<<"$(unquote "$1")"; }
 
-# scan <workflow> -> one `<file>:<line>: <reason>` line per uses key that is not pinned in block style,
-# per key it cannot read and per quoted string not closed on its line. A line scan, not a YAML parse
-# (a parser drops the version comment), over the file read into an array so a check can look ahead.
+# scan <workflow> -> one `<file>:<line>: <reason>` line per uses key it finds that is not pinned in block
+# style, per key it cannot read and per quoted string not closed on its line. A line scan, not a YAML
+# parser (a parser drops the version comment): it finds uses keys as workflows are written, not in YAML
+# written to evade it (design.md "Known limits"). It reads the file into an array so a check can look ahead.
 # Three states carry from line to line: an open block scalar, whose content it skips; an open flow
 # collection, tracked by bracket depth from its opening bracket; and whether the collection's last line
 # holding more than a comment ended where a node can start (pend), which is ctx for the next line.
