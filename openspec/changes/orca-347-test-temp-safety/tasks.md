@@ -395,4 +395,4 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
 - [x] 12.12 README.md Contributing, the #347 paragraph, as design.md "README" says: the 19-signal list, "no process left in the file's own process group" with the #354 exception, the skip, only what case 7 checks, and `safe_rm` as an authors' rule. The "never set `TMPDIR`" sentence stays as it is (held).
   - Test: the paragraph names no `testFiles`, no "TERM, HUP or INT" and no 10s bound.
 - [x] 12.13 Run `orca-lc test-affected`. Every file it runs passes; the harness files show `SKIP` lines and the run exits 0. Say so in the commit body.
-- [ ] 12.14 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.
+- [x] 12.14 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.
