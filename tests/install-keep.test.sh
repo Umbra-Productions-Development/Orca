@@ -3,6 +3,9 @@
 # lib.sh's sandbox: HOME is $TMPDIR/home, install.sh runs only from $ORCA_SRC or a clone under $TMPDIR.
 [ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 src="$ORCA_SRC"; tmp="$TMPDIR"; unset CLAUDE_CONFIG_DIR XDG_STATE_HOME
+# install.sh requires claude gh herdr and asks `claude plugin list`; stubs in lib.sh's $TMPDIR/bin (first on PATH)
+# shadow the real ones, so a runner without them still passes and the real claude is never called.
+for t in claude gh herdr; do printf '#!/bin/sh\nexit 0\n' > "$TMPDIR/bin/$t"; chmod +x "$TMPDIR/bin/$t"; done
 sk="$HOME/.claude/skills"
 
 ok() { [ "$1" = 0 ] || fail "$2"; }
