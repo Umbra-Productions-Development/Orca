@@ -3,10 +3,19 @@ ORCA_SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export PATH="$ORCA_SRC/bin:$PATH" HERDR_ENV=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 unset ORCA_ROLE HERDR_PANE_ID HERDR_WORKSPACE_ID HERDR_TAB_ID CLAUDE_SESSION_ID
-# Every mktemp lands under the empty dir run.sh hands in and removes after the file; HOME sits there
-# too, so nothing reads or writes ~. CLAUDE_CONFIG_DIR would outrank HOME for Claude Code's config.
+# Every mktemp lands under the dir run.sh hands in, which holds only the run's marker and goes through safe_rm
+# after the file. HOME sits there too, as SANDBOX_HOME (the test-owned name for it), so nothing reads or writes ~.
+# CLAUDE_CONFIG_DIR would outrank HOME for Claude Code's config.
 TMPDIR=${ORCA_TEST_TMP:?lib.sh is sourced by tests/run.sh, which sets ORCA_TEST_TMP}
-export TMPDIR HOME="$TMPDIR/home"; mkdir "$HOME"; unset CLAUDE_CONFIG_DIR
+[ -d "$TMPDIR" ] || { echo "  FAIL: lib.sh: TMPDIR is not an existing directory: $TMPDIR"; exit 1; }
+# safe_rm (#347), the one harness delete, checks against run.sh's real HOME, root and token: without them the file
+# does not start.
+. "$ORCA_SRC/tests/safe-rm.sh"
+for v in ORCA_TEST_REAL_HOME ORCA_TEST_ROOT ORCA_TEST_TOKEN; do
+  [ -n "${!v:-}" ] || { echo "  FAIL: lib.sh: $v is not set; tests/run.sh sets it"; exit 1; }
+done; unset v
+SANDBOX_HOME=$TMPDIR/home
+export TMPDIR HOME=$SANDBOX_HOME; mkdir "$HOME"; unset CLAUDE_CONFIG_DIR
 # codegraph and codebase-memory-mcp are stubbed: worktree up would index each temp repo into the real store.
 mkdir "$TMPDIR/bin"; for t in codegraph codebase-memory-mcp; do printf '#!/bin/sh\nexit 0\n' > "$TMPDIR/bin/$t"; chmod +x "$TMPDIR/bin/$t"; done
 export PATH="$TMPDIR/bin:$PATH"
@@ -18,6 +27,85 @@ assert_contains() { grep -qF -- "$2" <<<"$1" || fail "${3:-'$2' not in: $1}"; }
 assert_not_contains() { if grep -qF -- "$2" <<<"$1"; then fail "${3:-'$2' unexpectedly in: $1}"; fi; }
 assert_status() { [ "$1" = "$2" ] || fail "${3:-exit $1, expected $2}"; }
 
+# stop_file <reason>: setup the rest of the file relies on failed (#347), so the whole file stops, not just the case.
+# The FAIL line goes to stderr: stdout may be a $(...) that dies with the file. Under run.sh, $$ in the file is the
+# anchor's pid, which is the file's group id. That id cannot be handed out again while the group has a member, and a
+# caller inside the group is one, so the KILL stays in the file's group. It assumes such a caller: a process that left
+# the group (#354) and calls temp_dir once the anchor and the rest of the group are gone could KILL another group that
+# was handed the id. No test does that. One KILL ends the test, its subshells, anything it left and the anchor, from
+# inside a $(...) too; no .ok is written, so run.sh counts the file as a FAIL. Outside run.sh, a caller that leads its
+# own group has that group KILLed; otherwise the kill fails and exit 1 ends the shell or subshell that called it.
+# Builtins only: the temp-safety fixtures run it with a PATH of stubs alone.
+stop_file() {
+  printf '  FAIL: %s; stopping this test file\n' "$1" >&2
+  kill -KILL -- "-$$" 2>/dev/null
+  exit 1
+}
+
+# temp_dir <var>: mktemp -d into <var>, accepted only when the result is non-empty, a directory, and under this
+# file's root ("$ORCA_TEST_TMP"/); anything else stops the file (#347: an empty one turned a sandbox's delete of
+# its HOME into a delete of /home). It assigns by name instead of printing, because exit inside a $(...) ends only
+# the substitution. Its locals carry a _temp_dir_ prefix so <var> never names one. Builtins only, apart from mktemp.
+temp_dir() {
+  local _temp_dir_v _temp_dir_s
+  _temp_dir_v=$(mktemp -d); _temp_dir_s=$?
+  if [ -n "${ORCA_TEST_TMP:-}" ] && [ -n "$_temp_dir_v" ] && [ -d "$_temp_dir_v" ]; then
+    case $_temp_dir_v in "$ORCA_TEST_TMP"/?*) printf -v "$1" '%s' "$_temp_dir_v"; return 0;; esac
+  fi
+  stop_file "temp_dir: mktemp -d gave '$_temp_dir_v' (status $_temp_dir_s) under TMPDIR=${TMPDIR:-}"
+}
+
+# wrap_at <file> <name> [<body>]: <file>, a /bin/sh stub that hands a call on to the real <name> (#347). A path
+# baked in from command -v looped forever where that path was a shim that runs the first <name> on its own PATH,
+# since a stub PATH has the stub first. So the writer lists every <name> on the caller's PATH now, in order: an
+# absolute entry's executable regular file, once (-ef drops /bin/rm beside /usr/bin/rm). The stub counts its own
+# entries in the exported _orca_wrap_<name> and execs the next candidate each time, so a shim that runs the stub
+# again moves it on, and with none left it exits 126 with a line saying so: a loop ends in a loud failure. With no
+# candidate at all it exits 127. The marker is exported, so it reaches the real tool and every process it starts too:
+# a child that runs the same <name> by PATH skips a candidate, or exits 126 when none is left (design.md Risks).
+# <body> runs "$real", the candidate picked (default: exec "$real" "$@"). <name> keys the marker, so a name that is
+# not a shell name is refused: the line on stderr, nothing written, status 1. Each candidate is written inside '...'
+# with each ' as '\'', so any path is one word. Builtins only, apart from chmod; it names no path and no tool.
+wrap_at() {
+  local _wrap_at_f=$1 _wrap_at_n=$2 _wrap_at_b _wrap_at_p _wrap_at_e _wrap_at_c _wrap_at_s _wrap_at_q _wrap_at_r
+  local _wrap_at_i=0 _wrap_at_l=()
+  if [ $# -ge 3 ]; then _wrap_at_b=$3; else _wrap_at_b='exec "$real" "$@"'; fi
+  case $_wrap_at_n in
+    ''|[0-9]*|*[!A-Za-z0-9_]*) printf 'wrap: %s: not a shell name\n' "$_wrap_at_n" >&2; return 1;;
+  esac
+  _wrap_at_p=$PATH:
+  while [ -n "$_wrap_at_p" ]; do
+    _wrap_at_e=${_wrap_at_p%%:*}; _wrap_at_p=${_wrap_at_p#*:}
+    case $_wrap_at_e in /*) ;; *) continue;; esac
+    _wrap_at_c=$_wrap_at_e/$_wrap_at_n
+    [ -f "$_wrap_at_c" ] && [ -x "$_wrap_at_c" ] || continue
+    for _wrap_at_s in ${_wrap_at_l[@]+"${_wrap_at_l[@]}"}; do [ ! "$_wrap_at_c" -ef "$_wrap_at_s" ] || continue 2; done
+    _wrap_at_l+=("$_wrap_at_c")
+  done
+  {
+    printf '#!/bin/sh\ncase ${_orca_wrap_%s-0} in\n' "$_wrap_at_n"
+    for _wrap_at_c in ${_wrap_at_l[@]+"${_wrap_at_l[@]}"}; do
+      _wrap_at_q='' _wrap_at_r=$_wrap_at_c
+      while :; do
+        case $_wrap_at_r in
+          *"'"*) _wrap_at_q=$_wrap_at_q${_wrap_at_r%%"'"*}"'\\''"; _wrap_at_r=${_wrap_at_r#*"'"};;
+          *) break;;
+        esac
+      done
+      printf "%s) _orca_wrap_%s=%s; export _orca_wrap_%s; real='%s';;\n" \
+        "$_wrap_at_i" "$_wrap_at_n" "$((_wrap_at_i + 1))" "$_wrap_at_n" "$_wrap_at_q$_wrap_at_r"
+      _wrap_at_i=$((_wrap_at_i + 1))
+    done
+    if [ "$_wrap_at_i" = 0 ]; then
+      printf '*) echo "wrap: %s: not on the caller'\''s PATH" >&2; exit 127;;\n' "$_wrap_at_n"
+    else
+      printf '*) echo "wrap: %s: each %s on the caller'\''s PATH ran the sandbox'\''s %s again" >&2; exit 126;;\n' \
+        "$_wrap_at_n" "$_wrap_at_n" "$_wrap_at_n"
+    fi
+    printf 'esac\n%s\n' "$_wrap_at_b"
+  } > "$_wrap_at_f" && chmod +x "$_wrap_at_f"
+}
+
 # native <path> -> the path as git prints it: Git Bash's mktemp gives /tmp/..., git gives C:/....
 # Identity where cygpath is absent.
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
@@ -26,7 +114,7 @@ native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1
 # .orca/config.json. The repo sits alone in a temp dir, so worktrees orca-lc makes next to it
 # (in its parent) stay inside that dir.
 new_repo() {
-  local d cfg='{"project":"proj","gate":"true"}'; d=$(mktemp -d); [ -n "${1:-}" ] && cfg="$1"
+  local d cfg='{"project":"proj","gate":"true"}'; temp_dir d; [ -n "${1:-}" ] && cfg="$1"
   git init -q --bare -b main "$d/remote.git"
   git init -q -b main "$d/repo"
   mkdir -p "$d/repo/.orca"; echo "$cfg" > "$d/repo/.orca/config.json"
