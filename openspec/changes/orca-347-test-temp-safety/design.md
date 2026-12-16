@@ -94,7 +94,7 @@ The anchor does, in order:
        kill -KILL 0
      } | {
        read -r _ || { echo "run.sh: $_anchor_file: its watcher ended before the test started; not run" >&4; exit 1; }
-       ( . "$_anchor_lib"; cd "$TMPDIR" || exit 1; . "$_anchor_file"; [ "$fails" = 0 ] && : > "$_anchor_ok" ) </dev/null >&3 2>&4 3>&- 4>&-
+       ( trap : EXIT; . "$_anchor_lib"; cd "$TMPDIR" || exit 1; . "$_anchor_file"; [ "$fails" = 0 ] && : > "$_anchor_ok" ) </dev/null >&3 2>&4 3>&- 4>&-
        exit
      }
    } 3>&1 4>&2 2>/dev/null
@@ -107,6 +107,7 @@ The anchor does, in order:
    - **The anchor's trap holds the anchor until that KILL.** Without it, the anchor dies of the signal's default and run.sh's `wait %%` can return while the watcher's KILL is still to come. The anchor's trap also covers the moments before and after the pipeline.
    - **Only the watcher writes to the pipe, and only the test side reads it.** The test's stdin is `/dev/null`, its stdout and stderr are run.sh's, passed as fds 3 and 4, and the test gets neither fd 3 nor fd 4. So neither the test nor anything it leaves holds either end of the pipe, and a test may use those fd numbers itself. The test side's `exit` ends it as soon as the test's subshell ends.
    - **The pipeline's stderr is `/dev/null`.** No `Killed` or `Terminated` job-status line about the test's subshell or the watcher reaches the output.
+   - **The test's subshell traps EXIT with `:`.** The trap does nothing and is not a cleanup: it stops bash's exec of the subshell's last command. bash 5.2.15 execs a test file's last command in place of the subshell when that line is `a; <external command>`, such as `echo plain; sleep 1` or `x=1; sleep 1`. The subshell then ends with that command, `[ "$fails" = 0 ] && : > "$_anchor_ok"` never runs, and the file counts as a FAIL with no failed assert. With an EXIT trap set, bash must run the trap at the subshell's end, so it does not exec. In the container, five such shapes failed on 5.2.15 without the trap and pass with it; no test file ends that way today. A test that sets its own EXIT trap replaces this one and keeps the same effect; a `$(...)` or `( … )` inside the test does not run it.
 4. **Its last act is `kill -KILL 0`.** Whatever the file left behind in its group ends with the anchor. There is nothing to wait for and no grace to give: run.sh owns every temp dir, so a test has nothing of its own to clean up. At a file's own end the watcher's PIPE trap usually KILLs first; this line stays for a watcher KILLed alone after `ready` (Risks).
 
 run.sh's `wait %% 2>/dev/null` drops stderr too, so no job-status line about the anchor reaches the output either. The redirection sits on `wait` itself, a builtin, never on a `{ …; }` group around it. A trap handler inherits the redirections of a compound command the signal interrupts, so under `{ wait %%; } 2>/dev/null` the handler's own `safe_rm: refused …` and `run.sh: kept <root>` went to `/dev/null`. bash undoes a builtin's redirection before it runs the trap, so the handler writes on run.sh's own stderr (scratch, 5.3 and 3.2, the third proposal review). Case 21 shows it.

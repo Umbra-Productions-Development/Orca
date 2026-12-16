@@ -90,7 +90,10 @@ sigs=${known# }
 #    does). A signal interrupts the watcher's loop at once, so an INT the test catches or ignores still KILLs the
 #    group. Only the watcher writes the pipe and only the test side reads it: the test's stdin is /dev/null, its
 #    stdout and stderr are run.sh's (fds 3 and 4), and it gets neither fd 3 nor fd 4. The pipeline's stderr is
-#    /dev/null, so no Killed or Terminated job-status line reaches the output.
+#    /dev/null, so no Killed or Terminated job-status line reaches the output. The test's subshell traps EXIT with
+#    the no-op ":". It is not a cleanup: it stops bash's exec of the last command. Without a trap, bash 5.2.15 execs
+#    a test file's last command in place of the subshell when that line is "a; <external command>", so the marker
+#    line after the source never runs and the file fails. With an EXIT trap set, bash cannot exec there.
 # 4. its last act is kill -KILL 0: whatever the file left in its group ends with it. run.sh owns every temp dir, so
 #    a test has nothing of its own to clean up and there is nothing to wait for.
 IFS= read -r -d '' anchor <<'ANCHOR' || :
@@ -103,7 +106,7 @@ for _s in $_anchor_sigs; do trap 'kill -KILL 0' "$_s"; done
     kill -KILL 0
   } | {
     read -r _ || { echo "run.sh: $_anchor_file: its watcher ended before the test started; not run" >&4; exit 1; }
-    ( . "$_anchor_lib"; cd "$TMPDIR" || exit 1; . "$_anchor_file"; [ "$fails" = 0 ] && : > "$_anchor_ok" ) </dev/null >&3 2>&4 3>&- 4>&-
+    ( trap : EXIT; . "$_anchor_lib"; cd "$TMPDIR" || exit 1; . "$_anchor_file"; [ "$fails" = 0 ] && : > "$_anchor_ok" ) </dev/null >&3 2>&4 3>&- 4>&-
     exit
   }
 } 3>&1 4>&2 2>/dev/null
