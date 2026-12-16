@@ -1,7 +1,8 @@
 # orca-lc role start/retire against a fake herdr: reuse with --new, name folding, extras replace, memory guard, retire keeps the tab,
 # kept tabs are reused, reruns send once (the received ledger), the blocked-startup report, roleStartTimeoutMs.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 lc="$ORCA_SRC/bin/orca-lc"
-tmp=$(mktemp -d)
+temp_dir tmp
 main="$tmp/main"; wt="$tmp/ABC-1"; H="$tmp/h"; mkdir -p "$main/.orca" "$H" "$tmp/bin"
 git -C "$main" init -q && git -C "$main" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 git -C "$main" worktree add -q -b abc-1 "$wt"

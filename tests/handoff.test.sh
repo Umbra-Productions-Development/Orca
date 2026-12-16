@@ -1,6 +1,7 @@
 # orca-lc handoffs: one ticket case, archive without overwrite, one live handoff per ticket and role (#31)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 lc="$ORCA_SRC/bin/orca-lc"
-repo=$(mktemp -d)
+temp_dir repo
 git -C "$repo" init -q && mkdir "$repo/.orca" && echo '{}' >"$repo/.orca/config.json"
 cd "$repo" || exit 1
 h="$repo/.orca/handoffs"
@@ -55,7 +56,7 @@ e=$(HERDR_PANE_ID=pane-none "$lc" handoff write ABC-7 apply 2>&1 >/dev/null)
 check "no session id: refused with a pointer to --as" '[[ $e == *"no session id here, pass --as"* ]]'
 
 # Without a working flock nothing is written
-nf=$(mktemp -d); printf '#!/bin/sh\nexit 127\n' >"$nf/flock"; chmod +x "$nf/flock"
+temp_dir nf; printf '#!/bin/sh\nexit 127\n' >"$nf/flock"; chmod +x "$nf/flock"
 check "a failed flock refuses the write" '! PATH="$nf:$PATH" as s1 handoff write ABC-8 apply 2>/dev/null && [ -z "$(ls "$h/abc-8"/*.md 2>/dev/null)" ]'
 rm -rf "$nf"
 
@@ -76,7 +77,7 @@ if command -v flock >/dev/null; then
 fi
 
 # Without flock on PATH the mkdir lock still serialises writes, and is removed afterwards
-nf=$(mktemp -d); IFS=: read -ra dirs <<<"$PATH"
+temp_dir nf; IFS=: read -ra dirs <<<"$PATH"
 for dd in "${dirs[@]}"; do for x in "$dd"/*; do n=$(basename "$x"); [ "$n" = flock ] || [ -e "$nf/$n" ] || ln -s "$x" "$nf/$n" 2>/dev/null; done; done
 check "fallback PATH has no flock" '! PATH="$nf" command -v flock >/dev/null'
 mkdir -p "$h/abc-10/.lock.d"; rel="$repo/released-10"
@@ -119,7 +120,7 @@ f=$(as s1 handoff write ABC-21 apply)
 check "no ports, no Stack ports line" '! grep -q "^Stack ports:" "$f"'
 
 # context lists the last three unconsumed handoffs in name order; with none, no line (#89)
-cr="$(mktemp -d)/CTX-1"; git init -q "$cr" && mkdir "$cr/.orca" && echo '{}' >"$cr/.orca/config.json"
+temp_dir cr; cr=$cr/CTX-1; git init -q "$cr" && mkdir "$cr/.orca" && echo '{}' >"$cr/.orca/config.json"
 out=$(cd "$cr" && HERDR_PANE_ID=pane-ctx "$lc" context 2>/dev/null)
 check "context: no handoffs, no line" '[[ $out != *"unconsumed handoffs"* ]]'
 for r in review apply propose orchestrator; do (cd "$cr" && as s1 handoff write CTX-1 "$r" >/dev/null); done

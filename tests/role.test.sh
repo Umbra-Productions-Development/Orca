@@ -1,4 +1,5 @@
 # orca-lc role owner: --set records under the lowercased ticket, reads back in any case (no herdr)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 r=$(new_repo); cd "$r" || exit 1
 
 out=$(orca-lc role owner ABC-3 --set propose 2>&1); assert_status $? 0

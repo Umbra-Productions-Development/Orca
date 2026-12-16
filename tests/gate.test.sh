@@ -1,4 +1,5 @@
 # orca-lc gate returns when the gate process ends: its exit status is the result, in every mode
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 gate() { (cd "$1" && orca-lc gate "${@:2}" 2>&1); }
 cfgr() { new_repo "{\"project\":\"proj\",\"gate\":$(jq -Rn --arg g "$1" '$g')${2:+,$2}}"; }
 
@@ -25,7 +26,7 @@ assert_contains "$out" ORCA_GATE_TIMEOUT
 assert_eq "$(tail -1 "$r/.git/orca-gate.log")" ORCA_GATE_TIMEOUT "log ends with the timeout line"
 
 # Inside herdr the pane only follows the log; the result still comes from the gate process.
-export HERDR_STUB; HERDR_STUB=$(mktemp -d); export PATH="$ORCA_SRC/tests/stub:$PATH"
+export HERDR_STUB; temp_dir HERDR_STUB; export PATH="$ORCA_SRC/tests/stub:$PATH"
 r=$(cfgr 'echo fine'); out=$(HERDR_ENV=1 gate "$r"); assert_status $? 0
 assert_contains "$out" ORCA_GATE_PASS; assert_contains "$out" "pane closed"
 assert_contains "$(cat "$HERDR_STUB/calls")" "tail -n +1 -f --pid="

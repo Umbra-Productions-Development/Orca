@@ -1,4 +1,5 @@
 # session-start.sh: plain-text context in an Orca repo, identity for the payload's session; a fork never writes identity (#17)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 hook="$ORCA_SRC/hooks/session-start.sh"
 r=$(new_repo)
 export HERDR_PANE_ID=pane-a
@@ -58,7 +59,7 @@ assert_contains "$(cat "$TMPDIR/herdr.log" 2>/dev/null)" "agent rename pane-c pr
 assert_eq "$(id)" s-hstart "herdr startup: identity written"
 assert_contains "$out" "orca-lc: project=proj" "herdr startup: context printed"
 
-plain=$(mktemp -d); git init -q "$plain"
+temp_dir plain; git init -q "$plain"
 out=$(payload SessionStart "$plain" | bash "$hook"); st=$?
 assert_status $st 0 "outside an Orca repo: exit 0"
 assert_eq "$out" "" "outside an Orca repo: nothing printed"
