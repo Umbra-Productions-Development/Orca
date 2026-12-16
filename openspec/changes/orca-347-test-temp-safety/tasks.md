@@ -278,7 +278,7 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
 |---|---|
 | Suggestion `testFiles`, option D: drop it; run.sh skips a non-test | 12.3, 12.4 (test: case 8) |
 | Timer rule: KILL at once, no poll, no bound, no give-up | 12.4 (tests: cases 15, 16, 18) |
-| Blocker 1: the anchor; signals only through `%%` | 12.4 (tests: cases 15, 16, 18; 12.9). The leader check has no case that fails without it (design.md Risks, "Protections no case can fail") |
+| Blocker 1: the anchor; signals only through `%%` | 12.4 (tests: cases 15, 16, 18; 12.9). The leader check: 13.5 (test: case 25) |
 | Blocker 2: case 13, its overrun KILL and `kill_child` go | 12.1 |
 | Should fix 1: `stop_file` KILLs; run.sh refuses TERM ignored on entry | 12.4 (test: case 17), 12.5 (cases 1–5 and 10 pass, but they pass with TERM too: the KILL is defence in depth, design.md Risks) |
 | Should fix 2: the guard line in every test file | 12.6 (test: case 7) |
@@ -409,3 +409,5 @@ Fixes from the second review of PR #350, each with the documents it makes true a
   - Test: case 7 fails a file whose guard line differs from the pinned one. The check is the container run `r2-indep`: line `X-7` shows `0/1` and exit 1; and `direct-run.sh`: every file exits 1 with `run via tests/run.sh`.
 - [x] 13.4 `tests/install-lib.sh` carries the guard line under its header comment. Run directly it had no stop: `temp_dir` was undefined, `$_p` empty, and the `links_ok` probe wrote `/f` and `/l` as root. Every sourcer (install.test.sh and temp-safety's fixture) sources it after lib.sh with HOME still `$ORCA_TEST_TMP/home`, so the line holds there. Were it to fail there, `fails=1` would still fail the file that sourced it. Case 7 checks only `*.test.sh`, so it is unchanged. design.md "The guard line" and proposal.md's guard bullet and requirement say so, with a scenario for a direct run. Test lock as above.
   - Test: no case covers this. The check is the container run `r2-root` as root: `/f` absent, exit 1.
+- [x] 13.5 temp-safety case 25 tests the anchor's leader check. It runs a copy of run.sh without its `set -m` and `set +m` lines, beside copies of lib.sh and safe-rm.sh, on a fixture that writes a marker, under `setsid -w`, so the only group the anchor's `kill -KILL 0` could reach is the copy's own. It asserts the `got no process group of its own; not run` line, no marker, and exit 1, never 137. Where `setsid` is absent the case prints a note line and runs nothing. The file's header comment and design.md (the anchor's step 1, "Cases", "Running the cases before their fixes", Risks and the decision log) say so. Test lock as above.
+  - Test: case 25. The check is the container run `exp.sh <sha> mutate2 anchor-without-group-check`: it ends `0/1`.

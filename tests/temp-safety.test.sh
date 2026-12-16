@@ -1,12 +1,12 @@
 # Temp-dir safety (#347): a lost or bad temp dir stops the test file before anything runs against it (each of run.sh's
 # mktemp shapes too), and stop_file KILLs the file's group. A signal to tests/run.sh KILLs the running file's group
-# before its temp root goes, run.sh starts the test only after its watcher's handshake and runs only *.test.sh files,
-# skipping the rest, every test file starts with the guard line, a stub hands on past a shim that runs it again, no
-# HOME is ever deleted, and every harness delete goes through safe_rm, which removes only a dir under the run's root
-# that holds the run's marker. The cases reproduce the incident's empty-$d path, so they are contained: each fixture
-# runs through a nested run.sh with a recording rm first on its PATH, and its body runs with a PATH of recording stubs
-# alone (rm mkdir git cp ln chmod mv, plus the case's own), with wrap, wrap_at and stub redefined to record; a body
-# that needs a real tool says so and keeps the recording rm first. A
+# before its temp root goes, run.sh starts the test only after its watcher's handshake and only in a group its anchor
+# leads, and runs only *.test.sh files, skipping the rest, every test file starts with the guard line, a stub hands on
+# past a shim that runs it again, no HOME is ever deleted, and every harness delete goes through safe_rm, which removes
+# only a dir under the run's root that holds the run's marker. The cases reproduce the incident's empty-$d path, so they
+# are contained: each fixture runs through a nested run.sh with a recording rm first on its PATH, and its body runs with
+# a PATH of recording stubs alone (rm mkdir git cp ln chmod mv, plus the case's own), with wrap, wrap_at and stub
+# redefined to record; a body that needs a real tool says so and keeps the recording rm first. A
 # regression reaches no real rm and no path outside this file's TMPDIR, as root too, so there is no root skip. A stub
 # that hands on to a real tool is written by lib.sh's wrap_at, never from a command -v path (case 19).
 
@@ -647,3 +647,23 @@ assert_status "$st" 143 "TERM at a file's delete: run.sh exited $st, expected 14
 [ "$(lines '^probe: rm root:')" = 1 ] || fail "TERM at a file's delete: not exactly one probe line for the root: $out"
 if grep -qE 'refused|kept' <<<"$out"; then fail "TERM at a file's delete: a refused or kept line: $out"; fi
 clean_log "TERM at a file's delete"
+
+# Case 25: the anchor runs no file in a group it does not lead. A copy of run.sh without its set -m and set +m lines,
+# beside copies of lib.sh and safe-rm.sh, starts the anchor in run.sh's own group, where its kill -KILL 0 would reach
+# run.sh's caller. setsid -w gives the copy a group of its own, so only that group could be KILLed. The anchor must say
+# so and not run the file, which would write the marker, and the copy must exit 1, never 137. Where setsid is absent,
+# as on macOS, the case is not run and says so.
+kit c25
+if command -v setsid >/dev/null; then
+  mkdir "$k/tests"; cp "$ORCA_SRC/tests/lib.sh" "$ORCA_SRC/tests/safe-rm.sh" "$k/tests/"
+  grep -vx '  set [-+]m' "$ORCA_SRC/tests/run.sh" > "$k/tests/run.sh"
+  echo ": > '$k/mark'" > "$k/f.test.sh"
+  PATH="$k/rmonly:$PATH" setsid -w "$BASH" "$k/tests/run.sh" "$k/f.test.sh" > "$k/out" 2>&1; st=$?; out=$(cat "$k/out")
+  assert_contains "$out" "run.sh: $k/f.test.sh got no process group of its own; not run" \
+    "no group: no 'got no process group of its own; not run' line in: $out"
+  [ ! -e "$k/mark" ] || fail "no group: the file ran"
+  assert_status "$st" 1 "no group: run.sh exited $st, expected 1 (137: its group was KILLed): $out"
+  clean_log "no group"
+else
+  echo "  note: no setsid; case 25 not run"
+fi
