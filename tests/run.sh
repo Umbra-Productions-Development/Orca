@@ -48,8 +48,11 @@ keep_root() { echo "run.sh: kept $root" >&2; exit 1; }
 # the 19 signals in sigs, and on_signal stops the file itself. Not every catchable signal whose default ends a script
 # is listed: IO, PWR, STKFLT and the real-time signals end run.sh with the root kept. on_signal ignores the 19 first,
 # so a repeat cannot run it twice. It signals the file only through the job table: %% names the file's anchor from its
-# start until run.sh's wait %% for it returns, and while the anchor is alive it holds its group id, which therefore
-# cannot be handed out again; after that wait, %% is "no such job" and nothing is sent. run.sh starts no other job.
+# start, and while the anchor is alive it holds its group id, which therefore cannot be handed out again. Once the
+# anchor's job has left the table, %% is "no such job" and nothing is sent. Between the anchor's death and that, %%
+# still names the dead anchor's group id, in two windows (design.md Risks): from bash's reap of the anchor to the
+# wait %% that reports it, and, on bash 5.3.20 but not 5.2.15, from that wait to bash's next fork. run.sh starts no
+# other job.
 # A KILL cannot be caught, blocked or ignored, so the wait after it returns once the anchor is dead. Then the root
 # goes, and run.sh exits 128+signal, with no FAIL line and no summary.
 #
