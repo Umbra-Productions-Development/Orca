@@ -234,7 +234,7 @@ Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$
   - PR #325 (ORCA-302) changes `lib.sh`'s env clearing.
   - All three edit README line 173.
 - **Out of scope:**
-  - A process that starts its own process group or session survives the stop: `orca-lc gate`'s own `set -m` group (`bin/orca-lc:159`) and `setsid` (`gate.test.sh:59`). #354 owns it.
+  - A process that starts its own process group or session survives the stop: `orca-lc gate`'s own `set -m` group (`bin/orca-lc:159`), `setsid` (`gate.test.sh:60`), and temp-safety case 6's nested run.sh, started under `set -m` (`temp-safety.test.sh:110`). Case 6's is the one a stop meets most: a stop of the outer run.sh while temp-safety.test.sh runs leaves the nested run.sh, its anchor and the fixture's `sleep 47` running in the deleted root for up to 47 s. #354 owns the class. Case 6's own fix is #352's, after this change merges.
   - A run.sh ended by an unlisted signal or by KILL keeps its root in TMPDIR.
   - A KILL, or a signal the anchor does not trap, sent to a file's anchor alone from outside run.sh (the OOM killer, for one): its test runs on and run.sh deletes the file's dir under it. Closing it takes a poll and a kept pid, which this change rules out (design.md Risks).
   - `testFiles`, the filter in `orca-lc test-affected` itself: #301.
