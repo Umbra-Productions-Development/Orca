@@ -1,5 +1,7 @@
 # install.sh test machinery, moved from tests/install.test.sh: the sandbox each case runs in, install.sh's run,
 # and the one/both case runners. Sourced after lib.sh; the name has no .test.sh ending, so run.sh never runs it.
+# Run or sourced any other way, it stops at the test files' guard line, before the links_ok probe writes anything.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 
 # The external commands install.sh's header comment names, wrapped from the real PATH. uname is a stub, and the
 # required tools claude gh herdr and the installer launchers are stubs too.

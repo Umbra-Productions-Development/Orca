@@ -40,7 +40,7 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - adds `stop_file`, which prints why and KILLs the whole test file's group, the anchor included, even from inside `$(...)`;
   - adds `temp_dir <var>`, which accepts only a directory under `$ORCA_TEST_TMP` and stops the file otherwise;
   - adds one writer for every stub that hands a call on to a real tool. It walks the caller's PATH when it writes, and a stub run again by the program it handed the call to hands it on to the next program of that name on that PATH. With none left it exits 126, and with none at all 127. It refuses a tool name that is not a shell name, and a path holding a `'` stays one word in the stub.
-- **The guard line.** All 31 `tests/*.test.sh` files carry one identical line as their first line that is neither blank nor a comment. It stops the file unless lib.sh has sandboxed HOME, printing `run via tests/run.sh`. It replaces the guards in install-keep.test.sh and install-config-dir.test.sh.
+- **The guard line.** All 31 `tests/*.test.sh` files carry one identical line as their first line that is neither blank nor a comment. It stops the file unless lib.sh has sandboxed HOME, printing `run via tests/run.sh`. It replaces the guards in install-keep.test.sh and install-config-dir.test.sh. `tests/install-lib.sh` carries the same line.
 - **`temp_dir` everywhere.** Every `$(mktemp -d)` in `tests/` but run.sh's root goes through it: 26 sites in 13 test files, plus `new_repo`, the `links_ok` probe and `sandbox`.
 - **New `tests/install-lib.sh`** takes `install.test.sh`'s machinery: `sandbox`, `one`, `both`, `wrap`, `stub`, `guard` and `inst`, plus what they need. With it:
   - `sandbox` marks its dir, stops the file when it cannot be built or HOME is not under its dir, and moves the clone's dirs aside instead of deleting them;
@@ -165,7 +165,7 @@ Each stub that hands a call on to a real tool and runs on a PATH of stubs, in in
 
 ### Requirement: every test file starts with the guard line
 
-Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }` as its first line that is neither blank nor a comment.
+Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }` as its first line that is neither blank nor a comment. `tests/install-lib.sh` SHALL carry the same line before its first command.
 
 #### Scenario: a direct run
 - **WHEN** a test file is run or sourced without `tests/run.sh`
@@ -178,6 +178,10 @@ Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$
 #### Scenario: a stray export
 - **WHEN** only `ORCA_TEST_TMP` is set and HOME is not `$ORCA_TEST_TMP/home`
 - **THEN** the file stops the same way
+
+#### Scenario: install-lib.sh run directly
+- **WHEN** `tests/install-lib.sh` is run without `tests/run.sh`, as root too
+- **THEN** it prints `run via tests/run.sh`, exits 1 and writes nothing
 
 ### Requirement: run.sh skips a file that is not a test
 

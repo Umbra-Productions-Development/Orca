@@ -334,6 +334,7 @@ Each of the 31 `tests/*.test.sh` files has this exact line as its first line tha
 - Under run.sh it always holds (see lib.sh step 4).
 - It replaces the two guards before it: install-keep.test.sh's (`:4-7`) and install-config-dir.test.sh's (`:1-2`).
 - Case 7 fails any `*.test.sh` without it.
+- `tests/install-lib.sh` carries the same line under its header comment. Run directly it had no stop: `temp_dir` was undefined, `$_p` empty, and the `links_ok` probe wrote `/f` and `/l` (as root, in the container). Every file that sources it does so after lib.sh with HOME still `$ORCA_TEST_TMP/home`, so there the line holds. Were it to fail there, its `return 1` would end only install-lib.sh's `.`, and `fails=1` would still fail the file that sourced it. Case 7 checks only `*.test.sh` files, so it neither requires the line there nor flags it.
 - The comparison is textual, so macOS's `/private/var` and Git Bash's path mapping do not reach it. Neither platform was run for this change.
 
 ## Sandbox, guard and `reset_home` (`tests/install-lib.sh`)
