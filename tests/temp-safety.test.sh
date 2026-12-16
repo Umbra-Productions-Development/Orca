@@ -11,7 +11,7 @@
 # that hands on to a real tool is written by lib.sh's wrap_at, never from a command -v path (case 19).
 
 # mkstub <file> <body>: a /bin/sh script running <body>.
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 mkstub() { printf '#!/bin/sh\n%s\n' "$2" > "$1"; chmod +x "$1"; }
 
 # kit <case>: k=$TMPDIR/<case> with a log, stubs/ (a recording rm mkdir git cp ln chmod mv each) and rmonly/ (the
@@ -144,7 +144,7 @@ bad=$({ hits '$(mktemp'; hits '`mktemp'; } | awk '!seen[$0]++' |
 $bad"
 # The guard line, exact, as the first line of each test file that is neither blank nor a comment.
 read -r guard_line <<'EOF'
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 EOF
 bad=
 for t in "$ORCA_SRC"/tests/*.test.sh; do

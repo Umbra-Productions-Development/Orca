@@ -1,5 +1,5 @@
 # stop.sh: undone work as one {systemMessage} JSON object, never blocking (#17)
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 hook="$ORCA_SRC/hooks/stop.sh"
 r=$(new_repo)
 run() { out=$(payload Stop "$r" "$@" | bash "$hook"); st=$?; }

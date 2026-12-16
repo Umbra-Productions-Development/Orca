@@ -1,5 +1,5 @@
 # pretool.sh test-edit lock judges the edited file's repo and worktree, not the session's cwd (#115)
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 glob='[/\\]tests[/\\]'
 cfg=$(jq -cn --arg g "$glob" '{project:"proj",gate:"true",testGlob:$g}')
 # Run only through tests/run.sh: bare, new_repo is missing and the worktree below would land in the cwd.

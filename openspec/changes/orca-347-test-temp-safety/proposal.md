@@ -165,11 +165,15 @@ Each stub that hands a call on to a real tool and runs on a PATH of stubs, in in
 
 ### Requirement: every test file starts with the guard line
 
-Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }` as its first line that is neither blank nor a comment.
+Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }` as its first line that is neither blank nor a comment.
 
 #### Scenario: a direct run
 - **WHEN** a test file is run or sourced without `tests/run.sh`
-- **THEN** it prints `run via tests/run.sh` and stops before anything else runs
+- **THEN** it prints `run via tests/run.sh` and stops before anything else runs: run directly it exits 1, sourced it returns 1
+
+#### Scenario: a guard that fails under run.sh
+- **WHEN** the guard line fails in a file that `tests/run.sh` sources
+- **THEN** it sets `fails=1` and returns from the file, so the anchor writes no marker and the file counts as a FAIL
 
 #### Scenario: a stray export
 - **WHEN** only `ORCA_TEST_TMP` is set and HOME is not `$ORCA_TEST_TMP/home`

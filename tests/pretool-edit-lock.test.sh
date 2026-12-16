@@ -1,5 +1,5 @@
 # pretool.sh test-file edit lock: Edit and Write on a testGlob path are refused until test-lock on (#17)
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 hook="$ORCA_SRC/hooks/pretool.sh"
 r=$(new_repo '{"project":"proj","gate":"true","testGlob":"[/\\\\]tests[/\\\\]"}')
 edit() { err=$(F=$3 payload PreToolUse "$1" "{tool_name: \"$2\"}" '{tool_input: {file_path: $ENV.F, old_string: "a", new_string: "b", content: "b"}}' \

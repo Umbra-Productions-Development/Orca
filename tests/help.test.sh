@@ -1,5 +1,5 @@
 # orca-lc <cmd> [sub] --help prints that command's usage, exits 0 and creates nothing (#32)
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 r=$(new_repo '{"project":"demo","gate":"touch gate-ran"}'); d=$(dirname "$r")
 snap() { find "$d" -path '*/objects' -prune -o -print | sort; }
 before=$(snap)

@@ -1,5 +1,5 @@
 # orca-lc test-lock on|off|status, and pretool.sh blocking Edit/Write/MultiEdit of testGlob files while locked
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 edit() { jq -n --arg t "$1" --arg c "$2" --arg f "$3" '{tool_name:$t, cwd:$c, tool_input:{file_path:$f}}' | bash "$ORCA_SRC/hooks/pretool.sh" 2>"$TMPDIR/err"; echo $?; }
 
 r=$(new_repo '{"project":"p","gate":"true","testGlob":"[/\\\\]tests[/\\\\]"}'); cd "$r" || exit 1

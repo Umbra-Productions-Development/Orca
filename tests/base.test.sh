@@ -1,7 +1,7 @@
 # evidence and test-affected measure against the fetched origin/<baseBranch>, not a stale local one (#69)
 # fixture: local main stays at the seed; origin/main gains upstream.txt; t-1/work, cut from origin/main, adds mine.txt.
 # A diff against local main shows upstream.txt; one against origin/main does not.
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 stale_repo() {
   local r c; r=$(new_repo "${1:-}"); temp_dir c; c=$c/clone
   git clone -q "$(dirname "$r")/remote.git" "$c"

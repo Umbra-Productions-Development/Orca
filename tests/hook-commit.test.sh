@@ -1,5 +1,5 @@
 # pretool.sh suggests notifying the committed tree's ticket, and nothing when it has none (#34)
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 hook() { hook_json Bash "$1" "$2" | bash "$ORCA_SRC/hooks/pretool.sh" 2>/dev/null; }
 r=$(new_repo); d=$(dirname "$r")
 git -C "$r" worktree add -q -b feat/abc-12-thing "$d/wt"

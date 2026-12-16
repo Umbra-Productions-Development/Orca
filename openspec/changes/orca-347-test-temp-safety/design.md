@@ -326,12 +326,12 @@ exec "$real" "$@"
 Each of the 31 `tests/*.test.sh` files has this exact line as its first line that is neither blank nor a comment:
 
 ```
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 ```
 
 - It stops the file unless lib.sh has sandboxed HOME. A stray `ORCA_TEST_TMP` export alone does not pass.
-- `return 1` ends a sourced file, and `exit 1` a file run directly. Header comments stay above it.
-- Under run.sh it always holds (see lib.sh step 4), so its `return 1`, which would let a sourced file end without a FAIL, cannot happen there.
+- It sets `fails=1`, then `return 1` ends a sourced file and `exit 1` a file run directly. Under run.sh, which sources the file in the anchor's subshell, `return 1` ends only the `.`; the anchor's `[ "$fails" = 0 ]` then fails, so no marker is written and the file counts as a FAIL. lib.sh sets `fails=0` before the file is sourced, and nothing after the guard sets it back. Sourced from an interactive shell, it returns and leaves that shell open, as orca-85 decided for install-config-dir.test.sh's guard. Header comments stay above it.
+- Under run.sh it always holds (see lib.sh step 4).
 - It replaces the two guards before it: install-keep.test.sh's (`:4-7`) and install-config-dir.test.sh's (`:1-2`).
 - Case 7 fails any `*.test.sh` without it.
 - The comparison is textual, so macOS's `/private/var` and Git Bash's path mapping do not reach it. Neither platform was run for this change.
@@ -941,6 +941,10 @@ The fifth proposal review approved with four suggestions. Propose took all four 
 - The requirement no longer says the handler deletes the root wherever the signal lands. A group signal that cuts off the root's own delete at the normal end, after that delete removed the root's marker, leaves the root refused and kept, with exit 1. The requirement and Risks name the case, and the design leaves it as it is, since it fails safe — propose, following S8.
 - design.md's opening no longer counts the proposal reviews — propose, following S9.
 - `safe_rm`'s simple-form token read joins Risks' "Protections no case can fail". No case shows it without strace or a timer: an exported function in place of `read` carries its redirection into its body under either form — propose, following S10.
+
+### 2026-12-15: PR #350 second review
+
+- The guard line sets `fails=1` before `return 1 2>/dev/null || exit 1`. Under run.sh a failed guard returned from the file's `.` with `fails` still 0, the marker was written and the file passed; now it fails the file. A source from an interactive shell still returns, as orca-85 decided — orchestrator, PR #350 second review.
 
 ## Risks
 

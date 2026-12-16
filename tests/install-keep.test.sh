@@ -1,7 +1,7 @@
 # install.sh replaces only what Orca installed: a third-party skill of the same name is kept, a stale copy of
 # Orca's own (a directory with subdirectories too) is refreshed. Run: tests/run.sh tests/install-keep.test.sh
 # lib.sh's sandbox: HOME is $TMPDIR/home, install.sh runs only from $ORCA_SRC or a clone under $TMPDIR.
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 src="$ORCA_SRC"; tmp="$TMPDIR"; unset CLAUDE_CONFIG_DIR XDG_STATE_HOME
 sk="$HOME/.claude/skills"
 

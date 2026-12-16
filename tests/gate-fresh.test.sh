@@ -1,5 +1,5 @@
 # orca-lc gate-fresh: holds after a passing gate, goes stale on an edit, a new untracked file, a commit, or HEAD moving on a clean tree
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 fresh() { (cd "$1" && orca-lc gate-fresh); echo $?; }
 
 r=$(new_repo)

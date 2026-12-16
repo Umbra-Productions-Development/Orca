@@ -2,7 +2,7 @@
 # push would send, .githooks/pre-push refuses through it, and the gate's leakCheck step fails on a hit.
 # Run: bash tests/run.sh tests/leak-check.test.sh
 # Every repo it builds sits under run.sh's TMPDIR; lib.sh points HOME there too.
-[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; return 1 2>/dev/null || exit 1; }
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 export XDG_CONFIG_HOME="$TMPDIR/xdg"; mkdir -p "$XDG_CONFIG_HOME/orca"
 unset HERDR_ENV
 
