@@ -46,7 +46,7 @@ Before it makes its root, run.sh does these, in order. Each failure prints its l
 - The marker never goes into a HOME. install.test.sh's exact listing of `$HOME` and its snapshots therefore see nothing new.
 - `temp_dir` marks nothing. Most of its dirs go with the file's dir, but some are deleted one by one:
   - the sandbox `$d`, which `sandbox` marks and `one()`'s trap deletes through `safe_rm`;
-  - case code's own fixtures, such as handoff.test.sh's `rm -rf "$nf"` (:60 and :100). See "Harness deletes".
+  - case code's own fixtures, such as handoff.test.sh's `rm -rf "$nf"` (:61 and :101). See "Harness deletes".
 
 ### Temp root
 
@@ -69,11 +69,11 @@ run.sh checks each named file before `bash -n`, and skips one that fails the che
 For each file, run.sh makes `$root/<n>` and marks it. It then starts the file's anchor, a `bash -c` wrapper, the way `run_gate` in `bin/orca-lc` starts the gate:
 
 - `set -m`
-- `ORCA_TEST_TMP="$root/<n>" "$BASH" -c '<anchor>' _ "$here/lib.sh" "$f" "$root/<n>.ok" "<signal list>" </dev/null &`
+- `ORCA_TEST_TMP="$root/<n>" "$BASH" -c '<anchor>' _ "$here/lib.sh" "$rp" "$root/<n>.ok" "<signal list>" </dev/null &`
 - `set +m`
 - `wait %% 2>/dev/null`
 
-run.sh keeps no pid: `%%` names the anchor in the job table. `set -m` gives three things:
+`$rp` is the file's real path, which run.sh reads before its name check, so the anchor sources the same file from its temp dir. run.sh keeps no pid: `%%` names the anchor in the job table. `set -m` gives three things:
 
 - The anchor leads its own process group, so the group id is its pid. `$$` in the test file is the anchor's pid too, since `$$` in a subshell is the parent shell's. Every case subshell, every `$(...)` and every child the file starts is in that group, unless it moves itself out (#354).
 - The anchor starts with INT and QUIT at their default when run.sh itself has them there. A job started without `set -m` ignores both, and so do its children. `set -m` does not undo an ignore that run.sh inherited: a run.sh started with `&` by a script without job control gets both ignored, and so does every file it runs, on 5.3 and 3.2 (the second proposal review, scratch). The callers in this repo start it with both at their default: `orca-lc gate` under `set -m` (`bin/orca-lc:159`), test-affected in the foreground, and case 6 under `set -m`.
@@ -231,7 +231,7 @@ It then assigns the result to `<var>` with `printf -v`. Anything else ends in `s
 
 It assigns by name instead of printing because `exit` inside `$(...)` ends only the substitution. Callers that run inside one include:
 
-- 43 `$(new_repo)` calls in 23 files, not counting temp-safety.test.sh, which names it in a fixture and comments;
+- 42 `$(new_repo)` calls in 23 files, not counting temp-safety.test.sh, which names it in a fixture and comments;
 - base.test.sh's `stale_repo`;
 - init.test.sh's `fresh`.
 
@@ -458,7 +458,7 @@ The cases' own removals stay as they are, outside `safe_rm`. Among them:
 - `rm -rf "$d/cfg"`, `"$T"` and `"$C/skills"` in install.test.sh;
 - `"$r/.orca"` and `rm "$HOME/.claude.json"` in init.test.sh;
 - `"$sk/…"` in install-keep.test.sh and install-config-dir.test.sh;
-- `rm -rf "$nf"` in handoff.test.sh (:60 and :100), a dir from `temp_dir`.
+- `rm -rf "$nf"` in handoff.test.sh (:61 and :101), a dir from `temp_dir`.
 
 Each deletes a fixture inside a dir the harness built and checked, and none names a HOME whole. Case 7's HOME rule, while it stays, keeps it that way; that deletes go through `safe_rm` is an authors' rule (see "README").
 
