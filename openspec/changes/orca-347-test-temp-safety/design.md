@@ -472,9 +472,10 @@ How it happened:
 The fix: **`tests/run.sh` skips a file that is not a test.** It checks every named file first, before `bash -n` and before sourcing, in this order:
 
 1. A file that does not exist gets its `== <name>` line and a counted `  FAIL: no such file: <name>`, as on base.
-2. A file whose name, or the name of its real path (`realpath`), does not end in `.test.sh` is skipped: `SKIP: <file> is not a test file` on stdout, at column 0, where `<file>` is the path as given. It gets no `==` line, is not counted, and is never sourced. The realpath check catches an `x.test.sh` link to `run.sh`.
+2. A file whose real path `realpath` cannot give, because `realpath` is missing or fails, gets its `== <name>` line and a counted `  FAIL: realpath failed`, whatever its name. So a run without a working `realpath` fails instead of skipping every file.
+3. A file whose name, or the name of its real path (`realpath`), does not end in `.test.sh` is skipped: `SKIP: <file> is not a test file` on stdout, at column 0, where `<file>` is the path as given. It gets no `==` line, is not counted, and is never sourced. The realpath check catches an `x.test.sh` link to `run.sh`.
 
-The summary reads `N/M test files passed`, followed by `, K skipped` when K is above 0. run.sh exits 0 when no counted file failed and at least one file was given, counted or skipped. So a run whose every named file was skipped passes (`0/0 test files passed, 1 skipped`), and a bare `tests/run.sh` that finds no test file still fails: the default glob `"$here"/*.test.sh` stays literal, and the literal name gets `FAIL: no such file`. The default glob always meets the name check.
+The summary reads `N/M test files passed`, followed by `, K skipped` when K is above 0. run.sh exits 0 when no counted file failed and at least one file was given, counted or skipped. So a run whose every named file was skipped passes (`0/0 test files passed, 1 skipped`), a run where `realpath` fails for every file fails, and a bare `tests/run.sh` that finds no test file still fails: the default glob `"$here"/*.test.sh` stays literal, and the literal name gets `FAIL: no such file`. The default glob always meets the name check.
 
 The `orca-lc` on PATH is the installed stable copy, not this branch's `bin/orca-lc`, so this skip is the fix that protects this branch. Filtering in `orca-lc test-affected` itself (`testFiles`) is #301's; `bin/orca-lc`, `orca.example.json`, `README.md`'s config table and `docs/daily-use.md` stay as on base.
 

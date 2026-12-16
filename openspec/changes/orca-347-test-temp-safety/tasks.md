@@ -396,3 +396,10 @@ Where each decision is covered (design.md "Decisions", "2026-12-15: Excalimbito'
   - Test: the paragraph names no `testFiles`, no "TERM, HUP or INT" and no 10s bound.
 - [x] 12.13 Run `orca-lc test-affected`. Every file it runs passes; the harness files show `SKIP` lines and the run exits 0. Say so in the commit body.
 - [x] 12.14 Run `env -u ORCA_TICKET -u ORCA_ROLE orca-lc gate` in the foreground on the final HEAD; it passes.
+
+## 13. PR #350 second review
+
+Fixes from the second review of PR #350, each with the documents it makes true again.
+
+- [x] 13.1 run.sh resolves each file's real path before the name check and counts a file whose real path `realpath` cannot give as a FAIL (`== <name>`, `  FAIL: realpath failed`), whatever its name, so a run without a working `realpath` exits 1 instead of passing with nothing run. design.md "The fork bomb" and proposal.md's run.sh list and skip requirement state that order. README's Contributing says the suite needs bash, git, jq and the common Unix tools, that run.sh also needs `realpath`, `od` and `/dev/urandom`, and that a run fails when `realpath` does. Test lock as above.
+  - Test: no case covers this. The check is the container run `r2-indep`: lines `X-5` (a `realpath` that exits 1) and `X-5b` (no `realpath` on PATH) show a non-zero exit and `FAIL: realpath failed`.

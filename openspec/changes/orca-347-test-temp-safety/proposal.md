@@ -31,7 +31,7 @@ The goal: the suite never deletes a HOME, whatever else goes wrong. Every harnes
   - records the real HOME as `ORCA_TEST_REAL_HOME` and makes a random token per run;
   - refuses to start when `${TMPDIR:-/tmp}` does not resolve, and checks its own `mktemp -d`: the root must be a directory strictly inside the resolved TMPDIR;
   - marks its root and each file's dir with the token, and deletes them only through `safe_rm`. A refusal keeps the root, says why on run.sh's stderr, in the signal handler too, and exits 1. There is no EXIT trap: the root goes only at the normal end and in the signal handler;
-  - skips any argument that is not a `*.test.sh`, uncounted and never sourced, with `SKIP: <file> is not a test file`;
+  - skips any argument that is not a `*.test.sh`, uncounted and never sourced, with `SKIP: <file> is not a test file`; before that, an argument whose real path `realpath` cannot give is a counted FAIL, whatever its name;
   - runs each test file under an anchor: a `bash -c` wrapper started under `set -m`, so it leads the file's own process group, with stdin from `/dev/null`. The anchor binds its arguments to readonly names on its first line, so a test cannot move the path its marker goes to. The anchor runs the test in the foreground, as one side of a pipeline, so the test keeps INT and QUIT at their default on bash 3.2 too, when run.sh itself has them there. A watcher on the pipeline's other side sets its traps and writes `ready` before the test starts: the test side starts the test only once it has read `ready`, and a watcher gone before that makes the file a FAIL without running it. The watcher KILLs the group at once on a signal to it and when the test side ends, and the anchor KILLs the group again as its last act, so nothing the file left in its group outlives it;
   - signals a file only through the job table (`%%`), never by a saved pid. On any of HUP INT QUIT ILL TRAP ABRT BUS FPE USR1 SEGV USR2 PIPE ALRM TERM XCPU XFSZ VTALRM PROF SYS it KILLs the running file's group, waits for the anchor with `wait %%`, removes its root and exits 128+signal. Its handler ignores every listed signal first, so a repeat cannot run it twice. Both of its waits are `wait %% 2>/dev/null`, so a finished anchor leaves the job table. In run.sh and `safe_rm` a redirection sits only on a builtin or an external command, never on a function call or a compound command, so the handler writes on run.sh's own stderr wherever the signal lands. `safe_rm`'s locals carry a prefix, so a handler run inside it, at a file's own delete, reads run.sh's own root and base. A signal that lands just as the anchor dies can still print bash's `Killed` line for it.
 - **`tests/lib.sh`**
@@ -177,7 +177,7 @@ Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$
 
 ### Requirement: run.sh skips a file that is not a test
 
-`tests/run.sh` SHALL skip an argument whose name, or whose real path's name, does not end in `.test.sh`: it SHALL print `SKIP: <file> is not a test file` with the path as given, SHALL not count or source it, and SHALL add `, K skipped` to the summary.
+`tests/run.sh` SHALL first resolve each existing argument's real path with `realpath`; an argument whose real path cannot be read SHALL be a counted FAIL, never a skip, whatever its name. Only then SHALL it skip an argument whose name, or whose real path's name, does not end in `.test.sh`: it SHALL print `SKIP: <file> is not a test file` with the path as given, SHALL not count or source it, and SHALL add `, K skipped` to the summary.
 
 #### Scenario: only non-tests named
 - **WHEN** run.sh is given only `tests/lib.sh`
@@ -186,6 +186,10 @@ Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$
 #### Scenario: a bare run with no test file
 - **WHEN** run.sh runs with no argument and no `*.test.sh` stands beside it
 - **THEN** it prints `FAIL: no such file` and exits 1
+
+#### Scenario: realpath fails
+- **WHEN** run.sh is given `tests/help.test.sh` and `realpath` fails or is missing from PATH
+- **THEN** it prints `FAIL: realpath failed` for that file and exits 1
 
 ### Requirement: one check guards HOME and CLAUDE_CONFIG_DIR
 

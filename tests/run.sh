@@ -115,8 +115,9 @@ for f in "${files[@]}"; do
   if [ ! -f "$f" ]; then total=$((total+1)); echo "== $(basename "$f")"; echo "  FAIL: no such file: $f"; bad=$((bad+1)); continue; fi
   # Only a test is sourced (#347): handed run.sh itself, as test-affected did, run.sh ran again on the same
   # arguments until fork failed. Its name and its real path's name must both end in .test.sh, so a x.test.sh
-  # link to a harness file is skipped too. A skipped file is not counted and fails nothing.
-  rp=$(realpath "$f")
+  # link to a harness file is skipped too. A skipped file is not counted and fails nothing. A file whose real path
+  # cannot be read is a counted FAIL, so a run without a working realpath fails instead of skipping every file.
+  rp=$(realpath "$f") || { total=$((total+1)); echo "== $(basename "$f")"; echo "  FAIL: realpath failed"; bad=$((bad+1)); continue; }
   case $f in *.test.sh) ;; *) rp=;; esac
   case $rp in *.test.sh) ;; *) echo "SKIP: $f is not a test file"; skipped=$((skipped+1)); continue;; esac
   total=$((total+1)); echo "== $(basename "$f")"
