@@ -213,7 +213,7 @@ Right after setting `TMPDIR` from `ORCA_TEST_TMP`, lib.sh:
 2. It runs `kill -KILL -- "-$$"`.
 3. It runs `exit 1`.
 
-Under run.sh, `$$` in the test file is the anchor's pid, which is the file's group id. The anchor is alive, waiting on the test, so that id cannot have been handed out again. The one KILL ends the test, its subshells, anything it left and the anchor, from inside a `$(new_repo)` or `$(stale_repo)` too. No `.ok` is written, so run.sh counts the file as a FAIL.
+Under run.sh, `$$` in the test file is the anchor's pid, which is the file's group id. That id cannot be handed out again while the group has a member, and a caller inside the group is one, so the KILL stays in the file's group. `stop_file` assumes such a caller: a process that left the group (#354) and calls `temp_dir` once the anchor and the rest of the group are gone could KILL another group that was handed the id. No test does that. The one KILL ends the test, its subshells, anything it left and the anchor, from inside a `$(new_repo)` or `$(stale_repo)` too. No `.ok` is written, so run.sh counts the file as a FAIL.
 
 Outside run.sh, lib.sh and the guard line keep a file from getting this far. If something still calls `stop_file` there, a caller that leads its own group has that group KILLed; otherwise the KILL fails and `exit 1` ends the shell or subshell that called it.
 
@@ -298,7 +298,7 @@ exec "$real" "$@"
 - **The first candidate is what `command -v` gave.** Where nothing runs the stub again, the stub does what the baked-in path did.
 - **A shim that runs the stub again moves it on.** The shim reaches the stub with the marker set, and the stub hands on to the next candidate. When none is left it prints the 126 line and exits 126, so a loop ends in a loud failure, not a hang.
 - **No candidate.** The stub's only branch is `*) echo "wrap: <name>: not on the caller's PATH" >&2; exit 127;;`. 127 is what `inst` already reports as `install.sh exited 127 (a command missing from the sandbox)`.
-- **The marker is keyed by the tool's name, not the stub's file.** Copy mode's `ln`, which hands on to `cp`, and the `cp` wrap share `_orca_wrap_cp`. The marker lives only in the stub's process and what it execs, so install.sh's next call of the same tool starts with it unset.
+- **The marker is keyed by the tool's name, not the stub's file.** Copy mode's `ln`, which hands on to `cp`, and the `cp` wrap share `_orca_wrap_cp`. The marker is exported, so it reaches the real tool and every process that tool starts; install.sh's next call of the same tool, from install.sh itself, starts with it unset. A child of the real tool that runs the same name by PATH skips a candidate, or exits 126 when none is left (Risks, "The marker reaches the real tool's children").
 - **The body.** It runs `"$real"`. The default is `exec "$real" "$@"`; a site that needs more passes its body as the third argument.
 - **Nothing is hard-coded.** The writer names no path and no tool, and the same rule holds whatever shims the caller's PATH has, or none. The sandbox's PATH stays `$d/bin` alone, so install.sh still reaches only the stubs, and the real HOME stays out of its reach.
 - **The writer runs no `rm`.** It uses builtins and `chmod`.

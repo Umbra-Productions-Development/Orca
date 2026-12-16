@@ -29,10 +29,12 @@ assert_status() { [ "$1" = "$2" ] || fail "${3:-exit $1, expected $2}"; }
 
 # stop_file <reason>: setup the rest of the file relies on failed (#347), so the whole file stops, not just the case.
 # The FAIL line goes to stderr: stdout may be a $(...) that dies with the file. Under run.sh, $$ in the file is the
-# anchor's pid, which is the file's group id, and the anchor is alive waiting on the test, so that id cannot have
-# been handed out again. One KILL ends the test, its subshells, anything it left and the anchor, from inside a
-# $(...) too; no .ok is written, so run.sh counts the file as a FAIL. Outside run.sh, a caller that leads its own
-# group has that group KILLed; otherwise the kill fails and exit 1 ends the shell or subshell that called it.
+# anchor's pid, which is the file's group id. That id cannot be handed out again while the group has a member, and a
+# caller inside the group is one, so the KILL stays in the file's group. It assumes such a caller: a process that left
+# the group (#354) and calls temp_dir once the anchor and the rest of the group are gone could KILL another group that
+# was handed the id. No test does that. One KILL ends the test, its subshells, anything it left and the anchor, from
+# inside a $(...) too; no .ok is written, so run.sh counts the file as a FAIL. Outside run.sh, a caller that leads its
+# own group has that group KILLed; otherwise the kill fails and exit 1 ends the shell or subshell that called it.
 # Builtins only: the temp-safety fixtures run it with a PATH of stubs alone.
 stop_file() {
   printf '  FAIL: %s; stopping this test file\n' "$1" >&2
@@ -59,9 +61,10 @@ temp_dir() {
 # absolute entry's executable regular file, once (-ef drops /bin/rm beside /usr/bin/rm). The stub counts its own
 # entries in the exported _orca_wrap_<name> and execs the next candidate each time, so a shim that runs the stub
 # again moves it on, and with none left it exits 126 with a line saying so: a loop ends in a loud failure. With no
-# candidate at all it exits 127. The marker lives only in the stub's process and what it execs. <body> runs
-# "$real", the candidate picked (default: exec "$real" "$@"). <name> keys the marker, so a name that is not a
-# shell name is refused: the line on stderr, nothing written, status 1. Each candidate is written inside '...'
+# candidate at all it exits 127. The marker is exported, so it reaches the real tool and every process it starts too:
+# a child that runs the same <name> by PATH skips a candidate, or exits 126 when none is left (design.md Risks).
+# <body> runs "$real", the candidate picked (default: exec "$real" "$@"). <name> keys the marker, so a name that is
+# not a shell name is refused: the line on stderr, nothing written, status 1. Each candidate is written inside '...'
 # with each ' as '\'', so any path is one word. Builtins only, apart from chmod; it names no path and no tool.
 wrap_at() {
   local _wrap_at_f=$1 _wrap_at_n=$2 _wrap_at_b _wrap_at_p _wrap_at_e _wrap_at_c _wrap_at_s _wrap_at_q _wrap_at_r
