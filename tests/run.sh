@@ -37,8 +37,11 @@ printf '%s\n' "$ORCA_TEST_TOKEN" > "$root/.orca-test-dir" || { echo "run.sh: can
 # keep_root: safe_rm refused a dir of this run, or a file's dir could not be marked, so nothing here is deleted.
 # Say so and exit 1.
 keep_root() { echo "run.sh: kept $root" >&2; exit 1; }
-# There is no EXIT trap. The root goes in exactly two places, the normal end and on_signal, once no file is running,
-# so nothing is ever deleted under a file that may still run. Any other end of run.sh keeps the root in TMPDIR.
+# There is no EXIT trap. The root goes in exactly two places, the normal end and on_signal. Those and each file's own
+# delete come only after wait %% has reaped the file's anchor, and the anchor ends only by a KILL of its whole group,
+# its own or run.sh's, or before it runs the file. So nothing is deleted under a file that still runs, unless the
+# anchor alone gets a KILL, or a signal it does not trap, from outside run.sh (the OOM killer, for one): its test then
+# runs on while its dir goes (design.md Risks). Any other end of run.sh keeps the root in TMPDIR.
 #
 # Signals. A signal reaches the running file's group only when sent there: a tool killing this command sends TERM to
 # run.sh's pid or group, and a closing terminal's HUP and Ctrl-C's INT go to the foreground group. So run.sh traps

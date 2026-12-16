@@ -153,7 +153,7 @@ Each stub that hands a call on to a real tool and runs on a PATH of stubs, in in
 
 ### Requirement: run.sh deletes its root in exactly two places
 
-`tests/run.sh` SHALL have no EXIT trap. It SHALL delete its root through `safe_rm` only at the normal end and in the signal handler after the running file's group is gone.
+`tests/run.sh` SHALL have no EXIT trap. It SHALL delete its root through `safe_rm` only at the normal end and in the signal handler after it has KILLed the running file's group and `wait %%` has reaped the file's anchor.
 
 #### Scenario: a refused root delete on a signal
 - **WHEN** run.sh receives TERM while a file runs, and its root's marker holds another token
@@ -236,6 +236,7 @@ Each `tests/*.test.sh` SHALL have `[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$
 - **Out of scope:**
   - A process that starts its own process group or session survives the stop: `orca-lc gate`'s own `set -m` group (`bin/orca-lc:159`) and `setsid` (`gate.test.sh:59`). #354 owns it.
   - A run.sh ended by an unlisted signal or by KILL keeps its root in TMPDIR.
+  - A KILL, or a signal the anchor does not trap, sent to a file's anchor alone from outside run.sh (the OOM killer, for one): its test runs on and run.sh deletes the file's dir under it. Closing it takes a poll and a kept pid, which this change rules out (design.md Risks).
   - `testFiles`, the filter in `orca-lc test-affected` itself: #301.
   - gate.test.sh's `signal_gate` (:57-66), which signals through a saved pid: #351. In gate.test.sh this change touches only :28, which makes `HERDR_STUB` with `temp_dir`, and the guard line.
   - temp-safety case 6's bounded waits, its signal to run.sh's pid and its overrun KILL: #352. They stay as they are here.
