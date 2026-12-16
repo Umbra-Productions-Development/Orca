@@ -45,8 +45,9 @@ keep_root() { echo "run.sh: kept $root" >&2; exit 1; }
 #
 # Signals. A signal reaches the running file's group only when sent there: a tool killing this command sends TERM to
 # run.sh's pid or group, and a closing terminal's HUP and Ctrl-C's INT go to the foreground group. So run.sh traps
-# each catchable signal whose default ends a script, and on_signal stops the file itself. It ignores the 19 first, so
-# a repeat cannot run it twice. It signals the file only through the job table: %% names the file's anchor from its
+# the 19 signals in sigs, and on_signal stops the file itself. Not every catchable signal whose default ends a script
+# is listed: IO, PWR, STKFLT and the real-time signals end run.sh with the root kept. on_signal ignores the 19 first,
+# so a repeat cannot run it twice. It signals the file only through the job table: %% names the file's anchor from its
 # start until run.sh's wait %% for it returns, and while the anchor is alive it holds its group id, which therefore
 # cannot be handed out again; after that wait, %% is "no such job" and nothing is sent. run.sh starts no other job.
 # A KILL cannot be caught, blocked or ignored, so the wait after it returns once the anchor is dead. Then the root
