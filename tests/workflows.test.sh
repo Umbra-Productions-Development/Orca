@@ -2,6 +2,7 @@
 # `# vX.Y.Z` release comment, since a tag can be moved to other code and a commit cannot. Local actions
 # (./…) and docker:// are exempt. A line scan, not a YAML parser: it catches unpinned refs as workflows
 # are written, not YAML written to evade it, which review on the PR covers (design.md "Known limits").
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 shopt -s nullglob
 
 # A pinned value: owner/repo[/path]@<40-hex sha> followed by a # vMAJOR.MINOR.PATCH comment naming the
@@ -199,7 +200,7 @@ pinned "'actions/checkout@$sha' # v4.4.0" || fail "matcher rejects a single-quot
 #    it fails keys it cannot read and a quoted string not closed on its line; and it passes the same
 #    forms pinned in block style, and every line that only mentions uses (in a quoted value, a plain
 #    scalar with an apostrophe, a comment or a block scalar's content)
-d=$(mktemp -d)
+temp_dir d
 cat > "$d/bad.yml" <<EOF
 steps:
   - {uses: actions/cache@v3}
