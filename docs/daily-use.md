@@ -110,7 +110,7 @@ Apply fixes the findings. When the user approves, the review is posted to the PR
 
 - `git push` is refused by the hook unless the gate mark matches the tree. `git merge` is always refused: PRs merge on GitHub.
 - Push, PR creation and tracker writes happen only when the user asks for them in that turn.
-- After the PR merges: `orca-lc worktree down ABC-12` runs `stackDown`, closes the herdr workspace, removes the worktree and the local branch.
+- After the PR merges: `orca-lc worktree down ABC-12` runs `stackDown`, closes the herdr workspace, removes the worktree and the local branch. It stops and changes nothing when the worktree is on a detached HEAD (a rebase or bisect in progress); `--force` tears down anyway and keeps the branches. When `stackDown` fails it stops too, keeping the worktree so `stackDown` can rerun from it; `--ignore-stack-failure` tears down anyway and names the `stackDown` command to run by hand. When git cannot remove the worktree (a locked one, say), `down` says the worktree is kept, leaves the local branch, and exits non-zero; fix the cause and rerun it.
 
 ## Talking between sessions
 
