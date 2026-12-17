@@ -1,9 +1,10 @@
 # Shared helpers for tests/*.test.sh. Sourced by tests/run.sh; needs only bash, git and jq.
 # Clear the calling session's ORCA_* and HERDR_* variables (ORCA_TICKET, ORCA_ROLE, HERDR_SOCKET_PATH...),
-# so the suite gives the same result from any tab (#302). The ORCA_TEST_* variables run.sh sets for this file stay
-# (ORCA_TEST_TMP, and ORCA_TEST_REAL_HOME, ORCA_TEST_ROOT and ORCA_TEST_TOKEN, which safe_rm checks against).
+# so the suite gives the same result from any tab (#302). The suite's own ORCA_TEST_* variables stay:
+# run.sh sets them for this file (ORCA_TEST_TMP, and ORCA_TEST_REAL_HOME, ORCA_TEST_ROOT and ORCA_TEST_TOKEN, which
+# safe_rm checks against).
 for v in $(compgen -e); do
-  case $v in ORCA_TEST_TMP|ORCA_TEST_REAL_HOME|ORCA_TEST_ROOT|ORCA_TEST_TOKEN) ;; ORCA_*|HERDR_*) unset "$v" ;; esac
+  case $v in ORCA_TEST_*) ;; ORCA_*|HERDR_*) unset "$v" ;; esac
 done; unset v
 ORCA_SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export PATH="$ORCA_SRC/bin:$PATH" HERDR_ENV=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
