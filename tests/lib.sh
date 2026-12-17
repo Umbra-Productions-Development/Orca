@@ -1,8 +1,14 @@
 # Shared helpers for tests/*.test.sh. Sourced by tests/run.sh; needs only bash, git and jq.
+# Clear the calling session's ORCA_* and HERDR_* variables (ORCA_TICKET, ORCA_ROLE, HERDR_SOCKET_PATH...),
+# so the suite gives the same result from any tab (#302). The ORCA_TEST_* variables run.sh sets for this file stay
+# (ORCA_TEST_TMP, and ORCA_TEST_REAL_HOME, ORCA_TEST_ROOT and ORCA_TEST_TOKEN, which safe_rm checks against).
+for v in $(compgen -e); do
+  case $v in ORCA_TEST_TMP|ORCA_TEST_REAL_HOME|ORCA_TEST_ROOT|ORCA_TEST_TOKEN) ;; ORCA_*|HERDR_*) unset "$v" ;; esac
+done; unset v
 ORCA_SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export PATH="$ORCA_SRC/bin:$PATH" HERDR_ENV=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-unset ORCA_ROLE HERDR_PANE_ID HERDR_WORKSPACE_ID HERDR_TAB_ID CLAUDE_SESSION_ID
+unset CLAUDE_SESSION_ID
 # Every mktemp lands under the dir run.sh hands in, which holds only the run's marker and goes through safe_rm
 # after the file. HOME sits there too, as SANDBOX_HOME (the test-owned name for it), so nothing reads or writes ~.
 # CLAUDE_CONFIG_DIR would outrank HOME for Claude Code's config.
