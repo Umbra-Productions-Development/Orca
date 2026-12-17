@@ -238,7 +238,7 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 # state dir. Generic parents (~/.local, ~/.local/state, <cfg> itself) are not: other programs write there. Both sides
 # are compared as norm compares spellings, resolving the deepest part of the path that exists. The one definition of
 # Orca's directory: mkparents, the manifest rewrite and uninstall's directory pass all call it.
-pnorm() { local p=$1 tail= r
+pnorm() { local p=$1 tail='' r
   while [ ${#p} -gt 1 ] && [ "${p%/}" != "$p" ]; do p=${p%/}; done
   while [ ! -d "$p" ] && [ "$p" != / ] && [ "$p" != . ]; do tail=/$(basename "$p")$tail; p=$(dirname "$p"); done
   r=$(norm "$p"); [ "$r" != / ] || r=; printf '%s%s\n' "$r" "$tail"; }
