@@ -2,35 +2,27 @@
 
 This is how one ticket goes from "picked up" to "merged" with Orca, and what each piece does along the way. The rules themselves live in [the `orca` skill](../skills/orca/SKILL.md); this page is the walkthrough.
 
-## Setup, once per machine
+## Setup
 
-Two checkouts of Orca:
+[Getting started](getting-started.md) covers the prerequisites, installing Orca and adopting a project with `orca-lc init`; every config key is in the [configuration reference](configuration.md). `.orca/` holds the config and the state shared by every session of the project: handoffs, inbox, ticket owners, discoveries. It is never committed.
+
+Everything runs inside herdr: sessions find each other, message each other and open tabs through it.
+
+### If you also develop Orca
+
+Keep two checkouts of Orca, so that switching branches while developing it never changes the tools ongoing work depends on:
 
 | Checkout | Branch | Used for |
 |---|---|---|
 | `Orca` | `main` and feature branches | Developing Orca |
 | `Orca-stable` (a `git worktree` of the same clone) | `stable` | The install everyday work runs on |
 
-`install.sh` runs from `Orca-stable` only. It links `orca-lc`, the hooks, the skills and the agents from wherever it runs, so switching branches in the development checkout never changes the tools that ongoing work depends on. To take a new release: `git pull` on `stable` in `Orca-stable`, then `./install.sh` again. On Git Bash without Developer Mode, install copies instead of linking and says so; there the rerun after every pull is what updates the copies. An install made from another Orca checkout stops install and changes nothing; run `./install.sh --force` from `Orca-stable` to move it there. To remove Orca: `./install.sh --uninstall` from `Orca-stable`; it lists every path it leaves in place and exits 1 when it leaves any.
+`install.sh` runs from `Orca-stable` only: it links `orca-lc`, the hooks, the skills and the agents from wherever it runs. To take a new release: `git pull` on `stable` in `Orca-stable`, then `./install.sh` again. On Git Bash without Developer Mode, install copies instead of linking and says so; there the rerun after every pull is what updates the copies. An install made from another Orca checkout stops install and changes nothing; run `./install.sh --force` from `Orca-stable` to move it there. To remove Orca: `./install.sh --uninstall` from `Orca-stable`; it lists every path it leaves in place and exits 1 when it leaves any.
 
 ```bash
 git -C Orca worktree add --track -b stable ../Orca-stable origin/stable
 cd ../Orca-stable && ./install.sh
 ```
-
-Everything runs inside herdr: sessions find each other, message each other and open tabs through it.
-
-## Setup, once per project
-
-In the project's main checkout:
-
-```bash
-orca-lc init
-```
-
-`init` asks for each key with a value it detected from the repository (Enter accepts, `-` leaves it empty), shows the config, and writes it after you confirm; it also adds `.orca` to `.gitignore`. `--yes` accepts every proposal. Run it again to edit the config. Check at least `gate`, `ticketPattern` and `baseBranch`. Add `ports`, `stackUp` and `stackDown` if each ticket needs its own running stack (app server, database); `examples/stack/` has docker compose scripts to copy for them. Add `applyChecks` / `reviewChecks` for checks specific to the project, such as a UI review or a browser check. Every key is in the README.
-
-`.orca/` holds the config and the state shared by every session of the project: handoffs, inbox, ticket owners, discoveries. It is never committed.
 
 ## One ticket, start to finish
 
