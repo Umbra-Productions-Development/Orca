@@ -42,13 +42,18 @@ rt 3 three.test.sh
 assert_status "$st" 0 "three cases: $out"
 assert_eq "$(grep -E '^(-- |body |fails=)' <<<"$out")" "$(printf '%s\n' '-- s' 'body s' '-- f1' 'body f1' '-- f2' 'body f2' 'fails=3')" "three cases: order and failure sum"
 
-# Inside one file, cases run in parallel: an earlier case waits for a marker a later case writes. Run one at a
-# time (or with lib.sh falling back to one job), the earlier case would time out.
+# Inside one file, cases run in parallel: an earlier case blocks on a fifo until a later case writes a mark into
+# it. Run one at a time (or with lib.sh falling back to one job), the runner stops for w through wait, which here
+# closes the fifo's last write end first, so w reads EOF, fails and ends: no hang, and no timer.
 cat > "$ft/par.test.sh" <<'EOF'
-. "$RT/wait_for.sh"
-w() { if wait_for "$RT/par.mark"; then echo "w saw mark"; else fail "w timed out"; fi; }
-m() { : > "$RT/par.mark"; echo "m wrote mark"; }
-run_case "-- w" w; run_case "-- m" m
+mkfifo "$RT/par.fifo"
+# The runner stops for a job only through wait (Q7: no polling). Closing fd 8 first makes that stop release w.
+wait() { exec 8>&-; builtin wait "$@"; }
+w() { local l=; read -r l < "$RT/par.fifo"; if [ "$l" = mark ]; then echo "w saw mark"; else fail "w: m had not started while w ran"; fi; }
+m() { if { echo mark >&8; } 2>/dev/null; then echo "m wrote mark"; else echo "m: no writer"; fi; }
+run_case "-- w" w
+exec 8>"$RT/par.fifo"   # returns once w has opened the read end
+run_case "-- m" m
 EOF
 rt 2 par.test.sh
 assert_status "$st" 0 "cases in parallel: $out"
