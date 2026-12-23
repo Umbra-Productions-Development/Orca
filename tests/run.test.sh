@@ -1,9 +1,11 @@
 # tests/run.sh and lib.sh's case runner (#340): files and cases run in parallel, print whole and in order, and
 # every failure reaches the summary and the exit status. Each check runs the real run.sh as a child on small fake
-# test files under $TMPDIR; run.sh loads lib.sh into each of them as it does for any test file.
+# test files in a temp dir; run.sh loads lib.sh into each of them as it does for any test file. Each check writes
+# its own markers, under names no other check uses, into one temp dir made for this run, so nothing is deleted.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 
-ft=$TMPDIR/fake; mkdir -p "$ft"
-export RT=$TMPDIR/rt; mkdir -p "$RT"
+temp_dir ft
+temp_dir RT; export RT
 # rt <jobs> <file…>: run.sh on the named fake files; sets out (stdout and stderr) and st.
 rt() { local j=$1; shift; out=$(cd "$ft" && ORCA_TEST_JOBS=$j "$ORCA_SRC/tests/run.sh" "$@" 2>&1); st=$?; }
 # wait_for <file>: up to 10 s for a marker another job writes. The fake files run in a child run.sh and cannot
@@ -48,7 +50,7 @@ w() { if wait_for "$RT/par.mark"; then echo "w saw mark"; else fail "w timed out
 m() { : > "$RT/par.mark"; echo "m wrote mark"; }
 run_case "-- w" w; run_case "-- m" m
 EOF
-rm -f "$RT/par.mark"; rt 2 par.test.sh
+rt 2 par.test.sh
 assert_status "$st" 0 "cases in parallel: $out"
 assert_eq "$out" "$(printf '%s\n' '== par.test.sh' '-- w' 'w saw mark' '-- m' 'm wrote mark' '1/1 test files passed')" "cases in parallel: the earlier case saw the later one's mark"
 
@@ -57,19 +59,19 @@ cat > "$ft/seq.test.sh" <<'EOF'
 c() { echo "start $1" >> "$RT/seq"; sleep 0.2; echo "end $1" >> "$RT/seq"; }
 run_case "-- a" c a; run_case "-- b" c b; run_case "-- c" c c
 EOF
-rm -f "$RT/seq"; rt 1 seq.test.sh
+rt 1 seq.test.sh
 assert_status "$st" 0 "jobs=1 cases: $out"
 assert_eq "$(cat "$RT/seq")" "$(printf '%s\n' 'start a' 'end a' 'start b' 'end b' 'start c' 'end c')" "jobs=1: cases one at a time"
 printf 'echo "start x" >> "$RT/fseq"; sleep 0.3; echo "end x" >> "$RT/fseq"\n' > "$ft/x.test.sh"
 printf 'echo "start y" >> "$RT/fseq"; sleep 0.3; echo "end y" >> "$RT/fseq"\n' > "$ft/y.test.sh"
-rm -f "$RT/fseq"; rt 1 x.test.sh y.test.sh
+rt 1 x.test.sh y.test.sh
 assert_status "$st" 0 "jobs=1 files: $out"
 assert_eq "$(cat "$RT/fseq")" "$(printf '%s\n' 'start x' 'end x' 'start y' 'end y')" "jobs=1: files one at a time"
 
 # An invalid ORCA_TEST_JOBS stops run.sh before any file runs.
 printf ': > "$RT/ran"\n' > "$ft/mark.test.sh"
 for v in 0 abc; do
-  rm -f "$RT/ran"; rt "$v" mark.test.sh
+  rt "$v" mark.test.sh
   assert_status "$st" 1 "ORCA_TEST_JOBS=$v: exit 1"
   assert_eq "$out" "run.sh: ORCA_TEST_JOBS must be a positive integer, got '$v'" "ORCA_TEST_JOBS=$v: the message only"
   [ ! -e "$RT/ran" ] || fail "ORCA_TEST_JOBS=$v: a file ran"
