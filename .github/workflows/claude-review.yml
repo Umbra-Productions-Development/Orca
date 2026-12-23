@@ -11,10 +11,6 @@ on:
   issue_comment:
     types: [created]
 
-concurrency:
-  group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
 jobs:
   review:
     if: >
@@ -26,6 +22,11 @@ jobs:
        github.event.issue.pull_request &&
        startsWith(github.event.comment.body, '@claude review') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+    # Job-level, so it applies only to runs that pass the if above: an ordinary comment
+    # (or the review's own summary comment) cannot cancel a review in progress.
+    concurrency:
+      group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -36,10 +37,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          ref: refs/pull/${{ github.event.pull_request.number || github.event.issue.number }}/head
           fetch-depth: 0
 
       # Orca's review passes and orca-lc come from the stable branch, never from the PR,
-      # so a pull request cannot change the tools that review it.
+      # so a pull request cannot change the tools that review it. The agents go to
+      # $HOME/.claude/agents: the action resets the checkout's .claude/ to the base branch.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: stable
@@ -50,9 +53,9 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
         run: |
           echo "$GITHUB_WORKSPACE/.orca-stable/bin" >> "$GITHUB_PATH"
-          mkdir -p .claude/agents
+          mkdir -p "$HOME/.claude/agents"
           for a in orca-spec orca-standards orca-complexity; do
-            cp ".orca-stable/agents/$a.md" ".claude/agents/$a.md"
+            cp ".orca-stable/agents/$a.md" "$HOME/.claude/agents/$a.md"
           done
           git fetch --quiet origin "$BASE_REF"
           echo "ORCA_BASE=origin/$BASE_REF" >> "$GITHUB_ENV"
@@ -73,7 +76,7 @@ jobs:
             PR NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
 
             Review this pull request. The PR branch is checked out in the working directory.
-            Read AGENTS.md and README.md first: they hold this repo's rules.
+            Read README.md and PROJECT_PLAN.md first: they hold this repo's rules.
 
             First run Orca's three review passes as subagents, in parallel: orca-spec,
             orca-standards and orca-complexity. Give each one:
