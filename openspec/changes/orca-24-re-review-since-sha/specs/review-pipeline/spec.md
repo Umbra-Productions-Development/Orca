@@ -2,7 +2,7 @@
 
 ### Requirement: Tiered findings file
 
-The review session SHALL write `<gitdir>/orca-findings.md` with a header naming branch, reviewed sha and base, followed by a `Kind: code` line, a `Reviewed: <full sha of HEAD>` line and a `Since:` line; then a passes table with every pass and check and its result or `skipped` and why; in a review that had an earlier code review, a `## Earlier findings` section; then findings grouped as **Blocker**, **Should fix** and **Suggestion**, an empty tier reading `none`. Proposal review SHALL write `Kind: proposal` under its own title.
+The review session SHALL write `<gitdir>/orca-findings.md` with a header naming branch, reviewed sha and base, followed, in a code review, by a `Kind: code` line, a `Reviewed: <full sha of HEAD>` line and a `Since:` line; then a passes table with every pass and check and its result or `skipped` and why; in a review that had an earlier code review, a `## Earlier findings` section; then findings grouped as **Blocker**, **Should fix** and **Suggestion**, an empty tier reading `none`. Proposal review SHALL write `Kind: proposal` under its own title.
 
 #### Scenario: Findings file shape
 - **WHEN** a review finishes
