@@ -1,5 +1,6 @@
 # docs/configuration.md documents every config key (#20): its table names exactly the top-level keys of
 # orca.example.json, and every key bin/orca-lc or a hook reads from .orca/config.json is in it.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 doc="$ORCA_SRC/docs/configuration.md"
 # First cell of each table row under "## Keys", every backticked key in it, reduced to its top level (claude.mcp -> claude).
 ref=$(awk '/^## /{on = ($0 == "## Keys")} on && /^\| `/' "$doc" | cut -d'|' -f2 | grep -oE '`[A-Za-z][A-Za-z0-9.]*`' | tr -d '`' | cut -d. -f1 | sort -u)
