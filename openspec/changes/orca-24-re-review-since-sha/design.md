@@ -41,7 +41,7 @@ After the passes and verifier report and before reconcile, the session gives eac
 - `still open` — the code still shows the claim.
 - `no longer applicable` — the code it pointed at is gone or was rewritten so the claim no longer has a subject.
 
-Answers are looked for in the review handoff, the commit bodies in `<since>..HEAD`, and the PR's review threads when a PR exists. An answer is a hint; the status is set from the code, and a `Fixed in` the code does not show is `still open`.
+Answers are looked for in the review handoff, the commit bodies in `<since>..HEAD` (in the fallback, where the old sha may be gone, the commits since the merge-base with the base), and the PR's review threads when a PR exists. An answer is a hint; the status is set from the code, and a `Fixed in` the code does not show is `still open`.
 
 Each `still open` finding is carried into this round's findings at its earlier tier, citing `earlier review` as a source, and goes through reconcile with the new findings (a new finding at the same place with the same root cause merges into it). The verdict therefore counts it.
 
@@ -75,6 +75,7 @@ The `review-pipeline` capability exists only in the ORCA-3 change (`openspec/cha
 - A Should fix or Suggestion answered `Keeping it` is `resolved (kept: <reason>)`, a Blocker stays `still open`; answers are read from the handoff, commit bodies since the sha and PR threads when a PR exists, and every status is checked against the code — user (Q6, recommended, accepted).
 - A findings file whose title names another branch is treated as a first review, since `orca-lc stack add` puts every branch of a stack in one worktree and so one findings file; a per-branch findings file is left as a possible follow-up — PR #335 review (Excalimbito), Should fix.
 - Kept answers carry forward: the earlier findings include the earlier file's `resolved (kept: …)` entries, and a new finding matching a kept one is dropped unless it is a Blocker — PR #335 review (Excalimbito), Should fix.
+- In the fallback, answers in commit bodies are looked up in the commits since the merge-base with the base, since `<since>..HEAD` has no since sha there — PR #335 review (Excalimbito), Suggestion.
 - The findings header and the report to the orchestrator cite `Since:` — user (confirmed read-back).
 - Prose-only change to the skill, the review and default pass agents and `docs/daily-use.md`, with a `review-pipeline` spec delta and no new tests; verified by a manual two-round review on Linux — user (Q7, recommended, accepted).
 
