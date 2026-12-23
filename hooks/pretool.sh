@@ -659,15 +659,18 @@ case "$tool" in
       froot=$(orca_root "$anc")
       [ -n "$froot" ] || return 0
       glob=$(jq -r '.testGlob // empty' "$froot/.orca/config.json")
-      # Case-insensitive fs (m's case-swapped spelling is the same file): match ignoring case; '.' guards a trailing newline.
+      [ -n "$glob" ] || return 0
+      # Case-insensitive fs (m's case-swapped spelling differs from m and is the same file): match ignoring case.
       # Only the part below the repo root is swapped, so a case-sensitive mount point above it (WSL /mnt/c) cannot fail the probe.
+      # The `*)` branch: m not spelled under git's toplevel (drive-letter case, say), so all of m is swapped.
+      # '.' guards a trailing newline against $(...).
       grep_flags=-qE
       if [ -e "$m" ]; then
         s=$(printf '%s.' "${m#"$froot"}" | LC_ALL=C tr a-zA-Z A-Za-z)
         case "$m" in "$froot"/*) s=$froot${s%.};; *) s=${s%.};; esac
-        if [ "$s" -ef "$m" ]; then grep_flags=-qiE; fi
+        if [ "$s" != "$m" ] && [ "$s" -ef "$m" ]; then grep_flags=-qiE; fi
       fi
-      if [ -n "$glob" ] && grep "$grep_flags" "$glob" <<<"$m" && [ ! -f "$(git -C "$anc" rev-parse --absolute-git-dir)/orca-allow-test-edits" ]; then
+      if grep "$grep_flags" "$glob" <<<"$m" && [ ! -f "$(git -C "$anc" rev-parse --absolute-git-dir)/orca-allow-test-edits" ]; then
         block "test file edit blocked. Fixing code must not weaken its checks. If the test itself is wrong or a scenario is missing, run 'orca-lc test-lock on' in the worktree that holds the file and say why in the commit body"
       fi
     }

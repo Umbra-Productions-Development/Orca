@@ -17,3 +17,8 @@
 - [x] 4.2 `design.md` Risks and README's `testGlob` row: limit the mixed-case-sensitivity risk to directories inside the repo.
 - [x] 4.3 `tests/pretool-edit-lock.test.sh`: print a SKIP line when the case-insensitive cases skip (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [x] 4.4 Task 1.1 wording matches the code's `grep_flags=-qE` / `-qiE`.
+
+## 5. PR #324 local review
+
+- [x] 5.1 `hooks/pretool.sh`: probe only when `testGlob` is set; `-qiE` only when the swapped spelling differs from `m`; the comment says when the `*)` branch runs. `design.md` "The match" follows.
+- [ ] 5.2 `proposal.md` "What Changes": the swap is below the repo root, and the case-sensitive case runs where the case-insensitive ones skip.
