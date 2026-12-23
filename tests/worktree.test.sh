@@ -163,6 +163,7 @@ elif ln -s "$r/README" "$d/probe-f" 2>/dev/null && [ -L "$d/probe-f" ]; then fai
 else links=0; echo "  SKIP: ln -s copies here (no native symlinks); stackDown-failure link assert skipped"; fi
 out=$(cd "$r" && orca-lc worktree down F-1 --force 2>&1); assert_status $? 1 "down with a failing stackDown: $out"
 assert_contains "$out" "down-ran"; assert_contains "$out" "stackDown failed"; assert_contains "$out" "--ignore-stack-failure"
+assert_contains "$out" "orca-lc worktree down F-1 --force --ignore-stack-failure"
 assert_not_contains "$out" "torn down"
 [ -d "$d/F-1" ] || fail "worktree removed though stackDown failed"
 [ -e "$d/F-1/.orca" ] || fail ".orca removed though stackDown failed"
