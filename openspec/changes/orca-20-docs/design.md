@@ -34,7 +34,7 @@ Twelve entries, each: message as printed, cause, fix:
 4. A session blocked at startup ("orca-lc: <name> is waiting at a prompt in tab '<tab>' (pane <p>): … Answer it there, then rerun this command.").
 5. herdr has not reported a session id ("herdr has not reported a session id for <name> yet; …"; `herdr integration install claude`, or rerun).
 6. `role start` refuses on memory ("only <n> MB of memory available, under minFreeMemMb <min>. …"; retire an idle session or lower `minFreeMemMb`).
-7. Ports clash (`portScheme` modulo collision between two tickets; change `slots`/`step` or `base`).
+7. Ports clash (`portScheme` modulo collision between two tickets: edit one worktree's `.env.local`, or a larger `slots`; neighbours overlap when `ports` outnumbers `step`: raise `step`).
 8. `gh` uses the wrong account (direnv `.envrc` token not loaded; `direnv exec <repo> gh …`).
 9. `git merge` blocked.
 10. Test file edit blocked.
@@ -69,6 +69,7 @@ Twelve entries, each: message as printed, cause, fix:
 - getting-started clones with `-b stable`; the README clone line changes to match — user (round 2 Q2, recommended, accepted).
 - Troubleshooting has eleven entries: the nine of round 1 plus gate timeout and the `minFreeMemMb` refusal; messages quoted from current main — user (round 2 Q3, recommended, accepted).
 - Prerequisites add `herdr integration install claude`, and troubleshooting a twelfth entry for `herdr has not reported a session id`: `role start` reads the session id herdr learns from that integration's hook — Excalimbito's review of PR #283 (should fix), confirmed against `session_id` in `bin/orca-lc` and herdr 0.9.5.
+- The ports-clash fix names `.env.local` and `slots` only, since `step` and `base` leave two tickets in the same slot; `step` is the fix for neighbours overlapping — Excalimbito's review of PR #283 (should fix), checked against `ports_for` in `bin/orca-lc`.
 - By-hand adoption stays, in a few lines, warning that the example holds samples, not defaults — user (round 2 Q4, recommended, accepted).
 - Config table has a one-line "What"; `claude.mcp`, `leakCheck`, `reviewExcludes`, `skipDefaultPasses` and `testGlob` get a short section below it — user (round 2 Q5, recommended, accepted).
 
