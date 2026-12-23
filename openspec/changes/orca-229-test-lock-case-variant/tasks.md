@@ -1,6 +1,6 @@
 ## 1. hooks/pretool.sh
 
-- [x] 1.1 In `test_lock`, before the `testGlob` match, set the case flag per design.md "The match": `-i` when `m` exists and its `tr a-zA-Z A-Za-z` spelling is `-ef` the same file (trailing-newline sentinel kept), else none. Match `testGlob` with `grep -qE`, or `grep -qiE` once the probe passes (6.1 limits it to the part below the repo root). Add a one-line comment saying why.
+- [x] 1.1 In `test_lock`, before the `testGlob` match, set the case flag per design.md "The match": `-i` when `m` exists and its `tr a-zA-Z A-Za-z` spelling is `-ef` the same file (trailing-newline sentinel kept), else none. Match `testGlob` with `grep -qE`, or `grep -qiE` once the probe passes (6.1 limits it to the part below the repo root). Add a one-line comment saying why (superseded: 7.1 sets the comment, with no length).
 
 ## 2. Docs
 
@@ -25,7 +25,7 @@
 
 ## 6. PR #324 local review, round 2
 
-- [x] 6.1 `hooks/pretool.sh`: ignore case only below the repo root; the root keeps the case-sensitive match. The root is normalised through `abspath`, so `m` (`/c/...` on Git Bash) and the root share one spelling, and the probe strips the root only where `m` lies under it. One-line comment.
+- [x] 6.1 `hooks/pretool.sh`: ignore case only below the repo root; the root keeps the case-sensitive match. The root is normalised through `abspath`, so `m` (`/c/...` on Git Bash) and the root share one spelling, and the probe strips the root only where `m` lies under it. One-line comment (superseded: 7.1 sets the comment, with no length).
 - [x] 6.2 `tests/pretool-edit-lock.test.sh`: a repo under a `Tests` directory with glob `[/\\]tests[/\\]`: an existing non-test file is allowed, and on a case-insensitive filesystem `TESTS/a.sh` is still blocked (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [x] 6.3 `design.md` "The match" and Risks, README's `testGlob` row, task 1.1 and the proposal's What Changes wording follow 6.1.
 
@@ -34,3 +34,7 @@
 - [x] 7.1 `hooks/pretool.sh`: after the case-sensitive match of `m`, once the probe passes, match ignoring case only the part below the repo root (from its leading `/`), for every glob; drop the whole-path branch and the root probe. Flat block, a comment on why only that part, and one on the `.` sentinel.
 - [x] 7.2 `tests/pretool-edit-lock.test.sh`: a repo under a `Tests` directory with glob `[/\\]tests[/\\].*\.sh$`: an existing `src/a.sh` is allowed on every filesystem; the repos' setup sits together before their asserts (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [x] 7.3 `design.md` "The match" step 3, Risks and "Tests", README's `testGlob` row, the proposal's Impact, and tasks 4.4 and 5.1 follow 7.1.
+
+## 8. PR #324 local review, round 4
+
+- [x] 8.1 Tasks 1.1 and 6.1 note that 7.1 supersedes their one-line comment.
