@@ -27,3 +27,10 @@
 - [x] 5.3 The failing-stackDown case asserts a `linkPaths` link is kept, so the assertion fails if `down` drops links before `stackDown`.
 - [x] 5.4 The empty `--head` regex also catches `--head` logged as the last argument.
 - [x] 5.5 The failing-stackDown case asserts the retry hint repeats the flags given.
+
+## 6. Review fixes (local review, round 1)
+
+- [x] 6.1 The `stackDown` and removal retry hints repeat each flag once, however often it was given.
+- [x] 6.2 `tests/worktree.test.sh`: `detached()` takes the repo, the worktree directory and the ticket as arguments.
+- [x] 6.3 `tests/worktree.test.sh`: the empty `--head` regex carries a comment on the stub log line it reads.
+- [x] 6.4 `tests/worktree.test.sh`: the detached-HEAD case H-2 asserts `refs/heads/h-2/work` survives.
