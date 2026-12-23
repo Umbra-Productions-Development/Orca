@@ -78,7 +78,7 @@ for v in 0 abc; do
 done
 
 # A file that starts cases and never calls cases_done still has their failures counted (run.sh calls it).
-printf 'f() { sleep 0.5; fail late; }\nrun_case "-- late" f\n' > "$ft/nodone.test.sh"
+printf 'f() { fail late; }\nrun_case "-- late" f\n' > "$ft/nodone.test.sh"
 rt 2 nodone.test.sh
 assert_status "$st" 1 "no cases_done: exit 1"
 assert_contains "$out" "FAIL: late"
