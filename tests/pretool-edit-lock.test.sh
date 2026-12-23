@@ -24,6 +24,12 @@ edit "$plain" Edit "$plain/tests/a.test.sh"; assert_status $st 0 "outside an Orc
 base=$(new_repo '{"project":"proj","gate":"true","testGlob":"\\.test\\.sh$"}')
 dir=$(new_repo '{"project":"proj","gate":"true","testGlob":"[/\\\\]tests[/\\\\]"}')
 mkdir -p "$base/src" "$dir/tests"; : > "$base/src/a.test.sh"; : > "$dir/tests/a.sh"
+# A repo under a Tests directory: case is ignored only below the repo root, so the root's Tests never matches the glob.
+up=$(new_repo '{"project":"proj","gate":"true","testGlob":"[/\\\\]tests[/\\\\]"}')
+mkdir "${up%/*}/Tests"; mv "$up" "${up%/*}/Tests/repo"; up=${up%/*}/Tests/repo
+mkdir -p "$up/src" "$up/tests"; : > "$up/src/a.sh"; : > "$up/tests/a.sh"
+edit "$up" Edit "$up/src/a.sh"; assert_status $st 0 "repo under a Tests dir, existing non-test file: allowed"
+edit "$up" Edit "$up/tests/a.sh"; assert_status $st 2 "repo under a Tests dir, test file: blocked"
 if [ -e "$base/src/A.TEST.SH" ]; then
   for t in Edit Write MultiEdit; do
     edit "$base" "$t" "$base/src/a.TEST.sh"
@@ -33,6 +39,7 @@ if [ -e "$base/src/A.TEST.SH" ]; then
     assert_status $st 2 "$t on a case-variant test dir: blocked"
     assert_contains "$err" "test file edit blocked" "$t on a case-variant test dir: reason on stderr"
   done
+  edit "$up" Edit "$up/TESTS/a.sh"; assert_status $st 2 "repo under a Tests dir, case-variant test dir: blocked"
   (cd "$base" && orca-lc test-lock on >/dev/null); (cd "$dir" && orca-lc test-lock on >/dev/null)
   for t in Edit Write MultiEdit; do
     edit "$base" "$t" "$base/src/a.TEST.sh"; assert_status $st 0 "$t on a case-variant basename with test-lock on: allowed"

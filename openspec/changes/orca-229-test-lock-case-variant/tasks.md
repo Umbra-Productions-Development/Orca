@@ -26,5 +26,5 @@
 ## 6. PR #324 local review, round 2
 
 - [x] 6.1 `hooks/pretool.sh`: ignore case only below the repo root; the root keeps the case-sensitive match. The root is normalised through `abspath`, so `m` (`/c/...` on Git Bash) and the root share one spelling, and the probe strips the root only where `m` lies under it. One-line comment.
-- [ ] 6.2 `tests/pretool-edit-lock.test.sh`: a repo under a `Tests` directory with glob `[/\\]tests[/\\]`: an existing non-test file is allowed, and on a case-insensitive filesystem `TESTS/a.sh` is still blocked (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [x] 6.2 `tests/pretool-edit-lock.test.sh`: a repo under a `Tests` directory with glob `[/\\]tests[/\\]`: an existing non-test file is allowed, and on a case-insensitive filesystem `TESTS/a.sh` is still blocked (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [ ] 6.3 `design.md` "The match" and Risks, README's `testGlob` row, and task 1.1 follow 6.1.
