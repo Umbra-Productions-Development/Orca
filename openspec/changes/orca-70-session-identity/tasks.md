@@ -30,4 +30,4 @@
 ## 5. Local review round 2
 
 - [x] 5.1 One own-row rule (design.md "Current pane"): a row is this session's when its session id matches or its pane is `my_pane`; `cmd_name --set`'s duplicate check and `cmd_peers`'s `*` mark both use it. Case 11 in `tests/session-identity.test.sh` (test-lock on/off, reason in the commit body).
-- [ ] 5.2 Run `orca-lc gate`; it passes.
+- [x] 5.2 Run `orca-lc gate`; it passes.
