@@ -26,8 +26,8 @@ The new prefix, `orca-id-` rather than `orca-session-`, makes every old pane-key
 
 A helper `my_pane` finds the session's current pane: with `inherdr` and a session id, the `pane_id` of the agent in `herdr agent list` whose `agent_session.value` is the session id; when herdr lists none (at SessionStart herdr may not have seen the session yet; after a pane move and `/clear` herdr still shows the old session id), the `pane_id` that `herdr pane get "$HERDR_PANE_ID"` answers, which follows a move; the raw `$HERDR_PANE_ID` when that answers nothing or outside herdr. It is used by:
 
-- `cmd_name --set`: `herdr agent rename "$(my_pane)" …`, and the duplicate-name check skips the agent with this session id (or, falling back, this pane) instead of comparing with `$HERDR_PANE_ID`;
-- `cmd_peers`: the `*` mark goes on the row whose `sid` is this session id, or on the row for `my_pane` when the row has no `sid`.
+- `cmd_name --set`: `herdr agent rename "$(my_pane)" …`;
+- the own-row rule, one rule for both its users: a herdr agent row is this session's when its session id is this session's id, or its `pane_id` is `my_pane`. The pane half is what covers a pane move followed by `/clear`, where herdr still lists the row under the old session id. `cmd_name --set`'s duplicate-name check skips the own row instead of comparing with `$HERDR_PANE_ID`, and `cmd_peers` puts the `*` mark on it.
 
 The pane-id fallback is what keeps a startup rename working before herdr reports the session. The `nested_agent` guard stays as it is.
 
@@ -57,6 +57,7 @@ New `tests/session-identity.test.sh` (a test edit: `orca-lc test-lock on`, reaso
 8. **tidy**: an `orca-session-pane-x.json` in the git dir is gone after `orca-lc tidy`; an `orca-id-*.json` stays.
 9. **peers mark**: `peers` marks the row carrying this session's id, not the row on a stale `$HERDR_PANE_ID`; a row without a session id is marked by the session's current pane (added from review round 1).
 10. **moved and cleared**: after a pane move and `/clear`, herdr lists the agent under its old session id; `name --set` resolves the current pane through `herdr pane get` on the stale pane id, keeps its own name rather than counting its row as a duplicate, and renames the pane herdr resolves (added from the PR review, thread PRRT_kwDOU2Irts7IHnB4).
+11. **peers mark, moved and cleared**: in the case 10 state (herdr lists this session's row under its old session id, on the pane `herdr pane get` resolves for the stale pane id), `peers` marks that row with `*`, and no other row (added from local review round 2).
 
 `tests/lib.sh` also unsets `CLAUDE_CODE_SESSION_ID`, so a test never reads the id of the session running it. Existing tests that set identity by pane alone get a session id added, keeping what they assert: `tests/handoff.test.sh` (`as`), `tests/hook-post-read.test.sh` (`write`), `tests/role-sessions.test.sh` (the bare `name --set` and the `HERDR_PANE_ID=` calls that act as a session) and `tests/hook-commit.test.sh`. `tests/hook-session-start.test.sh` reads identity under each case's session id; its fork cases keep their meaning (the parent's identity is untouched and the copy has none).
 
@@ -77,9 +78,11 @@ The orca skill's identity line (`skills/orca/SKILL.md`, "Identity, peers, messag
 - New `tests/session-identity.test.sh`; `tests/lib.sh` unsets `CLAUDE_CODE_SESSION_ID` — user (Q7, recommended, accepted).
 - Session-id values are kept only when filename-safe; `pretool.sh` and `post-read.sh` export `CLAUDE_SESSION_ID` from their payload; existing tests that act as a session by pane alone get a session id — propose, following from Q1 and Q2.
 - `my_pane`'s fallback resolves `$HERDR_PANE_ID` through `herdr pane get` before using it raw, so a moved and cleared session does not count its own row as a duplicate name — Excalimbito, PR #341 review round 2 (thread on `bin/orca-lc` `my_pane`, Should fix).
+- `peers` marks `*` by the same own-row rule as `name --set`'s duplicate check (session id matches, or pane is `my_pane`), so the moved-and-cleared row is starred as main starred it by pane — propose, local review round 2 (Should fix on `cmd_peers` and `cmd_name`, sources orca-spec and orca-complexity), following the PR #341 review round 2 decision on `my_pane`.
 
 ## Risks
 
 - `CLAUDE_CODE_SESSION_ID` is Claude Code's environment, not a documented contract; if it disappears, hooks still carry the payload's id and herdr is the fallback.
 - A session running when this lands has no `orca-id-*` file until its next SessionStart; meanwhile its messages name its pane.
 - A subagent shares its parent's session id and so its identity, as it does today through the shared pane.
+- The own-row rule's pane half trusts `my_pane`: if `herdr pane get` on a stale `$HERDR_PANE_ID` answered another session's pane, `name --set` and `peers` would both take that row for this session's. They share the rule, so they never disagree.

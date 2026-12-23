@@ -26,3 +26,8 @@
 - [x] 4.2 `my_pane` resolves the current pane through `herdr pane get "$HERDR_PANE_ID"` before the raw variable (thread PRRT_kwDOU2Irts7IHnB4), so `name --set` after a pane move and `/clear` does not count its own row as a duplicate; case 10 in `tests/session-identity.test.sh`.
 - [x] 4.3 Thread PRRT_kwDOU2Irts7IHnB9: `hooks/session-start.sh` header no longer says /branch keeps the pane's identity; `handoff write` over a live handoff says "no identity for this session".
 - [x] 4.4 Run `orca-lc gate`; it passes.
+
+## 5. Local review round 2
+
+- [ ] 5.1 One own-row rule (design.md "Current pane"): a row is this session's when its session id matches or its pane is `my_pane`; `cmd_name --set`'s duplicate check and `cmd_peers`'s `*` mark both use it. Case 11 in `tests/session-identity.test.sh` (test-lock on/off, reason in the commit body).
+- [ ] 5.2 Run `orca-lc gate`; it passes.
