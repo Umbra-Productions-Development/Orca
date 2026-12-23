@@ -6,7 +6,7 @@ Reproduce: `ORCA_TICKET=abc-1 tests/run.sh` fails; `env -u ORCA_TICKET tests/run
 
 ## What Changes
 
-- `tests/lib.sh` clears every exported `ORCA_*` variable except the suite's own `ORCA_TEST_*` namespace (`ORCA_TEST_TMP`, which `tests/run.sh` sets, and `ORCA_TEST_JOBS` once PR #342 lands), and every exported `HERDR_*` variable, then sets `HERDR_ENV=0` as today. A new session variable is covered without editing a list. `CLAUDE_SESSION_ID` and `CLAUDE_CONFIG_DIR` stay unset by name, as today.
+- `tests/lib.sh` clears every exported `ORCA_*` variable except the suite's own `ORCA_TEST_*` namespace (`ORCA_TEST_TMP`, `ORCA_TEST_REAL_HOME`, `ORCA_TEST_ROOT` and `ORCA_TEST_TOKEN`, which `tests/run.sh` sets, and `ORCA_TEST_JOBS` once PR #342 lands), and every exported `HERDR_*` variable, then sets `HERDR_ENV=0` as today. A new session variable is covered without editing a list. `CLAUDE_SESSION_ID` and `CLAUDE_CONFIG_DIR` stay unset by name, as today.
 - New `tests/test-env.test.sh`: sources `tests/lib.sh` in a child bash with session variables, a made-up `ORCA_FOO` and a made-up `ORCA_TEST_FOO` exported, and asserts the session variables and `ORCA_FOO` are gone, `ORCA_TEST_TMP` and `ORCA_TEST_FOO` are kept, and `HERDR_ENV=0`.
 - README's test paragraph says the suite clears the calling session's `ORCA_*` and `HERDR_*` variables, so it gives the same result from any tab.
 

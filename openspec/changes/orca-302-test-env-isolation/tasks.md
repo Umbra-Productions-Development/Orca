@@ -1,6 +1,6 @@
 ## 1. tests/lib.sh (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
 
-- [x] 1.1 Replace `ORCA_ROLE HERDR_PANE_ID HERDR_WORKSPACE_ID HERDR_TAB_ID` in the line-5 unset with a `compgen -e` loop that unsets every exported `ORCA_*` except `ORCA_TEST_TMP`, and every exported `HERDR_*`. Order it so `ORCA_SRC` (line 2) and `HERDR_ENV=0` (line 3) are set after the loop. Keep `unset CLAUDE_SESSION_ID` and `unset CLAUDE_CONFIG_DIR`. Comment why (#302) and why `ORCA_TEST_TMP` stays. (Widened by 5.1: the loop and its comment now keep every `ORCA_TEST_*` name, not only `ORCA_TEST_TMP`.)
+- [x] 1.1 Replace `ORCA_ROLE HERDR_PANE_ID HERDR_WORKSPACE_ID HERDR_TAB_ID` in the `unset` line with a `compgen -e` loop that unsets every exported `ORCA_*` except `ORCA_TEST_TMP`, and every exported `HERDR_*`. Order it so `ORCA_SRC` and `HERDR_ENV=0` are set after the loop. Keep `unset CLAUDE_SESSION_ID` and `unset CLAUDE_CONFIG_DIR`. Comment why (#302) and why `ORCA_TEST_TMP` stays. (Widened by 5.1: the loop and its comment now keep every `ORCA_TEST_*` name, not only `ORCA_TEST_TMP`.)
 
 ## 2. tests/test-env.test.sh (new; same test-lock steps)
 
