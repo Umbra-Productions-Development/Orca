@@ -168,6 +168,7 @@ skipDefaultPasses: unknown pass <name>, ignored
 
 ## Earlier findings
 - `path:line` — <earlier claim> — <earlier tier> — resolved: <evidence>
+- `path:line` — <earlier claim> — <earlier tier> — resolved (kept: <reason>)
 - `path:line` — <earlier claim> — <earlier tier> — still open: <evidence>
 
 ## Findings

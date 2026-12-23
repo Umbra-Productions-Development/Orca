@@ -52,6 +52,7 @@ The section sits between `## Passes` and `## Findings`:
 ```
 ## Earlier findings
 - `path:line` — <earlier claim> — <earlier tier> — resolved: <evidence>
+- `path:line` — <earlier claim> — <earlier tier> — resolved (kept: <reason>)
 - `path:line` — <earlier claim> — <earlier tier> — still open: <evidence>
 ```
 
