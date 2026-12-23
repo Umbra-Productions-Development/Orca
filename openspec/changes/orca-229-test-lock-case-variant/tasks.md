@@ -32,5 +32,5 @@
 ## 7. PR #324 local review, round 3
 
 - [x] 7.1 `hooks/pretool.sh`: after the case-sensitive match of `m`, once the probe passes, match ignoring case only the part below the repo root (from its leading `/`), for every glob; drop the whole-path branch and the root probe. Flat block, a comment on why only that part, and one on the `.` sentinel.
-- [ ] 7.2 `tests/pretool-edit-lock.test.sh`: a repo under a `Tests` directory with glob `[/\\]tests[/\\].*\.sh$`: an existing `src/a.sh` is allowed on every filesystem; the repos' setup sits together before their asserts (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [x] 7.2 `tests/pretool-edit-lock.test.sh`: a repo under a `Tests` directory with glob `[/\\]tests[/\\].*\.sh$`: an existing `src/a.sh` is allowed on every filesystem; the repos' setup sits together before their asserts (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [ ] 7.3 `design.md` "The match" step 3, Risks and "Tests", README's `testGlob` row, the proposal's Impact, and tasks 4.4 and 5.1 follow 7.1.

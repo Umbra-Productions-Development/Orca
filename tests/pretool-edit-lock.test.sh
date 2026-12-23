@@ -24,12 +24,14 @@ edit "$plain" Edit "$plain/tests/a.test.sh"; assert_status $st 0 "outside an Orc
 base=$(new_repo '{"project":"proj","gate":"true","testGlob":"\\.test\\.sh$"}')
 dir=$(new_repo '{"project":"proj","gate":"true","testGlob":"[/\\\\]tests[/\\\\]"}')
 mkdir -p "$base/src" "$dir/tests"; : > "$base/src/a.test.sh"; : > "$dir/tests/a.sh"
-# A repo under a Tests directory: case is ignored only below the repo root, so the root's Tests never matches the glob.
-up=$(new_repo '{"project":"proj","gate":"true","testGlob":"[/\\\\]tests[/\\\\]"}')
-mkdir "${up%/*}/Tests"; mv "$up" "${up%/*}/Tests/repo"; up=${up%/*}/Tests/repo
-mkdir -p "$up/src" "$up/tests"; : > "$up/src/a.sh"; : > "$up/tests/a.sh"
-edit "$up" Edit "$up/src/a.sh"; assert_status $st 0 "repo under a Tests dir, existing non-test file: allowed"
-edit "$up" Edit "$up/tests/a.sh"; assert_status $st 2 "repo under a Tests dir, test file: blocked"
+# Repos under a Tests directory: case is ignored only below the repo root, so the root's Tests never matches the glob,
+# whether the glob matches the root alone (up) or needs the part below it too (span).
+under_tests() { # <repo> <name>: move the repo to <its dir>/Tests/<name>, add src/a.sh and tests/a.sh, print the new path
+  local d=${1%/*}/Tests/$2; mkdir -p "${1%/*}/Tests"; mv "$1" "$d"; mkdir -p "$d/src" "$d/tests"; : > "$d/src/a.sh"; : > "$d/tests/a.sh"
+  echo "$d"
+}
+up=$(under_tests "$(new_repo '{"project":"proj","gate":"true","testGlob":"[/\\\\]tests[/\\\\]"}')" up)
+span=$(under_tests "$(new_repo '{"project":"proj","gate":"true","testGlob":"[/\\\\]tests[/\\\\].*\\.sh$"}')" span)
 if [ -e "$base/src/A.TEST.SH" ]; then
   for t in Edit Write MultiEdit; do
     edit "$base" "$t" "$base/src/a.TEST.sh"
@@ -39,7 +41,9 @@ if [ -e "$base/src/A.TEST.SH" ]; then
     assert_status $st 2 "$t on a case-variant test dir: blocked"
     assert_contains "$err" "test file edit blocked" "$t on a case-variant test dir: reason on stderr"
   done
-  edit "$up" Edit "$up/TESTS/a.sh"; assert_status $st 2 "repo under a Tests dir, case-variant test dir: blocked"
+  for r2 in "$up" "$span"; do
+    edit "$r2" Edit "$r2/TESTS/a.sh"; assert_status $st 2 "repo under a Tests dir (${r2##*/}), case-variant test dir: blocked"
+  done
   (cd "$base" && orca-lc test-lock on >/dev/null); (cd "$dir" && orca-lc test-lock on >/dev/null)
   for t in Edit Write MultiEdit; do
     edit "$base" "$t" "$base/src/a.TEST.sh"; assert_status $st 0 "$t on a case-variant basename with test-lock on: allowed"
@@ -53,3 +57,7 @@ else
   : > "$base/src/a.TEST.sh"
   edit "$base" Edit "$base/src/a.TEST.sh"; assert_status $st 0 "case-sensitive fs, existing case-variant file: allowed"
 fi
+for r2 in "$up" "$span"; do
+  edit "$r2" Edit "$r2/src/a.sh"; assert_status $st 0 "repo under a Tests dir (${r2##*/}), existing non-test file: allowed"
+  edit "$r2" Edit "$r2/tests/a.sh"; assert_status $st 2 "repo under a Tests dir (${r2##*/}), test file: blocked"
+done
