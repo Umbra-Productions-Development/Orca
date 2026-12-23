@@ -10,11 +10,13 @@ shopt -s inherit_errexit  # a failed lookup inside $(...) must stop the script, 
 if [ -z "${DISCORD_BOT_TOKEN:-}" ] || [ -z "${DISCORD_PR_FORUM:-}" ]; then echo "Discord is not configured; skipped"; exit 0; fi
 users=${DISCORD_USERS:-}; users=${users:-"{}"}
 
-# api <path> [<json>]: GET, or POST when a body is given
+# api <path> [<json>]: GET, or POST when a body is given. Only a GET is retried: a POST whose answer was lost may
+# have worked, and sending it again would open a second thread or ping twice.
 api() {
-  curl -sS --fail --max-time 20 --retry 3 -H @<(printf 'Authorization: Bot %s\n' "$DISCORD_BOT_TOKEN") \
-    -A 'DiscordBot (https://github.com, 1.0)' ${2+-H 'Content-Type: application/json' --data-binary "$2"} \
-    "https://discord.com/api/v10$1"
+  local opts=(--retry 3)
+  [ $# = 1 ] || opts=(-H 'Content-Type: application/json' --data-binary "$2")
+  curl -sS --fail --max-time 20 -H @<(printf 'Authorization: Bot %s\n' "$DISCORD_BOT_TOKEN") \
+    -A 'DiscordBot (https://github.com, 1.0)' "${opts[@]}" "https://discord.com/api/v10$1"
 }
 
 # The message for this event, or nothing when it is not worth a post. Only the ids in allowed_mentions can ping, so
@@ -30,7 +32,9 @@ message=$(jq -c --argjson users "$users" '
       if .review.user.login == $pr.user.login or (.review.state == "commented" and (.review.body // "") == "") then empty
       else post("**\({approved: "Approved", changes_requested: "Changes requested"}[.review.state] // "Reviewed")** by `\(.review.user.login)`: <\(.review.html_url)>\nAuthor:"; $pr.user.login) end
     elif .action == "review_requested" then
-      post("**Review requested** by `\(.sender.login)` from"; .requested_reviewer.login // .requested_team.name)
+      "**Review requested** by `\(.sender.login)` from" as $text
+      | if .requested_reviewer then post($text; .requested_reviewer.login)
+        else post("\($text) team `\(.requested_team.name)`"; null) end
     elif .action == "closed" then
       post("**\(if $pr.merged then "Merged" else "Closed without merging" end)** by `\(.sender.login)`"; null)
     else post("**\(if .action == "reopened" then "Reopened" else "Opened" end)** by `\(.sender.login)`"; null) end

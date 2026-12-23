@@ -5,11 +5,11 @@ temp_dir d
 # curl: logs "<path> <body>" for a POST, answers a GET from $d/active and $d/archived; the network is never reached
 cat > "$TMPDIR/bin/curl" <<'STUB'
 #!/usr/bin/env bash
-body=; while [ $# -gt 1 ]; do [ "$1" = --data-binary ] && body=$2; shift; done
+body= retry=; while [ $# -gt 1 ]; do case $1 in --data-binary) body=$2;; --retry) retry=1;; esac; shift; done
 path=${1#https://discord.com/api/v10}
-if [ -n "$body" ]; then printf '%s %s\n' "$path" "$body" >> "$D/posts"; echo '{"id":"new"}'; exit; fi
+if [ -n "$body" ]; then [ -z "$retry" ] || echo RETRIED >> "$D/posts"; printf '%s %s\n' "$path" "$body" >> "$D/posts"; echo '{"id":"new"}'; exit; fi
 case $path in
-  */threads/active) cat "$D/active";;
+  */threads/active) cat "$D/active"; [ ! -e "$D/next" ] || mv "$D/next" "$D/active";;
   */archived/public*before=*) cat "$D/archived2";;
   */archived/public*) cat "$D/archived";;
   *) echo '{"guild_id":"g"}';;
@@ -36,6 +36,13 @@ reset; run .
 assert_contains "$posts" '/channels/forum/threads {"name":"#7 Fix @everyone"'
 assert_contains "$posts" '/channels/new/messages {"content":"**Opened** by `ann`","allowed_mentions":{"parse":[],"users":[]}}'
 assert_not_contains "$out" sekret "the token reached the log"
+assert_not_contains "$posts" RETRIED "a POST may be sent twice"
+run '.action="reopened"'; assert_contains "$posts" '**Reopened** by `ann`'
+run '.pull_request.title=("x" * 200)'; assert_eq "$(head -1 "$d/posts" | cut -d' ' -f2- | jq '.name | length')" 90
+
+# a thread another run opens during the wait is used
+reset; thread soon forum '#7 x' false > "$d/next"; run '.action="reopened"'
+assert_contains "$posts" /channels/soon/messages; assert_not_contains "$posts" /channels/forum/threads
 
 # a review request reuses the thread and pings the reviewer; #70 and another channel's #7 are not this thread
 thread t7 forum '#7 Old title' false > "$d/active"
@@ -62,9 +69,13 @@ run '.action="closed" | .pull_request.merged=true'; assert_contains "$posts" '**
 run '.action="closed"'; assert_contains "$posts" '**Closed without merging** by `ann`'
 run '.action="review_requested" | .requested_reviewer={login:"eve"}'
 assert_contains "$posts" 'from `eve`","allowed_mentions":{"parse":[],"users":[]}'
+# a team is named, and never pings a person of the same name
+run '.action="review_requested" | .requested_team={name:"bob"}'
+assert_contains "$posts" 'from team `bob`","allowed_mentions":{"parse":[],"users":[]}'
 
 # no token (a review on a fork): skipped, not failed
 DISCORD_BOT_TOKEN='' run .; assert_eq "$posts" ''; assert_contains "$out" skipped
+DISCORD_PR_FORUM='' run .; assert_eq "$posts" ''; assert_contains "$out" skipped
 
 # a failed lookup stops the script: it must not loop, or open a second thread
 reset; printf '#!/bin/sh\ncase "$*" in *threads/active) exit 22;; *data-binary*) echo posted >> "$D/posts";; esac\necho "{\\"guild_id\\":\\"g\\",\\"threads\\":[]}"\n' > "$TMPDIR/bin/curl"
