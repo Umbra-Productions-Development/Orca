@@ -86,7 +86,7 @@ Owns: implementing the committed proposal: tasks.md, commits, the gate, and fixe
 Never: changes what the proposal means (a proposal problem goes to the orchestrator), or sets up the environment.
 
 ### review
-Owns: review of the proposal before apply and of the code after apply: the review passes, the entries in `reviewChecks`, the verifier, reconcile and the tiered findings file (see Code review), and posting the review to the PR once the user approves it. The ticket's stack ports are in its handoff. Each finding is checked against the code before it enters the report or the PR; a claim that cannot be shown in the code is dropped.
+Owns: review of the proposal before apply and of the code after apply: the review passes, the entries in `reviewChecks`, the verifier, reconcile and the tiered findings file (see Code review), and posting the review to the PR once the user approves it, through `orca-lc review publish` (see Posting a review). The ticket's stack ports are in its handoff. Each finding is checked against the code before it enters the report or the PR; a claim that cannot be shown in the code is dropped.
 Never: fixes what it finds; findings go to the orchestrator.
 
 ### Apply and review as subagents
@@ -183,11 +183,14 @@ A ticket's branch carries the ticket id from its first push: `orca-lc` reads the
 
 ## Posting a review
 
-A review reaches the PR only when the user approves posting it, as one GitHub review:
+A review reaches the PR only when the user approves posting it, as one GitHub review, through `orca-lc review publish <ticket>`:
 
-- Body: ``Reviewed at `<sha>` against `<base>`: <verdict>``, then the criteria checked.
-- One inline comment per finding, opening **Blocker** —, **Should fix** — or **Suggestion** —.
+- Run it without `--yes` first: it prints the preview (the event, the body, and where each finding lands) and posts nothing. Show it to the user. Pass `--yes` only after the user approves posting in the current turn; it posts the whole review in one call.
+- Body: ``Reviewed at `<sha>` against `<base>`: <verdict>``, then the passes table, then the findings that cannot be inline under `### Findings outside the diff`.
+- One inline comment per finding on a line of the diff, opening **Blocker** —, **Should fix** — or **Suggestion** —.
 - APPROVE when nothing is blocker or should-fix; otherwise COMMENT.
+
+It refuses, with or without `--yes`, when the findings sha is not the PR's head (stale: re-review first), when the gh user authored the PR (own PR: the review stays in the findings file), and when the gh user already posted a review at that sha (already published).
 
 The author answers each thread with `Fixed in <sha>: …` or `Keeping it: …` and resolves it. A Blocker is closed only by a fix.
 
