@@ -16,7 +16,7 @@ The review session SHALL write `<gitdir>/orca-findings.md` with a header naming 
 
 ### Requirement: Re-review since the recorded sha
 
-Before writing the findings file, a code review SHALL read the earlier one. When it holds `Kind: code` and a `Reviewed: <sha>` that is an ancestor of HEAD, the review paths SHALL be the paths `git diff <sha>` changes minus `reviewExcludes`, every pass and check SHALL be given `Since: <sha>`, and the header and the report SHALL cite it. Otherwise the review SHALL run in full against the base. The verifier and gate SHALL still cover the whole diff.
+Before writing the findings file, a code review SHALL read the earlier one. When its title names the current branch and it holds `Kind: code` and a `Reviewed: <sha>` that is an ancestor of HEAD, the review paths SHALL be the paths `git diff <sha>` changes minus `reviewExcludes`, every pass and check SHALL be given `Since: <sha>`, and the header and the report SHALL cite it. Otherwise the review SHALL run in full against the base. The verifier and gate SHALL still cover the whole diff.
 
 #### Scenario: Scope of a re-review
 - **WHEN** the earlier findings file has `Kind: code` and `Reviewed: abc…`, and one commit since `abc…` changes only `src/a.sh`
@@ -29,6 +29,10 @@ Before writing the findings file, a code review SHALL read the earlier one. When
 #### Scenario: Earlier file is a proposal review
 - **WHEN** the findings file holds `Kind: proposal`, or no `Kind:` line
 - **THEN** the code review is a first review with `Since: none (first review)` and no `## Earlier findings` section
+
+#### Scenario: Earlier file is another branch's
+- **WHEN** the findings file's title names a branch other than the current one, as when stacked branches share one worktree
+- **THEN** the code review is a first review with `Since: none (first review)`, and none of that file's findings get a status
 
 ### Requirement: Status of earlier findings
 

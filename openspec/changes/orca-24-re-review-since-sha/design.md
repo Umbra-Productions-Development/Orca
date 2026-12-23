@@ -18,7 +18,7 @@ Proposal review writes `Kind: proposal` under its title and otherwise keeps its 
 
 At the start of a code review, before anything is written, the review session reads `<gitdir>/orca-findings.md`:
 
-1. No file, or `Kind:` is not `code`, or no `Reviewed:` line: a first review. `Since: none (first review)`; everything runs as today.
+1. No file, or a title naming another branch than the current one (`git branch --show-current`), or `Kind:` is not `code`, or no `Reviewed:` line: a first review. `Since: none (first review)`; everything runs as today.
 2. `Reviewed: <sha>` where `git merge-base --is-ancestor <sha> HEAD` succeeds: a re-review. `Since: <sha>`.
 3. `Reviewed: <sha>` that is not an ancestor of HEAD (rebase, force-push, unknown object): a full review against the base, `Since: none (<sha> not an ancestor of HEAD)`. Earlier findings still get statuses.
 
@@ -71,6 +71,7 @@ The `review-pipeline` capability exists only in the ORCA-3 change (`openspec/cha
 - A recorded sha that is not an ancestor of HEAD falls back to a full review against the base, with `Since: none (<sha> not an ancestor of HEAD)`, and earlier findings still get statuses — user (Q4, recommended, accepted).
 - A `## Earlier findings` section gives every earlier finding `resolved`, `still open` or `no longer applicable` with evidence; still-open ones are carried into this round's tiers at their earlier tier — user (Q5, recommended, accepted).
 - A Should fix or Suggestion answered `Keeping it` is `resolved (kept: <reason>)`, a Blocker stays `still open`; answers are read from the handoff, commit bodies since the sha and PR threads when a PR exists, and every status is checked against the code — user (Q6, recommended, accepted).
+- A findings file whose title names another branch is treated as a first review, since `orca-lc stack add` puts every branch of a stack in one worktree and so one findings file; a per-branch findings file is left as a possible follow-up — PR #335 review (Excalimbito), Should fix.
 - The findings header and the report to the orchestrator cite `Since:` — user (confirmed read-back).
 - Prose-only change to the skill, the review and default pass agents and `docs/daily-use.md`, with a `review-pipeline` spec delta and no new tests; verified by a manual two-round review on Linux — user (Q7, recommended, accepted).
 
@@ -79,6 +80,7 @@ The `review-pipeline` capability exists only in the ORCA-3 change (`openspec/cha
 - A since-diff over a merge from the base pulls the base's changes into the review paths; range-diff is #303.
 - The status of each earlier finding is a judgement by the review session; requiring evidence from the code for each is the guard.
 - A findings file from before this change has no `Kind:` line, so the first review after this lands is a first review.
+- Stacked branches share one worktree and so one findings file: moving between them makes each review a first review again, since the file then names the other branch.
 
 ## Verification
 
