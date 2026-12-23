@@ -53,7 +53,7 @@ The orchestrator dispatches `orca-apply` and `orca-review` by default, one at a 
 
 ## Requirements
 
-Required: Claude Code 2.1.318 or later, git, bash, jq, gh and herdr, on Linux. The recommended and optional tools, and what each enables, are in [Getting started](docs/getting-started.md#prerequisites).
+Required: Claude Code 2.1.318 or later, git, bash, jq, gh and herdr. Only Linux is verified so far. The recommended and optional tools, and what each enables, are in [Getting started](docs/getting-started.md#prerequisites).
 
 ## Install
 

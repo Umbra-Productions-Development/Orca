@@ -1,6 +1,6 @@
 # Getting started
 
-From nothing to a first ticket: prerequisites, install, adopting a repository, and the first run. Orca runs on Linux.
+From nothing to a first ticket: prerequisites, install, adopting a repository, and the first run. Only Linux is verified so far; the README's Install section covers macOS and Git Bash as well.
 
 ## Prerequisites
 
