@@ -1,5 +1,6 @@
 # Identity is keyed by the session id, not by the pane id, so it survives `herdr pane move` and a session
 # landing on a reused pane id reads none of it (#70)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 r=$(new_repo); cd "$r" || exit 1
 export ORCA_PS_STOP=$$ ORCA_ROLE=apply  # ORCA_PS_STOP: nested_agent walks no further than this shell
 gd=$(git rev-parse --absolute-git-dir)

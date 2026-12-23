@@ -19,3 +19,10 @@
 - [x] 3.1 Existing tests that act as a session by pane alone get a session id (design.md "Tests"): `handoff`, `hook-post-read`, `role-sessions`, `hook-commit`, `hook-session-start` (test-lock on/off, reason in the commit body).
 - [x] 3.2 `skills/orca/SKILL.md`: identity is keyed by the session id and survives a pane move.
 - [x] 3.3 Run `orca-lc gate`; it passes.
+
+## 4. Review round 2 (PR #341, Excalimbito)
+
+- [x] 4.1 Rebased onto main (thread PRRT_kwDOU2Irts7IHnBy): `tests/lib.sh` keeps main's #302 loop, TMPDIR check, `safe-rm.sh` and `SANDBOX_HOME`, with `CLAUDE_CODE_SESSION_ID` and `ORCA_TICKET` on its `unset` line; `tests/hook-commit.test.sh` keeps main's guard line before this change's `hook()`; `tests/session-identity.test.sh` opens with the guard line (temp-safety case 7).
+- [ ] 4.2 `my_pane` resolves the current pane through `herdr pane get "$HERDR_PANE_ID"` before the raw variable (thread PRRT_kwDOU2Irts7IHnB4), so `name --set` after a pane move and `/clear` does not count its own row as a duplicate; case 10 in `tests/session-identity.test.sh`.
+- [ ] 4.3 Thread PRRT_kwDOU2Irts7IHnB9: `hooks/session-start.sh` header no longer says /branch keeps the pane's identity; `handoff write` over a live handoff says "no identity for this session".
+- [ ] 4.4 Run `orca-lc gate`; it passes.
