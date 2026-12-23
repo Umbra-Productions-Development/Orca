@@ -19,8 +19,12 @@ The `checks` job SHALL install shellcheck 0.11.0 from its GitHub release, verify
 - **THEN** the job fails before the gate runs
 
 ### Requirement: The gate rejects CRLF line endings
-The project gate (`scripts/gate.sh`) SHALL fail, listing the files, when `git ls-files --eol` reports any tracked file as `i/crlf`.
+The project gate (`scripts/gate.sh`) SHALL fail, listing the files, when `git ls-files --eol` reports any tracked file as `i/crlf` or `i/mixed`.
 
 #### Scenario: A CRLF file is committed
 - **WHEN** a commit adds a tracked file stored with CRLF line endings
 - **THEN** `orca-lc gate` exits non-zero and names the file, and so does the `checks` job
+
+#### Scenario: A file with mixed line endings is committed
+- **WHEN** a commit adds a tracked file stored with both CRLF and LF line endings
+- **THEN** `orca-lc gate` exits non-zero and names the file

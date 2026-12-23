@@ -33,22 +33,22 @@ Established facts (main at the time of proposal):
 Add to `scripts/gate.sh`, after `jq empty orca.example.json` and before shellcheck:
 
 ```
-crlf=$(git ls-files --eol | awk '$1 == "i/crlf"'); if [ -n "$crlf" ]; then echo "gate: CRLF line endings in the index:"; echo "$crlf"; exit 1; fi
+crlf=$(git ls-files --eol | awk '$1 == "i/crlf" || $1 == "i/mixed"'); if [ -n "$crlf" ]; then echo "gate: CRLF line endings in the index:"; echo "$crlf"; exit 1; fi
 ```
 
-The script runs under `set -e`, and `set -e` ignores a `!`-negated pipeline, so `! git ls-files --eol | grep -q i/crlf` would never stop the gate. The explicit `if … exit 1` does. The index column (`i/`) is the one checked, because that is what is committed; the working-tree column depends on the cloning OS.
+The script runs under `set -e`, and `set -e` ignores a `!`-negated pipeline, so `! git ls-files --eol | grep -q i/crlf` would never stop the gate. The explicit `if … exit 1` does. The index column (`i/`) is the one checked, because that is what is committed; the working-tree column depends on the cloning OS. `i/mixed` (a file committed with both CRLF and LF endings) is matched too, since it also carries CRLF lines (PR #331 review, Suggestion on `scripts/gate.sh`).
 
 ## Tests
 
 No new test files. One test file changes: `tests/install-keep.test.sh` puts `exit 0` stubs for `claude gh herdr` in lib.sh's `$TMPDIR/bin` before its first `install.sh` run, the same two lines as `tests/install-config-dir.test.sh`, so it passes on a runner without those tools and never calls the real ones. `tests/workflows.test.sh` (from #170) checks the `ci.yml` pin.
 
-`scripts/gate.sh` is the gate itself, run by every `orca-lc gate` and by the CI job. Proof that it works goes in the PR, by pushing throwaway commits to the PR branch and reverting them before review:
+`scripts/gate.sh` is the gate itself, run by every `orca-lc gate` and by the CI job. Proof that it works:
 
-- a file with CRLF endings → `checks` fails on the line-ending step;
-- a shellcheck warning in `hooks/` → `checks` fails;
-- a failing assert in a test → `checks` fails.
+- a failing assert in a test → `checks` fails: PR #331's first CI run, run 48175424423 (Context);
+- a file with CRLF endings, a shellcheck warning, and a syntax error → `scripts/gate.sh` exits 1 and names the file: Excalimbito's scratch-clone run in the PR #331 review (`Checked`, `scripts/gate.sh`), cited by that review, not by a commit;
+- the passing run, 49697906867, took 4m39s.
 
-Each run's URL goes in the PR body.
+The PR body records the 4m39s time and the URLs of runs 48175424423 and 49697906867. No throwaway commits are pushed for the CRLF and shellcheck cases.
 
 ## Decisions
 
@@ -63,6 +63,9 @@ Each run's URL goes in the PR body.
 - `tests/install-keep.test.sh` stubs `claude gh herdr` itself, as `tests/install-config-dir.test.sh` does, instead of `ci.yml` putting stubs on the runner's PATH or `tests/lib.sh` stubbing them for every test (#165 wants lib.sh's stubs to fail) — user (2026-12-15, recommended, accepted; after PR #331's first CI run).
 - `ci.yml` checks out with `fetch-depth: 0` instead of rewriting the two history-reading tests — user (2026-12-15, recommended, accepted; after PR #331's first CI run).
 - `ci.yml` pins `actions/checkout` to the commit SHA and `# v4.4.0` comment `secrets.yml` uses, following #170 (PR #284); the branch is rebased onto main first so `tests/workflows.test.sh` checks it — propose (follows #170, no choice left).
+- The CRLF and shellcheck cases are not proven by CI runs on throwaway commits; the failing-test case is shown by run 48175424423, the CRLF and shellcheck cases by the scratch-clone run in the PR #331 review — user (2026-12-23, via the orchestrator; answers the review's Should fix on task 4.2, supersedes pushing throwaway commits).
+- The CRLF check matches `i/mixed` as well as `i/crlf` — propose (2026-12-23; takes the PR #331 review's Suggestion: a mixed file carries CRLF lines, which is what the check exists to catch, and the cost is one awk clause).
+- `tests/install-keep.test.sh` keeps its own `claude gh herdr` stub loop after the rebase onto main: main's `tests/lib.sh` stubs only `codegraph` and `codebase-memory-mcp`, so the earlier decision stands — propose (2026-12-23, checked against main at 40928c1).
 
 ## Risks
 

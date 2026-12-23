@@ -7,7 +7,7 @@ The only CI today is `secrets.yml` (gitleaks). A shellcheck error, a failing tes
 - New `.github/workflows/ci.yml` with one job, `checks`, on `ubuntu-latest`. It runs on `pull_request` and on pushes to `main` and `stable`, the same triggers as `secrets.yml`.
 - The job checks out with `actions/checkout` pinned to a commit SHA, as #170 requires of every workflow, and with full history, which two install tests read.
 - The job installs shellcheck 0.11.0 from its GitHub release, with a pinned version and a sha256 check (the way `secrets.yml` installs gitleaks), and checks that it is on the PATH. It then runs `bash scripts/gate.sh`, the tracked gate script from `orca-15-shellcheck-warnings` that `orca-lc gate` also runs, so CI checks exactly what the gate checks locally and never less. A CI checkout has no `.orca/config.json`, and CI does not read it.
-- `scripts/gate.sh` gains a line-ending check: it fails, and lists the files, when `git ls-files --eol` shows any tracked file as `i/crlf`.
+- `scripts/gate.sh` gains a line-ending check: it fails, and lists the files, when `git ls-files --eol` shows any tracked file as `i/crlf` or `i/mixed`.
 - `secrets.yml` is unchanged. Inside `checks`, the gate's gitleaks step prints its "not installed, skipped" line, because the gitleaks job already scans.
 - After merge: `checks` and `gitleaks` become required status checks on `main` and `stable`. This is a repository setting, changed by the orchestrator when the user asks; it is not in the diff.
 
