@@ -63,7 +63,7 @@ The review's final report to the orchestrator opens with `Since: <sha>` (or the 
 
 ## Spec delta
 
-The `review-pipeline` capability exists only in the ORCA-3 change (`openspec/changes/orca-3-review-pipeline`), merged in PR #122 but not archived, so `openspec/specs/` has no copy yet. This change's delta MODIFIES its "Tiered findings file" requirement and ADDS "Re-review", to be applied after ORCA-3's delta when both are archived.
+The `review-pipeline` capability exists only in the ORCA-3 change (`openspec/changes/orca-3-review-pipeline`), merged in PR #122 but not archived, so `openspec/specs/` has no copy yet. This change's delta MODIFIES its "Tiered findings file" requirement and ADDS "Re-review since the recorded sha", "Status of earlier findings" and "Kept answers carry forward", to be applied after ORCA-3's delta when both are archived.
 
 ## Decisions
 

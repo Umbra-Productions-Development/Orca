@@ -5,16 +5,18 @@ After the author pushes fixes or rebases, the next code review re-reads the whol
 ## What Changes
 
 - Every code review records the HEAD it reviewed as a `Reviewed: <full sha>` line, and a `Kind: code` line, under the findings file's title. Proposal review writes `Kind: proposal`.
-- A code review that finds an earlier code review's findings file reads it before overwriting it and becomes a re-review: its review paths are the paths changed since the recorded sha, every pass gets `Since: <sha>` and that diff, and the header and the report to the orchestrator cite `Since: <sha>`.
+- A code review that finds an earlier code review's findings file for the current branch reads it before overwriting it and becomes a re-review: its review paths are the paths changed since the recorded sha, every pass gets `Since: <sha>` and that diff, and the header and the report to the orchestrator cite `Since: <sha>`.
 - When the recorded sha is not an ancestor of HEAD (rebase, force-push), the re-review falls back to a full review against the base and says so in its `Since:` line.
+- A findings file whose title names another branch (stacked branches share one worktree) makes the code review a first review, and its findings are not read.
 - A new `## Earlier findings` section gives every earlier finding a status: `resolved`, `still open` or `no longer applicable`, with the evidence for it. Still-open findings are carried into this round's tiers at their earlier tier, so the verdict counts them. A `Keeping it` answer resolves a Should fix or Suggestion as `resolved (kept: <reason>)`, never a Blocker.
-- The three default pass agents honour `Since:`; evidence, the verifier and the gate are unchanged.
+- Kept answers carry forward: the earlier file's `resolved (kept: <reason>)` entries count as earlier findings with their recorded reason, and a new finding matching one is dropped unless it is a Blocker.
+- The three default pass agents honour `Since:`; with it, `orca-spec` reports only what the new hunks contradict and behaviour in them no artifact asks for. Evidence, the verifier and the gate are unchanged.
 
 ## Capabilities
 
 ### Modified Capabilities
 
-- `review-pipeline`: the tiered findings file gains the `Reviewed:`, `Kind:` and `Since:` header lines and the `## Earlier findings` section; a new requirement defines the re-review.
+- `review-pipeline`: the tiered findings file gains the `Reviewed:`, `Kind:` and `Since:` header lines and the `## Earlier findings` section; three new requirements define the re-review: Re-review since the recorded sha, Status of earlier findings, and Kept answers carry forward.
 
 ## Impact
 
