@@ -40,7 +40,7 @@ Herdr is the session board. Your identity was written once at start; `orca-lc na
 
 Two channels, one header. Every cross-session message opens with `[orca from <session-id-prefix> <name> cwd=<path>]`. `orca-lc notify` writes it for you. `SendMessage` does not, so write it yourself.
 
-- `orca-lc notify <target> "<text>"` for a short fact, a question, or when the peer may not be live. Target is a session id prefix from `peers`, an exact name, a pane id, or a ticket with `--role`. A ticket with several live sessions goes to the recorded owner, or refuses and lists them when there is none. The recipient is printed on every send; read it.
+- `orca-lc notify <target> "<text>"` for a short fact, a question, or when the peer may not be live. Target is a session id prefix from `peers`, an exact name, a pane id, or a ticket with `--role`. A ticket with several live sessions goes to the recorded owner, or refuses and lists them when there is none. The recipient is printed on every send; read it. When the user is typing in the peer's input box, the message is queued instead (`queued for …`) and delivered once the input clears; `(input box not recognized)` means the screen was not parsed and it was sent as is.
 - `SendMessage` for anything longer than a few lines, when the peer is live.
 - A message carries a conclusion and a path, never a transcript. Over 30 lines: write a handoff and send its path.
 - Never message a `blocked` peer. Never wait on a peer past two minutes; send and move on.
