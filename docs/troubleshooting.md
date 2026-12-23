@@ -69,7 +69,7 @@ orca-lc: only <n> MB of memory available, under minFreeMemMb <min>. Idle session
 
 When no session is idle, the second sentence reads `No session on <ticket> is idle; retire one once it reports`.
 
-**Cause:** opening another Claude Code session would leave less available memory than `minFreeMemMb` (3000 when unset).
+**Cause:** available memory is already below `minFreeMemMb` (3000 when unset), so `role start` does not open another Claude Code session.
 
 **Fix:** retire an idle session with `orca-lc role retire <ticket> <role>`, then rerun. Reusing a session (`--new`) or `--replace` skips the check. On a machine that runs fine with less, lower `minFreeMemMb`.
 
@@ -95,7 +95,7 @@ A stack fails to start with an address already in use, while another ticket's st
 orca-lc: git merge blocked: PRs merge on GitHub (gh pr merge). A local merge closes the PR without review.
 ```
 
-**Cause:** Orca refuses every local `git merge` in a repository that carries `.orca/config.json`.
+**Cause:** Orca refuses `git merge` from a Claude Code session in a repository that carries `.orca/config.json`.
 
 **Fix:** merge the PR on GitHub. To bring the base branch into a ticket branch, rebase onto it instead (`git rebase origin/<baseBranch>`).
 
@@ -105,7 +105,7 @@ orca-lc: git merge blocked: PRs merge on GitHub (gh pr merge). A local merge clo
 orca-lc: test file edit blocked. Fixing code must not weaken its checks. If the test itself is wrong or a scenario is missing, run 'orca-lc test-lock on' in the worktree that holds the file and say why in the commit body.
 ```
 
-**Cause:** the edited path matches `testGlob`, and the test lock is on, as it is by default.
+**Cause:** the edited path matches `testGlob`, and test files are locked by default.
 
 **Fix:** when the code is wrong, fix the code. When the test itself is wrong or a scenario is missing, run `orca-lc test-lock on` in the worktree that holds the file, make the change, say why in the commit body, then `orca-lc test-lock off`. When the path is not a test at all, narrow `testGlob` (see the [configuration reference](configuration.md#testglob)).
 
