@@ -50,7 +50,7 @@ Each task follows the test-lock rule above; the commit body cites the local revi
 
 - [x] 7.1 `tests/install.test.sh` `snapshot`: the awk `/^H /` rule splits at the first space and drops one leading space or `*` from the path (design §2, Q26). Show once, by hand on a scratch tree, that `hcmd=(sha256sum -b)` gives the same `snapshot` output as `hcmd=(sha256sum)` with `links_ok=1`, and put that in the commit body.
 - [x] 7.2 `tests/install.test.sh` `snapshot` comment: in the worked example, mark the size field with a single `^` under the `6`, not `^^` (Q31).
-- [x] 7.3 `tests/run.sh` `wait_oldest`: when the file has no `.done` after `wait`, append `  FAIL: file job ended without a status` to `$root/$old.log` if there is no `$root/$old.ok`, then write the `.done` (design §4, Q29). No test (as Q22).
+- [x] 7.3 `tests/run.sh` `wait_oldest`: when the file has no `.done` after `wait`, append `  FAIL: file job ended without a status` to the entry's log, then write `o<k>.bad` and `o<k>.done`; no `.ok` is checked (design §4, Q29; wording matched to §4 after the rebuild on #350). No test (as Q22).
 - [x] 7.4 `tests/run.sh` passes with the default job count and with `ORCA_TEST_JOBS=1`; then `orca-lc gate` passes.
 
 ## 8. No timers in run.test.sh (Q40 overruled, 2026-12-23)
@@ -60,3 +60,11 @@ Each task follows the test-lock rule above; the commit body cites decision Q40 o
 - [x] 8.1 `tests/run.test.sh`: `par.test.sh` becomes the fifo check in design §5, "Waiting without timers": `mkfifo "$RT/par.fifo"`, the `wait` function that closes fd 8 and then runs `builtin wait`, w reading one line by path, `exec 8>` between the two `run_case` calls, and m writing `mark` on fd 8 or printing `m: no writer`. The asserts and the expected output stay as they are. Show once, by hand, that the fake file run through `tests/run.sh` with `ORCA_TEST_JOBS=1` exits 1 at once with `FAIL: w: m had not started while w ran` and `m: no writer`, with no hang, and put that output in the commit body (Q40).
 - [x] 8.2 `tests/run.test.sh`: `slow.test.sh` becomes `echo slow-1; sleep 1; echo slow-2`, and `fast.test.sh` becomes `echo fast-1` plus the `[ -f /dev/stdout ]` line that prints `fast-2 buffered` or `fast-2 live` (design §5). The expected output becomes `== slow.test.sh`, `slow-1`, `slow-2`, `== fast.test.sh`, `fast-1`, `fast-2 buffered`, `2/2 test files passed`. Then remove the `$RT/wait_for.sh` heredoc and its comment, since no fake file sources it any more. Show once, by hand, that `ORCA_TEST_JOBS=1` prints `fast-2 live`, and put that in the commit body (Q41).
 - [x] 8.3 `grep -n 'wait_for\|sleep 0.1' tests/run.test.sh` finds nothing. `tests/run.sh` passes three times in a row with the default job count and once with `ORCA_TEST_JOBS=1`. Then `orca-lc gate` passes.
+
+## 9. Local review of the no-timers rebuild
+
+Each task follows the test-lock rule above where it edits a test file; the commit body cites the decision and the local review finding it answers (by path, not by sha).
+
+- [ ] 9.1 `tests/run.test.sh`: `nodone.test.sh` becomes `f() { fail late; }` plus its `run_case "-- late" f` line, with no `sleep 0.5`; its asserts stay (design §5, "Keep-alive margins", Q42). The other margins (`three.test.sh`, `seq.test.sh`, `x.test.sh`/`y.test.sh`, `slow.test.sh`) stay as they are.
+- [ ] 9.2 `tests/lib.sh`: one comment line at `_rc_wait` saying it must call plain `wait` (not `builtin wait` or `command wait`), because `run.test.sh`'s `par.test.sh` defines `wait` as a function to release its waiter under a serial throttle (design Risks, Q44). Comment only; no code change.
+- [ ] 9.3 `tests/run.sh` passes with the default job count and with `ORCA_TEST_JOBS=1`; then `orca-lc gate` passes.
