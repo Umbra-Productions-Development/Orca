@@ -8,21 +8,16 @@ temp_dir ft
 temp_dir RT; export RT
 # rt <jobs> <file…>: run.sh on the named fake files; sets out (stdout and stderr) and st.
 rt() { local j=$1; shift; out=$(cd "$ft" && ORCA_TEST_JOBS=$j "$ORCA_SRC/tests/run.sh" "$@" 2>&1); st=$?; }
-# wait_for <file>: up to 10 s for a marker another job writes. The fake files run in a child run.sh and cannot
-# see this file's functions, so the helper is written once to $RT/wait_for.sh and each fake file sources it.
-cat > "$RT/wait_for.sh" <<'EOF'
-wait_for() { local i=0; while [ ! -e "$1" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done; [ -e "$1" ]; }
-EOF
 
-# A slow file named first still prints first, ahead of a fast second one that finished before it; no interleaving.
-cat > "$ft/slow.test.sh" <<'EOF'
-. "$RT/wait_for.sh"; echo slow-1
-wait_for "$RT/fast.done" && echo "slow-2 saw fast end"
-EOF
-printf 'echo fast-1; echo fast-2; : > "$RT/fast.done"\n' > "$ft/fast.test.sh"
+# A slow file named first still prints first, ahead of a fast second one that ran beside it; no interleaving.
+# run.sh buffers a file's stdout in a log file only while an earlier file is still unprinted, so "buffered" proves
+# the two ran side by side; a run.sh running files one at a time prints "live". Nothing waits, so nothing hangs.
+# The sleep is a margin, not a wait: it keeps slow.test.sh running while run.sh starts the next slot.
+printf 'echo slow-1; sleep 1; echo slow-2\n' > "$ft/slow.test.sh"
+printf 'echo fast-1; if [ -f /dev/stdout ]; then echo "fast-2 buffered"; else echo "fast-2 live"; fi\n' > "$ft/fast.test.sh"
 rt 2 slow.test.sh fast.test.sh
 assert_status "$st" 0 "ordering: $out"
-assert_eq "$out" "$(printf '%s\n' '== slow.test.sh' slow-1 'slow-2 saw fast end' '== fast.test.sh' fast-1 fast-2 '2/2 test files passed')" "ordering: files print whole, in the order named"
+assert_eq "$out" "$(printf '%s\n' '== slow.test.sh' slow-1 slow-2 '== fast.test.sh' fast-1 'fast-2 buffered' '2/2 test files passed')" "ordering: files run side by side and print whole, in the order named"
 
 # A file whose run_case job records a failure fails, and the run exits non-zero.
 printf 'f() { fail boom; }\nrun_case "-- f" f\n' > "$ft/bad.test.sh"
