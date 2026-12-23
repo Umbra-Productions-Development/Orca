@@ -71,6 +71,35 @@ if [ "$links" = 1 ]; then
   case "$out" in *"kept $sk/orca"*) ok 1 "a relative link under a symlinked config dir is not kept: $out";;
     *) ok 0 "a relative link under a symlinked config dir is not kept";; esac
   [ "$(readlink "$sk/orca")" = "$rel" ]; ok $? "a relative link under a symlinked config dir is left as it is"
+
+  # A rerun through another spelling of this checkout: the manifest's checkout is compared physically, so neither
+  # order turns a current link into another checkout's.
+  ln -s "$src" "$tmp/alias"; rm -rf "$sk/orca"
+  out=$(bash "$tmp/alias/install.sh" </dev/null 2>&1); st=$?; ok $st "install through an alias of this checkout exits 0: $out"
+  was=$(readlink "$sk/orca")
+  run; ok $st "a rerun through this checkout's own spelling exits 0: $out"
+  case "$out" in *"belongs to the Orca checkout"*) ok 1 "a rerun through another spelling names no other checkout: $out";;
+    *) ok 0 "a rerun through another spelling names no other checkout";; esac
+  [ "$(readlink "$sk/orca")" = "$was" ]; ok $? "a rerun through another spelling leaves the link as it is"
+  out=$(bash "$tmp/alias/install.sh" </dev/null 2>&1); st=$?; ok $st "a rerun through the alias again exits 0: $out"
+  case "$out" in *"belongs to the Orca checkout"*) ok 1 "the alias rerun names no other checkout: $out";;
+    *) ok 0 "the alias rerun names no other checkout";; esac
+  [ "$(readlink "$sk/orca")" = "$was" ]; ok $? "the alias rerun leaves the link as it is"
+
+  # Link text with a trailing slash, as tab completion writes it.
+  up=$(cd "$sk" && pwd -P | sed 's|[^/][^/]*|..|g'); up=${up#/}
+  rel="$up$(cd "$src" && pwd -P)/skills/orca/"; rm -rf "$sk/orca"; ln -s "$rel" "$sk/orca"
+  run; ok $st "install over a relative link with a trailing slash exits 0: $out"
+  case "$out" in *"kept $sk/orca"*) ok 1 "a relative link with a trailing slash is not kept: $out";;
+    *) ok 0 "a relative link with a trailing slash is not kept";; esac
+  [ "$(readlink "$sk/orca")" = "$rel" ]; ok $? "a relative link with a trailing slash is left as it is"
+
+  # Uninstall removes a relative link into this checkout and leaves the checkout's skill alone.
+  rel="$up$(cd "$src" && pwd -P)/skills/orca"; rm -rf "$sk/orca"; ln -s "$rel" "$sk/orca"
+  run; ok $st "install over a relative link before uninstall exits 0: $out"
+  run --uninstall; ok $st "uninstall exits 0: $out"
+  [ ! -e "$sk/orca" ] && [ ! -L "$sk/orca" ]; ok $? "uninstall removes a relative link into this checkout"
+  [ -f "$src/skills/orca/SKILL.md" ]; ok $? "uninstall leaves this checkout's skills/orca intact"
 else
   echo "  SKIP: ln -s copies here (no native symlinks); link cases skipped"
 fi
