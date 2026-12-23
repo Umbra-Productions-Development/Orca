@@ -159,7 +159,7 @@ for flags in "--force --ignore-stack-failure" "--ignore-stack-failure --force"; 
 done
 
 # down refuses a detached HEAD without --force (#210), before asking gh; with --force it tears down, keeping branches
-export GH_STUB; GH_STUB=$(mktemp -d); PATH="$ORCA_SRC/tests/stub:$PATH"
+export GH_STUB; temp_dir GH_STUB; PATH="$ORCA_SRC/tests/stub:$PATH"
 echo '[{"number":1,"headRefName":"other","baseRefName":"main","state":"MERGED"}]' > "$GH_STUB/prs.json"
 # detached <repo> <dir> <ticket>: brings up <ticket>'s worktree from <repo> and leaves it on a detached HEAD.
 detached() { (cd "$1" && orca-lc worktree up "$3" >/dev/null 2>&1)
