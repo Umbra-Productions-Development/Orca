@@ -30,6 +30,7 @@ In `tests/worktree.test.sh` (a test edit: `orca-lc test-lock on`, reason in the 
 5. `worktree down` after `up A-1`: `down A-1 --forc` exits 2 with `unknown flag '--forc'` and `$d/A-1` still exists; `down --force A-1` exits 0 and `$d/A-1` is gone.
 6. `worktree up "" feat/b`: exit 2, output has `missing <ticket>`, no worktree created.
 7. `worktree down A-1 extra`: exit 2, output has `unexpected argument 'extra'`, `$d/A-1` still exists.
+8. `worktree up --stack A-5 feat/c`: exit 0, output has `on feat/c` and `stack up`; `git -C "$d/A-5" branch --show-current` is `feat/c` (`--stack` in first position; PR #297 code review, suggestion on flag positions).
 
 ## Decisions
 

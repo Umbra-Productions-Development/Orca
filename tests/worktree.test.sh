@@ -132,7 +132,7 @@ else echo "  SKIP: ln -s copies here (no native symlinks); literal linkPaths lin
 # Arguments: flags in any position, the first other word is the ticket, the second the branch; an unknown
 # flag or an extra word is refused with usage before anything is created
 r=$(stack_repo); d=$(dirname "$r")
-git -C "$r" branch feat/a; git -C "$r" branch feat/b
+git -C "$r" branch feat/a; git -C "$r" branch feat/b; git -C "$r" branch feat/c
 out=$(cd "$r" && orca-lc worktree up A-1 --stack feat/a 2>&1); assert_status $? 0
 assert_contains "$out" "on feat/a"; assert_contains "$out" "stack up"
 assert_eq "$(git -C "$d/A-1" branch --show-current)" feat/a "branch after --stack ignored"
@@ -147,6 +147,9 @@ assert_contains "$out" "unexpected argument 'extra'"; [ ! -e "$d/A-4" ] || fail 
 out=$(cd "$r" && orca-lc worktree up "" feat/b 2>&1); assert_status $? 2
 assert_contains "$out" "missing <ticket>"; [ ! -e "$d/FEAT" ] && [ ! -e "$d/FEAT/B" ] || fail "empty ticket took the next word as the ticket"
 assert_eq "$(git -C "$r" worktree list | wc -l | tr -d ' ')" 3 "worktree created despite an empty ticket"
+out=$(cd "$r" && orca-lc worktree up --stack A-5 feat/c 2>&1); assert_status $? 0
+assert_contains "$out" "on feat/c"; assert_contains "$out" "stack up"
+assert_eq "$(git -C "$d/A-5" branch --show-current)" feat/c "--stack before the ticket"
 out=$(cd "$r" && orca-lc worktree down A-1 extra 2>&1); assert_status $? 2
 assert_contains "$out" "unexpected argument 'extra'"; [ -d "$d/A-1" ] || fail "down with an extra argument removed the worktree"
 out=$(cd "$r" && orca-lc worktree down A-1 --forc 2>&1); assert_status $? 2

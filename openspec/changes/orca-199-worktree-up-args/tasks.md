@@ -9,4 +9,5 @@
 - [x] 2.1 `tests/worktree.test.sh`: add cases 1–5 in design.md "Tests".
 - [x] 2.2 Confirm case 1 fails before 1.1 and passes after it.
 - [x] 2.4 `tests/worktree.test.sh`: `worktree down` refuses an extra bare word; `worktree up "" feat/x` fails with `missing` and creates nothing (review suggestions; cases 6–7 in design.md "Tests").
+- [x] 2.5 `tests/worktree.test.sh`: `worktree up --stack A-5 feat/c` lands on `feat/c` with the stack up (review suggestion; case 8 in design.md "Tests").
 - [x] 2.3 Run `orca-lc gate`; it passes on Linux.
