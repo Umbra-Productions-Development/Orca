@@ -39,6 +39,7 @@ if [ -e "$base/src/A.TEST.SH" ]; then
     edit "$dir" "$t" "$dir/TESTS/a.sh"; assert_status $st 0 "$t on a case-variant test dir with test-lock on: allowed"
   done
 else
+  echo "  SKIP: case-sensitive filesystem; case-variant cases skipped"
   # Case-sensitive: a.TEST.sh is its own file, never the test, so the case-sensitive glob decides as before,
   # whether the name is missing or exists beside the test.
   edit "$base" Edit "$base/src/b.TEST.sh"; assert_status $st 0 "case-sensitive fs, missing case-variant name: allowed"
