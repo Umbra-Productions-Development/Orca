@@ -12,7 +12,7 @@
 
 ## docs/getting-started.md
 
-1. Prerequisites: table Tool | Tier | Enables | Install link, tiers exactly as the README's Requirements, then `herdr integration install claude`, which `role start` needs for the session id. Linux only.
+1. Prerequisites: table Tool | Tier | Enables | Install link, tiers exactly as the README's Requirements, then `herdr integration install claude`, which `role start` needs for the session id. Only Linux is verified so far.
 2. Install: `git clone -b stable https://github.com/Umbra-Productions-Development/Orca.git && cd Orca && ./install.sh`; links to README Install for flags, update and uninstall.
 3. Adopt a repository: `orca-lc init` as implemented (the prompts above, `--yes`, rerun to edit). By hand, in a few lines: copy `orca.example.json` to `.orca/config.json`, replace its sample values (they are samples, not defaults), set `gate`, `ticketPattern`, `baseBranch` and `sharedDir`, add a `.orca` line to `.gitignore`. Links to configuration.md and to `examples/stack/` for `stackUp`/`stackDown`.
 4. First ticket: the short sequence (herdr tab `orchestrator` in the main checkout, `orca-lc worktree up <ticket>`, `orca-lc role start <ticket> propose`, the orchestrator dispatches apply and review as subagents, push behind the gate, `worktree down`), linking to daily-use.md for the walkthrough.
