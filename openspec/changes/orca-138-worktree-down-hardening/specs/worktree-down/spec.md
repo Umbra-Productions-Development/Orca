@@ -30,12 +30,17 @@ When `stackDown` is configured and exits non-zero, `orca-lc worktree down` SHALL
 
 ### Requirement: Down reports a failed removal
 
-`orca-lc worktree down` SHALL exit non-zero, SHALL NOT print `torn down`, and SHALL NOT delete the local branch when `git worktree remove` fails or the worktree directory still exists after removal. It SHALL say the worktree was kept and how to retry.
+`orca-lc worktree down` SHALL exit non-zero, SHALL NOT print `torn down`, and SHALL NOT delete the local branch when `git worktree remove` fails or the worktree directory still exists after removal. It SHALL say the worktree was kept and how to retry. When git dropped the worktree's registration while failing (a partial removal), it SHALL instead say the removal was partial, that the leftovers are in the worktree directory, and that the directory and the local branch have to be removed by hand.
 
 #### Scenario: Locked worktree
 
 - **WHEN** the worktree is locked and `orca-lc worktree down <ticket> --force` runs
 - **THEN** it exits non-zero, prints git's reason and that the worktree is kept, and the worktree and local branch still exist
+
+#### Scenario: Partial removal
+
+- **WHEN** `git worktree remove --force` deletes part of the worktree, drops its registration, and exits non-zero
+- **THEN** `down` exits non-zero, does not print `torn down` or `kept`, says the removal was partial with the leftovers in the worktree directory, and names removing the directory and the local branch by hand; the local branch still exists
 
 ### Requirement: Down rejects unknown arguments
 
