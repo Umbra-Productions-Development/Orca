@@ -21,3 +21,4 @@
 - [x] 5.2 `tests/test-env.test.sh` (same test-lock steps): export a made-up `ORCA_TEST_FOO=1` alongside the others and assert it survives with its value; keep the `ORCA_TEST_TMP` assertions; update the header comment to say `ORCA_TEST_*` is kept.
 - [x] 5.3 Docs: none. README.md says the suite clears the calling session's `ORCA_*` and `HERDR_*` variables and names no exception; leave it.
 - [x] 5.4 `orca-lc test-affected` passes, then `orca-lc gate` passes.
+- [x] 5.5 `tests/lib.sh` comment (same test-lock steps; orca-spec review suggestion): describe `ORCA_TEST_*` as the suite's own namespace, what run.sh sets plus the stub settings `sandbox()` in `tests/install-lib.sh` sets and resets. Comment only.

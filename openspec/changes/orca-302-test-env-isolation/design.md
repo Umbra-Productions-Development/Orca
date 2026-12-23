@@ -14,7 +14,7 @@ Established facts:
 ## Change
 
 - In `tests/lib.sh`, replace the `ORCA_ROLE HERDR_*` part of the `unset` line with a loop over `compgen -e` that unsets each name matching `ORCA_*` (except `ORCA_TEST_*`, the suite's own namespace: run.sh's variables such as `ORCA_TEST_TMP` and `ORCA_TEST_TOKEN`, and the stub settings `sandbox()` in `tests/install-lib.sh` sets and resets) or `HERDR_*`. It runs before the `ORCA_SRC` assignment and the `HERDR_ENV=0` export, or those lines move after it, so both keep their values. `CLAUDE_SESSION_ID` and `CLAUDE_CONFIG_DIR` keep their named unsets.
-- Comment on the loop: why (the gate gives the same result from any tab; #302) and why `ORCA_TEST_*` is kept (the suite's own variables: run.sh sets them, `ORCA_TEST_TMP` and the three `safe_rm` checks against among them).
+- Comment on the loop: why (the gate gives the same result from any tab; #302) and why `ORCA_TEST_*` is kept (the suite's own namespace: what run.sh sets, `ORCA_TEST_TMP` and the three `safe_rm` checks against among them, and the stub settings `sandbox()` in `tests/install-lib.sh` sets and resets).
 
 ## Tests
 

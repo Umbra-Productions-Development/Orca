@@ -1,8 +1,8 @@
 # Shared helpers for tests/*.test.sh. Sourced by tests/run.sh; needs only bash, git and jq.
 # Clear the calling session's ORCA_* and HERDR_* variables (ORCA_TICKET, ORCA_ROLE, HERDR_SOCKET_PATH...),
-# so the suite gives the same result from any tab (#302). The suite's own ORCA_TEST_* variables stay:
-# run.sh sets them for this file (ORCA_TEST_TMP, and ORCA_TEST_REAL_HOME, ORCA_TEST_ROOT and ORCA_TEST_TOKEN, which
-# safe_rm checks against).
+# so the suite gives the same result from any tab (#302). ORCA_TEST_* is the suite's own namespace and stays: what
+# run.sh sets (ORCA_TEST_TMP, and ORCA_TEST_REAL_HOME, ORCA_TEST_ROOT and ORCA_TEST_TOKEN, which safe_rm checks
+# against) and the stub settings sandbox() in install-lib.sh sets and resets (ORCA_TEST_UNAME, ORCA_TEST_PLUGINS...).
 for v in $(compgen -e); do
   case $v in ORCA_TEST_*) ;; ORCA_*|HERDR_*) unset "$v" ;; esac
 done; unset v
