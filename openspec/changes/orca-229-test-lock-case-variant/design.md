@@ -6,13 +6,13 @@
 
 ## The match
 
-When `testGlob` is set, decide the case flag from the filesystem itself just before the glob match (with no `testGlob` there is nothing to match and no probe runs):
+When `testGlob` is set, the glob is matched case-sensitively against `m` first (`grep -qE`), as before; a match blocks. Otherwise the case is decided from the filesystem itself (with no `testGlob` there is nothing to match and no probe runs):
 
-1. If `m` does not exist, keep `grep -qE`. A missing file overwrites no test.
-2. Otherwise compute the swapped spelling `s`: `m` with ASCII letters swapped (`tr a-zA-Z A-Za-z`) below the repo root `froot`, which stays as written, so a case-sensitive mount point above a case-insensitive repo (WSL `/mnt/c`, a Linux casefold mount) cannot fail the probe (PR #324 review). When `m` is not under `froot`, the whole path is swapped. Guard against `$(...)` stripping a trailing newline in the name (append and strip a sentinel `.`, which `tr` leaves alone; a letter such as `x` would be swapped and not stripped).
-3. If `s` differs from `m` and `[ "$s" -ef "$m" ]`, the path resolves case-insensitively: match with `grep -qiE`. Else `grep -qE`.
+1. If `m` does not exist, or does not lie under the repo root, stop: no match. A missing file overwrites no test. The root is git's toplevel normalised through `abspath`, the way `m` is, so both share one spelling (`/c/...` on Git Bash, where git prints `C:/...`) (PR #324 local review).
+2. Otherwise compute the swapped spelling `s`: the repo root as written, then the part of `m` below it with ASCII letters swapped (`tr a-zA-Z A-Za-z`), so a case-sensitive mount point above a case-insensitive repo (WSL `/mnt/c`, a Linux casefold mount) cannot fail the probe (PR #324 review). Guard against `$(...)` stripping a trailing newline in the name (append and strip a sentinel `.`, which `tr` leaves alone; a letter such as `x` would be swapped and not stripped).
+3. If `s` differs from `m` and `[ "$s" -ef "$m" ]`, the path below the root resolves case-insensitively: match ignoring case there only. The root keeps the case-sensitive match, so a repo under `.../Tests/proj` with `[/\\]tests[/\\]` is not test-locked whole (PR #324 local review). When the root followed by `/` does not match the glob ignoring case, every case-insensitive match of `m` involves the part below the root, so `grep -qiE` runs on the whole of `m` and globs anchored to the whole path keep working. When it does, `grep -qiE` runs on the part below the root alone (it starts with `/`).
 
-This is bash 3.2 safe (no `${m~~}`), needs no `uname` branch, and covers directory components as well as the basename, since every letter below the repo root is swapped. A path with no letters below the repo root swaps to itself and keeps `-qE`: `-ef` of a path with itself proves nothing, and `-i` would apply to the repo root too, where its letters were never probed (PR #324 local review).
+This is bash 3.2 safe (no `${m~~}`), needs no `uname` branch, and covers directory components as well as the basename, since every letter below the repo root is swapped. A path with no letters below the repo root swaps to itself and gets no case-insensitive match: `-ef` of a path with itself proves nothing (PR #324 local review).
 
 ## Tests
 
@@ -40,6 +40,8 @@ On this Linux machine the case-insensitive cases skip; the issue's "Verified on 
 
 - On a case-insensitive filesystem, a `testGlob` with case-specific classes or literals (`[A-Z]`, `Spec\.`) now also matches other spellings, so it may block more than it did. Over-blocking only; README says so.
 - Mixed case sensitivity inside the repo: a path below the repo root that crosses both case-sensitive and case-insensitive directories (per-directory case folding: Linux `chattr +F`, Windows per-directory case sensitivity). The swap flips every component below the root, so one case-sensitive component fails the probe and the match stays case-sensitive; a case-variant spelled only in the case-insensitive part still gets through. Mount points and directories above the repo root are not swapped and do not count (PR #324 review). #306 replaces the mechanism.
+- A glob that spans the repo root and the path below it, under a root whose own letters match it only ignoring case, matches ignoring case across both parts, the root's letters included (step 3 tests the root followed by `/` alone). Such a glob names the repo's location; the default globs and `[/\\]tests[/\\]` do not (PR #324 local review).
+- A glob anchored to the whole path is matched only against the part below the root, so ignoring case it no longer matches, when the root itself matches the glob ignoring case. Under-blocking only, in that rare case; the case-sensitive match of `m` still applies.
 - Non-ASCII letters are not swapped (`tr` on ASCII ranges), so a case variant in a non-ASCII letter is not detected. Default globs are ASCII.
 - A case-variant name of a file that does not exist yet passes (Decisions); writing it on a case-insensitive filesystem cannot touch an existing test, because none exists under any spelling.
 - Untested here: every case-insensitive case, on this Linux machine. They run on macOS and native Windows.
