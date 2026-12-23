@@ -51,6 +51,16 @@ Answer it there, then rerun this command.
 
 **Fix:** go to that tab, answer the prompt, then rerun the same `orca-lc role start` command; it sends only what is still missing. If sessions are slow to start rather than stuck, raise `roleStartTimeoutMs`.
 
+## herdr has not reported a session id
+
+```
+orca-lc: herdr has not reported a session id for <name> yet; rerun this command in a few seconds. If it keeps failing, check tab '<role>' or retire the session (orca-lc role retire <ticket> <role>) and rerun
+```
+
+**Cause:** `role start` needs the Claude session id of the session it opened, and herdr learns it from a hook that its Claude Code integration adds at session start. Without the integration herdr never reports one; with it, a session that is slow to start may not have reported it yet.
+
+**Fix:** check `herdr integration status`; when it does not show `claude: current`, run `herdr integration install claude` and rerun the command. Otherwise wait a few seconds and rerun, or look at the tab for a session that did not start.
+
 ## `role start` refuses on memory
 
 ```

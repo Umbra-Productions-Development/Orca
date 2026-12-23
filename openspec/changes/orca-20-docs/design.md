@@ -12,7 +12,7 @@
 
 ## docs/getting-started.md
 
-1. Prerequisites: table Tool | Tier | Enables | Install link, tiers exactly as the README's Requirements. Linux only.
+1. Prerequisites: table Tool | Tier | Enables | Install link, tiers exactly as the README's Requirements, then `herdr integration install claude`, which `role start` needs for the session id. Linux only.
 2. Install: `git clone -b stable https://github.com/Umbra-Productions-Development/Orca.git && cd Orca && ./install.sh`; links to README Install for flags, update and uninstall.
 3. Adopt a repository: `orca-lc init` as implemented (the prompts above, `--yes`, rerun to edit). By hand, in a few lines: copy `orca.example.json` to `.orca/config.json`, replace its sample values (they are samples, not defaults), set `gate`, `ticketPattern`, `baseBranch` and `sharedDir`, add a `.orca` line to `.gitignore`. Links to configuration.md and to `examples/stack/` for `stackUp`/`stackDown`.
 4. First ticket: the short sequence (herdr tab `orchestrator` in the main checkout, `orca-lc worktree up <ticket>`, `orca-lc role start <ticket> propose`, the orchestrator dispatches apply and review as subagents, push behind the gate, `worktree down`), linking to daily-use.md for the walkthrough.
@@ -26,19 +26,20 @@
 
 ## docs/troubleshooting.md
 
-Eleven entries, each: message as printed, cause, fix:
+Twelve entries, each: message as printed, cause, fix:
 
 1. Gate marker stale (`gate=stale`; push blocked "git push blocked: gate marker missing or stale for <t>. …").
 2. Gate timed out (`ORCA_GATE_TIMEOUT`, exit 124; raise `gateTimeoutMin`, or `0` for no limit).
 3. A hook did not fire (install not run, config dir mismatch, `.orca/config.json` missing at the repo root).
 4. A session blocked at startup ("orca-lc: <name> is waiting at a prompt in tab '<tab>' (pane <p>): … Answer it there, then rerun this command.").
-5. `role start` refuses on memory ("only <n> MB of memory available, under minFreeMemMb <min>. …"; retire an idle session or lower `minFreeMemMb`).
-6. Ports clash (`portScheme` modulo collision between two tickets; change `slots`/`step` or `base`).
-7. `gh` uses the wrong account (direnv `.envrc` token not loaded; `direnv exec <repo> gh …`).
-8. `git merge` blocked.
-9. Test file edit blocked.
-10. Install stops: the install belongs to another checkout ("… belongs to the Orca checkout at <path>, not this one"; `--force`).
-11. Install stops: the install is in another config dir ("installed into <dir>, not <dir>; run ./install.sh --uninstall with CLAUDE_CONFIG_DIR=<dir> first").
+5. herdr has not reported a session id ("herdr has not reported a session id for <name> yet; …"; `herdr integration install claude`, or rerun).
+6. `role start` refuses on memory ("only <n> MB of memory available, under minFreeMemMb <min>. …"; retire an idle session or lower `minFreeMemMb`).
+7. Ports clash (`portScheme` modulo collision between two tickets; change `slots`/`step` or `base`).
+8. `gh` uses the wrong account (direnv `.envrc` token not loaded; `direnv exec <repo> gh …`).
+9. `git merge` blocked.
+10. Test file edit blocked.
+11. Install stops: the install belongs to another checkout ("… belongs to the Orca checkout at <path>, not this one"; `--force`).
+12. Install stops: the install is in another config dir ("installed into <dir>, not <dir>; run ./install.sh --uninstall with CLAUDE_CONFIG_DIR=<dir> first").
 
 ## Moves
 
@@ -67,6 +68,7 @@ Eleven entries, each: message as printed, cause, fix:
 - Test is `tests/config-reference.test.sh`: reference = example top-level keys, every `cfg`/hook-read key in the reference, no hand-kept skill list — user (round 2 Q1, recommended, accepted).
 - getting-started clones with `-b stable`; the README clone line changes to match — user (round 2 Q2, recommended, accepted).
 - Troubleshooting has eleven entries: the nine of round 1 plus gate timeout and the `minFreeMemMb` refusal; messages quoted from current main — user (round 2 Q3, recommended, accepted).
+- Prerequisites add `herdr integration install claude`, and troubleshooting a twelfth entry for `herdr has not reported a session id`: `role start` reads the session id herdr learns from that integration's hook — Excalimbito's review of PR #283 (should fix), confirmed against `session_id` in `bin/orca-lc` and herdr 0.9.5.
 - By-hand adoption stays, in a few lines, warning that the example holds samples, not defaults — user (round 2 Q4, recommended, accepted).
 - Config table has a one-line "What"; `claude.mcp`, `leakCheck`, `reviewExcludes`, `skipDefaultPasses` and `testGlob` get a short section below it — user (round 2 Q5, recommended, accepted).
 
