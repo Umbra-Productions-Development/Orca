@@ -7,8 +7,8 @@ cd "$repo" || exit 1
 h="$repo/.orca/handoffs"
 
 check() { eval "$2" || fail "$1"; }
-# as <session> <orca-lc args>: run as a session with its own pane, so its identity file is its own
-as() { local s="$1"; shift; HERDR_PANE_ID="pane-$s" "$lc" "$@"; }
+# as <session> <orca-lc args>: run as a session with its own session id and pane, so its identity is its own
+as() { local s="$1"; shift; HERDR_PANE_ID="pane-$s" CLAUDE_SESSION_ID="$s" "$lc" "$@"; }
 for s in s1 s2 s3 s4; do HERDR_PANE_ID="pane-$s" CLAUDE_SESSION_ID="$s" "$lc" name --set >/dev/null; done
 
 # One ticket case
@@ -53,7 +53,7 @@ check "after --as and one read, another session may write" 'as s3 handoff write 
 # A session with no id is told to pass --as
 HERDR_PANE_ID=pane-none "$lc" handoff write ABC-7 apply >/dev/null
 e=$(HERDR_PANE_ID=pane-none "$lc" handoff write ABC-7 apply 2>&1 >/dev/null)
-check "no session id: refused with a pointer to --as" '[[ $e == *"no session id here, pass --as"* ]]'
+check "no identity: refused with a pointer to --as" '[[ $e == *"no identity for this session, pass --as"* ]]'
 
 # Without a working flock nothing is written
 temp_dir nf; printf '#!/bin/sh\nexit 127\n' >"$nf/flock"; chmod +x "$nf/flock"

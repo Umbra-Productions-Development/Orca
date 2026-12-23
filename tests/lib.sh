@@ -9,7 +9,7 @@ done; unset v
 ORCA_SRC=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 export PATH="$ORCA_SRC/bin:$PATH" HERDR_ENV=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-unset CLAUDE_SESSION_ID
+unset CLAUDE_SESSION_ID CLAUDE_CODE_SESSION_ID ORCA_TICKET
 # Every mktemp lands under the dir run.sh hands in, which holds only the run's marker and goes through safe_rm
 # after the file. HOME sits there too, as SANDBOX_HOME (the test-owned name for it), so nothing reads or writes ~.
 # CLAUDE_CONFIG_DIR would outrank HOME for Claude Code's config.

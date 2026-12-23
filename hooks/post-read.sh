@@ -12,6 +12,7 @@ case "$f" in
     sid=$(jq -r '.session_id // empty' <<<"$in"); aid=$(jq -r '.agent_id // empty' <<<"$in")
     [ -n "$sid" ] && [ -z "$aid" ] && [ "$(sed -n 's/^by: //p' "$f" 2>/dev/null | head -1)" = "$sid" ] && exit 0
     cwd=$(jq -r '.cwd // empty' <<<"$in"); cd "${cwd:-.}" 2>/dev/null || exit 0
+    export CLAUDE_SESSION_ID="$sid"  # orca-lc reads identity by the payload's session id
     a=$(orca-lc handoff consume "$f" 2>/dev/null) && jq -n --arg m "orca-lc: handoff consumed and archived at $a" \
       '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $m}}';;
 esac
