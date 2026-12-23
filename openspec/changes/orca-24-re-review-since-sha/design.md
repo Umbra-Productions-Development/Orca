@@ -27,7 +27,7 @@ The session keeps the earlier findings in hand, since writing the new file overw
 In a re-review:
 
 - **Review paths** are `git diff --name-only <since>` minus `reviewExcludes`, instead of the paths since the merge-base. The `when` patterns of `reviewPasses` and `reviewChecks` match against these paths.
-- **Passes**: each default pass, `reviewPasses` and `reviewChecks` entry gets `Since: <sha>` in addition to the evidence path, the base and the `reviewExcludes` regex. A pass given `Since:` reads `git diff <since>` for its review paths and hunks rather than the diff since the merge-base. The other files a pass reads (the openspec change, the standards file, the evidence) are unchanged.
+- **Passes**: each default pass, `reviewPasses` and `reviewChecks` entry gets `Since: <sha>` in addition to the evidence path, the base and the `reviewExcludes` regex. A pass given `Since:` reads `git diff <since>` for its review paths and hunks rather than the diff since the merge-base. The other files a pass reads (the openspec change, the standards file, the evidence) are unchanged. With `Since:`, `orca-spec` reports only what the new hunks contradict and behaviour in them no artifact or criterion asks for, not every requirement or task they leave unmet; `orca-standards` and `orca-complexity` already report only what the hunks introduce.
 - **Evidence** still runs as `orca-lc evidence` against the base, for context. Scoping it to the since-range is #303.
 - **Verifier and gate** are unchanged: whole diff against the base, whole tree.
 - An empty since-diff (no commits since the sha) leaves no review path: each pass reports `skipped: no review path`, and the earlier findings still get statuses. Refusing such a review is #303.
@@ -76,6 +76,7 @@ The `review-pipeline` capability exists only in the ORCA-3 change (`openspec/cha
 - A findings file whose title names another branch is treated as a first review, since `orca-lc stack add` puts every branch of a stack in one worktree and so one findings file; a per-branch findings file is left as a possible follow-up — PR #335 review (Excalimbito), Should fix.
 - Kept answers carry forward: the earlier findings include the earlier file's `resolved (kept: …)` entries, and a new finding matching a kept one is dropped unless it is a Blocker — PR #335 review (Excalimbito), Should fix.
 - In the fallback, answers in commit bodies are looked up in the commits since the merge-base with the base, since `<since>..HEAD` has no since sha there — PR #335 review (Excalimbito), Suggestion.
+- With `Since:`, `orca-spec` reports only what the new hunks contradict or what no artifact asks for — PR #335 review (Excalimbito), Suggestion.
 - The findings header and the report to the orchestrator cite `Since:` — user (confirmed read-back).
 - Prose-only change to the skill, the review and default pass agents and `docs/daily-use.md`, with a `review-pipeline` spec delta and no new tests; verified by a manual two-round review on Linux — user (Q7, recommended, accepted).
 
