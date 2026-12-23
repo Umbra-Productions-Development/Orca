@@ -92,3 +92,12 @@ echo '{"result":{"pane":{"pane_id":"pane-new"}}}' > "$H/pane"; : > "$H/log"
 assert_eq "$(CLAUDE_SESSION_ID=s-cleared HERDR_PANE_ID=pane-old in_herdr orca-lc name --set | jq -r .name)" proj-apply "moved and cleared: own row is not a duplicate"
 assert_contains "$(cat "$H/log")" "agent rename pane-new proj-apply" "moved and cleared: renames the pane herdr resolves"
 echo '{"result":{"pane":{}}}' > "$H/pane"
+
+# 11. peers in the case 10 state: herdr lists this session's row under its old session id, on the pane `pane get`
+# resolves for the stale pane id; the same own-row rule as name --set marks that row, and no other
+agents "[$(row pane-new s-before-clear proj-apply),$(row pane-old s-else else)]"
+echo '{"result":{"pane":{"pane_id":"pane-new"}}}' > "$H/pane"
+out=$(CLAUDE_SESSION_ID=s-cleared HERDR_PANE_ID=pane-old in_herdr orca-lc peers)
+assert_contains "$out" "* s-before  proj-apply" "peers, moved and cleared: the own row is marked"
+assert_eq "$(grep -c '^\*' <<<"$out")" 1 "peers, moved and cleared: one row marked"
+echo '{"result":{"pane":{}}}' > "$H/pane"

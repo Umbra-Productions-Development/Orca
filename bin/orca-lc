@@ -112,6 +112,10 @@ my_pane() { local s="$1" p=""
   if [ -z "$p" ] && inherdr && [ -n "${HERDR_PANE_ID:-}" ]; then
     p=$(herdr pane get "$HERDR_PANE_ID" 2>/dev/null | jq -r '.result.pane.pane_id // empty' 2>/dev/null); fi
   echo "${p:-${HERDR_PANE_ID:-}}"; }
+# The own-row rule, one for `name --set`'s duplicate check and `peers`' * mark: a herdr agent row is this
+# session's when its session id is $s, or its pane is $me (my_pane). The pane half covers a pane move followed by
+# /clear, where herdr still lists the row under the old session id. Callers pass --arg s and --arg me.
+OWN_ROW='def own(sid; pane): ($s != "" and sid == $s) or ($me != "" and pane == $me);'
 # idfile <sid>: identity is keyed by session id (#70), so a reused pane id finds nothing. No session id, no file.
 idfile() { local s="$1"; if [ -n "$s" ]; then echo "$(gitdir)/orca-id-$s.json"; fi; }
 
@@ -151,9 +155,8 @@ cmd_name() {
     t=$(tkey "${ORCA_TICKET:-}"); [ -n "$t" ] || t=$(ticket); [ -n "$t" ] || t=$(cfg '.project' proj); r=$(role_from_tab); n="${t//-/}-$r"; base="$n"
     if inherdr; then
       pane=$(my_pane "$sid")
-      # This session's own agent never counts as a duplicate: found by session id, or by its pane. The pane
-      # check only matters when my_pane fell back to the pane id (herdr lists no agent with this sid).
-      while herdr agent list | jq -e --arg n "$n" --arg s "$sid" --arg me "$pane" '.result.agents[] | select((.agent_name // .name)==$n and (.agent_session.value // "")!=$s and .pane_id!=$me)' >/dev/null 2>&1; do i=$((i+1)); n="$base$i"; done
+      # This session's own agent never counts as a duplicate (OWN_ROW).
+      while herdr agent list | jq -e --arg n "$n" --arg s "$sid" --arg me "$pane" "$OWN_ROW"' .result.agents[] | select((.agent_name // .name)==$n and (own(.agent_session.value // ""; .pane_id) | not))' >/dev/null 2>&1; do i=$((i+1)); n="$base$i"; done
       [ -n "$pane" ] && herdr agent rename "$pane" "$n" >/dev/null 2>&1
     fi
     jq -n --arg id "$sid" --arg n "$n" --arg t "$t" --arg r "$r" --arg p "$pane" --arg c "$PWD" '{id:$id,name:$n,ticket:$t,role:$r,pane:$p,cwd:$c}' > "$f"
@@ -444,8 +447,8 @@ agents_json() { herdr agent list 2>/dev/null | jq -c --argjson wts "$(repo_wts)"
 cmd_peers() {
   inherdr || { echo "orca-lc: not inside herdr"; return 0; }
   local s p; s=$(my_sid); p=$(my_pane "$s")
-  # This session's row: by session id; a row herdr gives no session id, by the session's current pane.
-  agents_json | jq -r --arg s "$s" --arg me "$p" '.[] | (if (.sid!="" and .sid==$s) or (.sid=="" and .pane==$me) then "*" else " " end) + " " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
+  # This session's row (OWN_ROW): by session id, or by the session's current pane.
+  agents_json | jq -r --arg s "$s" --arg me "$p" "$OWN_ROW"' .[] | (if own(.sid; .pane) then "*" else " " end) + " " + (if .sid=="" then "pane:"+.pane else .sid[0:8] end) + "  " + (.name|if .=="" then "-" else . end) + "  " + .status + "  " + .dir + "  " + .title'
 }
 resolve_target() { # -> one agent json or list on stderr
   local t="$1" role="${2:-}" a; a=$(agents_json)
