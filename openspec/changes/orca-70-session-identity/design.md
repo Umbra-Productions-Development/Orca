@@ -24,7 +24,7 @@ The new prefix, `orca-id-` rather than `orca-session-`, makes every old pane-key
 
 ## Current pane
 
-A helper `my_pane` finds the session's current pane: with `inherdr` and a session id, the `pane_id` of the agent in `herdr agent list` whose `agent_session.value` is the session id; when herdr lists none (at SessionStart herdr may not have seen the session yet) or outside herdr, `$HERDR_PANE_ID`. It is used by:
+A helper `my_pane` finds the session's current pane: with `inherdr` and a session id, the `pane_id` of the agent in `herdr agent list` whose `agent_session.value` is the session id; when herdr lists none (at SessionStart herdr may not have seen the session yet; after a pane move and `/clear` herdr still shows the old session id), the `pane_id` that `herdr pane get "$HERDR_PANE_ID"` answers, which follows a move; the raw `$HERDR_PANE_ID` when that answers nothing or outside herdr. It is used by:
 
 - `cmd_name --set`: `herdr agent rename "$(my_pane)" …`, and the duplicate-name check skips the agent with this session id (or, falling back, this pane) instead of comparing with `$HERDR_PANE_ID`;
 - `cmd_peers`: the `*` mark goes on the row whose `sid` is this session id, or on the row for `my_pane` when the row has no `sid`.
@@ -74,6 +74,7 @@ The orca skill's identity line (`skills/orca/SKILL.md`, "Identity, peers, messag
 - The Windows `role start` rename comment counts as covered by renaming by session id; native Windows verification is a follow-up in Portability — user (Q6, recommended, accepted).
 - New `tests/session-identity.test.sh`; `tests/lib.sh` unsets `CLAUDE_CODE_SESSION_ID` — user (Q7, recommended, accepted).
 - Session-id values are kept only when filename-safe; `pretool.sh` and `post-read.sh` export `CLAUDE_SESSION_ID` from their payload; existing tests that act as a session by pane alone get a session id — propose, following from Q1 and Q2.
+- `my_pane`'s fallback resolves `$HERDR_PANE_ID` through `herdr pane get` before using it raw, so a moved and cleared session does not count its own row as a duplicate name — Excalimbito, PR #341 review round 2 (thread on `bin/orca-lc` `my_pane`, Should fix).
 
 ## Risks
 

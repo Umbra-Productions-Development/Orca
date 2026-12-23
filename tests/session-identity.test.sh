@@ -84,3 +84,11 @@ assert_eq "$(grep -c '^\*' <<<"$out")" 1 "peers: one row marked"
 out=$(CLAUDE_SESSION_ID=s-none HERDR_PANE_ID=pane-x in_herdr orca-lc peers)
 assert_contains "$out" "* pane:pane-x  bare" "peers: a row without a sid is marked by the current pane"
 assert_eq "$(grep -c '^\*' <<<"$out")" 1 "peers: one row marked, by pane"
+
+# 10. after a pane move and /clear, herdr still lists this agent under the old session id: the current pane comes
+# from `pane get` on the stale pane id, so the agent's own row is not a duplicate
+agents '[{"pane_id":"pane-new","agent_session":{"value":"s-before-clear"},"agent_name":"proj-apply","cwd":"/nowhere"}]'
+echo '{"result":{"pane":{"pane_id":"pane-new"}}}' > "$H/pane"; : > "$H/log"
+assert_eq "$(CLAUDE_SESSION_ID=s-cleared HERDR_PANE_ID=pane-old in_herdr orca-lc name --set | jq -r .name)" proj-apply "moved and cleared: own row is not a duplicate"
+assert_contains "$(cat "$H/log")" "agent rename pane-new proj-apply" "moved and cleared: renames the pane herdr resolves"
+echo '{"result":{"pane":{}}}' > "$H/pane"
