@@ -1,6 +1,6 @@
 ## 1. hooks/pretool.sh
 
-- [x] 1.1 In `test_lock`, before the `testGlob` match, set the case flag per design.md "The match": `-i` when `m` exists and its `tr a-zA-Z A-Za-z` spelling is `-ef` the same file (trailing-newline sentinel kept), else none. Match with `grep -q${ci}E`. Add a one-line comment saying why.
+- [x] 1.1 In `test_lock`, before the `testGlob` match, set the case flag per design.md "The match": `-i` when `m` exists and its `tr a-zA-Z A-Za-z` spelling is `-ef` the same file (trailing-newline sentinel kept), else none. Match with `grep "$grep_flags"`, set to `-qE` or `-qiE`. Add a one-line comment saying why.
 
 ## 2. Docs
 
@@ -16,4 +16,4 @@
 - [x] 4.1 `hooks/pretool.sh`: the case probe swaps only the part of `m` below the repo root, so a case-sensitive mount point above a case-insensitive repo (WSL `/mnt/c`, a casefold mount) no longer fails the probe.
 - [x] 4.2 `design.md` Risks and README's `testGlob` row: limit the mixed-case-sensitivity risk to directories inside the repo.
 - [x] 4.3 `tests/pretool-edit-lock.test.sh`: print a SKIP line when the case-insensitive cases skip (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
-- [ ] 4.4 Task 1.1 wording matches the code's `grep_flags=-qE` / `-qiE`.
+- [x] 4.4 Task 1.1 wording matches the code's `grep_flags=-qE` / `-qiE`.
