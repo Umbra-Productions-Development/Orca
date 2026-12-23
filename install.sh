@@ -156,7 +156,7 @@ classify() { local s=$1 t=$2 rel=${1#"$here"/} h rh=
     elif [ -n "$rh" ] || rec edited "$t" >/dev/null; then cls=edited
     else cls=kept; fi
   fi
-  if { [ $cls = current ] || [ $cls = stale ]; } && [ -n "$m_checkout" ] && [ "$m_checkout" != "$here" ]; then
+  if { [ $cls = current ] || [ $cls = stale ]; } && [ -n "$m_checkout" ] && [ "$(norm "$m_checkout")" != "$here_p" ]; then
     cls=other; croot=${croot:-$m_checkout}
   fi
   return 0; }
