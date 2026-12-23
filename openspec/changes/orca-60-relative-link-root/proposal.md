@@ -11,11 +11,13 @@ Issue #60 (found in the ORCA-28 review, PR #57) reports two install targets that
 - `classify` compares that path with this checkout's physical path (`here_p`), so a relative link, or a link through another spelling, into this checkout is "ours, current". It stays as it is (not rewritten) and is recorded `link`.
 - The "belongs to the Orca checkout at <path>" message names the resolved absolute path.
 - The other two callers of `link_root` (removing targets no longer shipped, and uninstall's `link` records) recognise relative links the same way, through the same function.
+- `classify`'s check against the manifest's recorded checkout compares physical paths too, so a manifest that names this checkout under another spelling (a symlinked checkout path) no longer turns a current target into `other` or names this checkout as the other one.
+- `link_root` drops trailing slashes from the link's text first, so `../../co/skills/orca/` is read like `../../co/skills/orca`.
 - A dangling link stays `absent`: it is replaced by Orca's link (no code change; test added).
-- `tests/install-keep.test.sh` gains four link-mode cases: a dangling third-party link, a relative link into this checkout, a relative link into another Orca checkout, and a relative link under a symlinked config dir.
+- `tests/install-keep.test.sh` gains seven link-mode cases: a dangling third-party link, a relative link into this checkout, a relative link into another Orca checkout, a relative link under a symlinked config dir, a rerun through another spelling of this checkout, a link whose text ends in a slash, and `--uninstall` removing a relative link into this checkout.
 
 ## Impact
 
-- Code: `install.sh` (`link_root`, `classify`). No flag, message format or manifest record changes; README and `orca-lc help` are unaffected.
+- Code: `install.sh` (`link_root`, `classify` and its manifest check). No flag, message format or manifest record changes; README and `orca-lc help` are unaffected.
 - Tests: `tests/install-keep.test.sh` (test edit under `orca-lc test-lock`).
 - Out of scope: following a chain of links (a link to a link into a checkout); `link_root` still reads one hop, as #57 did.
