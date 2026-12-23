@@ -81,6 +81,20 @@ assert_eq "$(prompts)" 0 "the deliverer sent to a gone target"
 [ -f "$f" ] || fail "the message left the queue when the target went away"
 rm -f "$q"/*.md; agents
 
+# another session now in the target's pane (its sid does not start with the queue's sid8): the deliverer leaves the
+# message queued for its own session and exits; a pane whose agent reports no sid yet is waited on
+screen draft; orca-lc notify abc1-orchestrator "not yours" >/dev/null 2>&1; f=$(queued); screen empty
+jq '.result.agents[0].agent_session.value = "eeeeffff00001111"' "$HERDR_STUB/agents.json" > "$HERDR_STUB/a.json" && mv "$HERDR_STUB/a.json" "$HERDR_STUB/agents.json"
+: > "$HERDR_STUB/calls"; deliver "$f"; assert_status $? 0
+assert_eq "$(prompts)" 0 "the deliverer sent to the pane's next session"
+[ -f "$f" ] || fail "the message left the queue for another session"
+if command -v timeout >/dev/null; then
+  jq 'del(.result.agents[0].agent_session)' "$HERDR_STUB/agents.json" > "$HERDR_STUB/a.json" && mv "$HERDR_STUB/a.json" "$HERDR_STUB/agents.json"
+  : > "$HERDR_STUB/calls"; timeout 5 orca-lc notify --deliver "$f"; assert_status $? 124
+  assert_eq "$(prompts)" 0 "the deliverer sent to a pane with no session id"; [ -f "$f" ] || fail "the wait took the message out"
+fi
+rm -f "$q"/*.md; agents
+
 # past notifyQueueTimeoutMin the deliverer gives up and leaves the message queued
 screen draft; orca-lc notify abc1-orchestrator "too late" >/dev/null 2>&1; f=$(queued)
 old="$q/1-$(basename "$f" | cut -d- -f2-)"; mv "$f" "$old"; : > "$HERDR_STUB/calls"

@@ -516,11 +516,15 @@ orca_hdr() { echo "[orca from $1]"; }
 # The pane is looked up in the raw herdr agent list, whatever its cwd (agents_json keeps only worktree roots, and a
 # session may have moved into a subdirectory). A failed list, and a prompt herdr refuses (the file goes back to the
 # queue), are passing failures: the loop tries again, still bounded by the timeout.
+# A queue keyed by session id holds the message for that session alone: when the pane's agent reports another sid
+# (the session ended and a new one started in the pane, as role start does in a retired role's tab), it is gone; one
+# that reports no sid yet is waited on. A pane-<id> queue has no session to compare and goes to whoever is in the pane.
 # The atomic mv to <file>.sending claims the file against a concurrent drain, which claims each file the same way.
 # A file with no text is archived unsent: an empty prompt would carry only the header.
 notify_deliver() {
-  local f="$1" pane at min l a st from text; [ -f "$f" ] || return 0
+  local f="$1" pane at min l a st sid key from text; [ -f "$f" ] || return 0
   pane=$(sed -n 's/^to-pane: //p' "$f" | head -1); at=$(basename "$f"); at=${at%%-*}
+  key=$(basename "$(dirname "$f")"); case "$key" in pane-*) key="";; esac
   case "$at" in ''|*[!0-9]*) at=$(date +%s);; esac
   min=$(cfg '.notifyQueueTimeoutMin' 60); case "$min" in ''|*[!0-9]*) min=60;; esac
   while :; do
@@ -529,8 +533,9 @@ notify_deliver() {
     # A list that fails or is not herdr's JSON says nothing about the target: try again.
     if l=$(herdr agent list 2>/dev/null) && a=$(jq -ce --arg p "$pane" '[.result.agents[] | select(.pane_id==$p)] | .[0] // {}' <<<"$l" 2>/dev/null); then
       [ "$a" != '{}' ] || return 0
-      st=$(jq -r '.agent_status // ""' <<<"$a")
-      if [ "$st" != blocked ] && [ "$(pane_draft "$pane")" != draft ]; then
+      st=$(jq -r '.agent_status // ""' <<<"$a"); sid=$(jq -r '.agent_session.value // ""' <<<"$a")
+      [ -z "$key" ] || [ -z "$sid" ] || [ "${sid:0:8}" = "$key" ] || return 0
+      if [ "$st" != blocked ] && { [ -z "$key" ] || [ -n "$sid" ]; } && [ "$(pane_draft "$pane")" != draft ]; then
         # Touched before the mv, which keeps the mtime: a .sending never looks stale to a drain, even for an instant.
         touch -c "$f"; mv "$f" "$f.sending" 2>/dev/null || return 0
         from=$(sed -n 's/^from: //p' "$f.sending" | head -1); text=$(awk 'b; !b && /^$/ { b = 1 }' "$f.sending")
