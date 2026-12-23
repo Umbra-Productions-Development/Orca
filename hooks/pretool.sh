@@ -626,7 +626,7 @@ case "$tool" in
     # shellcheck disable=SC2088 # "~" is matched literally on purpose; $HOME is what it is replaced with
     if [ -n "${HOME:-}" ]; then case "$f" in "~") f=$HOME;; "~/"*) f=$HOME/${f#"~/"};; esac; fi
     # The test-edit lock ends with return, never exit: the leak scan below must run for every edit.
-    test_lock() { local win p t n anc m froot glob grep_flags s
+    test_lock() { local win p t n anc m froot glob rt b s hit
       [ -n "$f" ] || return 0
       # Absolute when it starts with /, or on Windows (Git Bash, MSYS, Cygwin) with a drive (C:\ or C:/) or \\
       # (UNC); anything else is relative to the payload cwd.
@@ -660,17 +660,17 @@ case "$tool" in
       [ -n "$froot" ] || return 0
       glob=$(jq -r '.testGlob // empty' "$froot/.orca/config.json")
       [ -n "$glob" ] || return 0
-      # Case-insensitive fs (m's case-swapped spelling differs from m and is the same file): match ignoring case.
-      # Only the part below the repo root is swapped, so a case-sensitive mount point above it (WSL /mnt/c) cannot fail the probe.
-      # The `*)` branch: m not spelled under git's toplevel (drive-letter case, say), so all of m is swapped.
-      # '.' guards a trailing newline against $(...).
-      grep_flags=-qE
-      if [ -e "$m" ]; then
-        s=$(printf '%s.' "${m#"$froot"}" | LC_ALL=C tr a-zA-Z A-Za-z)
-        case "$m" in "$froot"/*) s=$froot${s%.};; *) s=${s%.};; esac
-        if [ "$s" != "$m" ] && [ "$s" -ef "$m" ]; then grep_flags=-qiE; fi
+      # Case-insensitive below the repo root (its swapped spelling is the same file): match ignoring case there only.
+      hit=""; rt=$froot; abspath "$froot" "$win" && rt=$ap
+      if grep -qE "$glob" <<<"$m"; then hit=1
+      elif [ -e "$m" ]; then case "$m" in "$rt"/*)
+        b=${m#"$rt"}; s=$(printf '%s.' "$b" | LC_ALL=C tr a-zA-Z A-Za-z); s=$rt${s%.}
+        if [ "$s" != "$m" ] && [ "$s" -ef "$m" ]; then
+          if grep -qiE "$glob" <<<"$rt/"; then grep -qiE "$glob" <<<"$b" && hit=1
+          else grep -qiE "$glob" <<<"$m" && hit=1; fi
+        fi;; esac
       fi
-      if grep "$grep_flags" "$glob" <<<"$m" && [ ! -f "$(git -C "$anc" rev-parse --absolute-git-dir)/orca-allow-test-edits" ]; then
+      if [ -n "$hit" ] && [ ! -f "$(git -C "$anc" rev-parse --absolute-git-dir)/orca-allow-test-edits" ]; then
         block "test file edit blocked. Fixing code must not weaken its checks. If the test itself is wrong or a scenario is missing, run 'orca-lc test-lock on' in the worktree that holds the file and say why in the commit body"
       fi
     }
