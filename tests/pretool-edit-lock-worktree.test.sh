@@ -1,4 +1,5 @@
 # pretool.sh test-edit lock judges the edited file's repo and worktree, not the session's cwd (#115)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 glob='[/\\]tests[/\\]'
 cfg=$(jq -cn --arg g "$glob" '{project:"proj",gate:"true",testGlob:$g}')
 # Run only through tests/run.sh: bare, new_repo is missing and the worktree below would land in the cwd.
@@ -34,11 +35,11 @@ assert_eq "$(edit Edit "$A" "$B/tests/x.sh")" 0 "A's testGlob matches, B has non
 echo "$cfg" > "$B/.orca/config.json"
 
 # Session cwd outside any Orca repo, file in locked B: blocked.
-plain=$(mktemp -d)
+temp_dir plain
 assert_eq "$(edit Edit "$plain" "$B/tests/x.sh")" 2 "non-Orca cwd, file in locked B blocked"
 
 # File in a repo without .orca/config.json, or outside any repo, from locked A: passes.
-other=$(mktemp -d); git init -q "$other"; mkdir -p "$other/tests"
+temp_dir other; git init -q "$other"; mkdir -p "$other/tests"
 assert_eq "$(edit Edit "$A" "$other/tests/x.sh")" 0 "file in non-Orca repo passes"
 assert_eq "$(edit Edit "$A" "$plain/tests/x.sh")" 0 "file outside any repo passes"
 
@@ -54,7 +55,7 @@ assert_eq "$(edit Edit "$B" "tests/x.sh")" 0 "relative path, cwd B unlocked: pas
 lock "$B" off
 
 # A symlinked test file outside any Orca repo is judged in the repo it points to (B, locked).
-q=$(mktemp -d); mkdir -p "$q/tests"; : > "$B/tests/x.sh"
+temp_dir q; mkdir -p "$q/tests"; : > "$B/tests/x.sh"
 ln -s "$B/tests/x.sh" "$q/tests/x.sh"; ln -s "$B/tests/x.sh" "$q/link.sh"
 assert_eq "$(edit Edit "$plain" "$q/tests/x.sh")" 2 "symlink in non-Orca dir to B's test: blocked"
 assert_eq "$(edit Edit "$plain" "$q/link.sh")" 2 "symlink named outside tests/ to B's test: blocked"
@@ -79,7 +80,7 @@ assert_eq "$(edit Edit "$A" "$B/README")" 0 "non-test file in locked B passes"
 
 # \ is a separator only on Windows; a stub uname stands in for Git Bash. On Linux it is an ordinary
 # filename character, as Claude Code reads it there.
-winbin=$(mktemp -d); printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$winbin/uname"; chmod +x "$winbin/uname"
+temp_dir winbin; printf '#!/bin/sh\necho MINGW64_NT-10.0\n' > "$winbin/uname"; chmod +x "$winbin/uname"
 editwin() { payload "$@" | PATH="$winbin:$PATH" bash "$ORCA_SRC/hooks/pretool.sh" >/dev/null 2>&1; echo $?; }
 lock "$A" on
 assert_eq "$(editwin Edit "$A" "$B\\tests\\x.sh")" 2 "Windows: backslash path into locked B, from unlocked A: blocked"

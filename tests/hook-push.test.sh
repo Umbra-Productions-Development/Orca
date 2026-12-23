@@ -1,4 +1,5 @@
 # pretool.sh gates a push in the repo it pushes (cd, -C, --git-dir), not the session's cwd (#30)
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 hook() { hook_json Bash "$1" "$2" | bash "$ORCA_SRC/hooks/pretool.sh" 2>/dev/null; echo $?; }
 # hook_cpu <cwd> <command>: the hook's exit code and its CPU time (user+sys) in ms, which load does not inflate
 hook_cpu() {
@@ -9,7 +10,7 @@ r=$(new_repo); d=$(dirname "$r")
 git -C "$r" worktree add -q -b fresh "$d/fresh"; git -C "$r" worktree add -q -b stale "$d/stale"; git -C "$r" worktree add -q -b spaced "$d/fresh wt"
 for w in "$r" "$d/fresh" "$d/stale" "$d/fresh wt"; do (cd "$w" && orca-lc gate >/dev/null); done
 echo edit >> "$r/README"; echo edit >> "$d/stale/README"   # main checkout and stale: marker no longer matches
-plain=$(mktemp -d); git init -q "$plain/p"                 # a repo without .orca/config.json
+temp_dir plain; git init -q "$plain/p"                 # a repo without .orca/config.json
 
 assert_eq "$(hook "$r" 'git push')" 2 "plain push from a stale cwd"
 assert_eq "$(hook "$r" $'cat > notes <<EOF\ngit push origin main\nEOF' | tail -1)" 2 "a heredoc body line is gated, as on main"
