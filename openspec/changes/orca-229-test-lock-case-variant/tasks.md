@@ -1,6 +1,6 @@
 ## 1. hooks/pretool.sh
 
-- [x] 1.1 In `test_lock`, before the `testGlob` match, set the case flag per design.md "The match": `-i` when `m` exists and its `tr a-zA-Z A-Za-z` spelling is `-ef` the same file (trailing-newline sentinel kept), else none. Match with `grep "$grep_flags"`, set to `-qE` or `-qiE`. Add a one-line comment saying why.
+- [x] 1.1 In `test_lock`, before the `testGlob` match, set the case flag per design.md "The match": `-i` when `m` exists and its `tr a-zA-Z A-Za-z` spelling is `-ef` the same file (trailing-newline sentinel kept), else none. Match `testGlob` with `grep -qE`, or `grep -qiE` once the probe passes (6.1 limits it to the part below the repo root). Add a one-line comment saying why.
 
 ## 2. Docs
 
@@ -27,4 +27,4 @@
 
 - [x] 6.1 `hooks/pretool.sh`: ignore case only below the repo root; the root keeps the case-sensitive match. The root is normalised through `abspath`, so `m` (`/c/...` on Git Bash) and the root share one spelling, and the probe strips the root only where `m` lies under it. One-line comment.
 - [x] 6.2 `tests/pretool-edit-lock.test.sh`: a repo under a `Tests` directory with glob `[/\\]tests[/\\]`: an existing non-test file is allowed, and on a case-insensitive filesystem `TESTS/a.sh` is still blocked (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
-- [ ] 6.3 `design.md` "The match" and Risks, README's `testGlob` row, and task 1.1 follow 6.1.
+- [x] 6.3 `design.md` "The match" and Risks, README's `testGlob` row, task 1.1 and the proposal's What Changes wording follow 6.1.
