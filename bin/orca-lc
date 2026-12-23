@@ -443,8 +443,11 @@ resolve_target() { # -> one agent json or list on stderr
   esac
 }
 # <pane> -> draft | empty | unrecognized: what Claude Code's input box holds. herdr has no API for a pane's input,
-# so the screen is read: the box is the lines between the last two rules of ─, the first starting with ❯. Text drawn
-# dim (SGR 2, a prompt suggestion) or in the grey 38;2;153;153;153 (a working session's prompt, hints) is not a draft.
+# so the screen is read: the box is the lines between the last two rules, the first starting with ❯. A rule is a line
+# of ─ alone, or one that starts and ends with ─ with text between (a session's title, which Claude Code writes into
+# the top rule: "──── title ─"); table borders start with ├ or └ and stay out. Text drawn dim (SGR 2, a prompt
+# suggestion) or in the grey 38;2;153;153;153 (a working session's prompt, hints) is not a draft. A box whose first
+# line starts with ! is shell mode, a draft even when empty: a message pasted there would run as a command.
 # A failed read, or no such box, is unrecognized. Bytes, not characters: LC_ALL=C, the glyphs passed in as UTF-8.
 pane_draft() {
   local s; s=$(herdr pane read "$1" --source visible --ansi 2>/dev/null) || { echo unrecognized; return 0; }
@@ -475,10 +478,12 @@ pane_draft() {
       if (!dim && !grey) o = o l
       return o
     }
-    { sub(/\r$/, ""); raw[NR] = $0; p = plain($0); sub(/[ \t]+$/, "", p); q = p; gsub(rule, "", q)
-      if (p != "" && q == "") { r1 = r2; r2 = NR } }
+    { sub(/\r$/, ""); raw[NR] = $0; p = plain($0); sub(/[ \t]+$/, "", p); q = p; gsub(rule, "", q); n = length(p)
+      if (p != "" && (q == "" || (index(p, rule) == 1 && n > 6 && substr(p, n - 2) == rule))) { r1 = r2; r2 = NR } }
     END {
-      if (!r1 || r2 - r1 < 2 || index(plain(raw[r1 + 1]), pr) != 1) { print "unrecognized"; exit }
+      if (!r1 || r2 - r1 < 2) { print "unrecognized"; exit }
+      b = plain(raw[r1 + 1]); if (index(b, "!") == 1) { print "draft"; exit }
+      if (index(b, pr) != 1) { print "unrecognized"; exit }
       t = ""; for (i = r1 + 1; i < r2; i++) t = t visible(raw[i])
       gsub(pr, "", t); gsub(nb, "", t); gsub(/[ \t]/, "", t)
       print (t == "" ? "empty" : "draft")
