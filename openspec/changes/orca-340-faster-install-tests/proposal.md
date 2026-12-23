@@ -13,12 +13,12 @@
 - `tests/lib.sh` gains a parallel case runner, `run_case <label> <cmd…>` and `cases_done`. It runs up to `ORCA_TEST_JOBS` cases at once. Each case's output is printed whole, with its label, in the original order, and each case's failures are added to `fails`. `install.test.sh`'s `one` and `both` use it.
 - `tests/run.sh` works out the job count once and exports it as `ORCA_TEST_JOBS`: a valid `ORCA_TEST_JOBS` from the environment, otherwise `nproc`, then `getconf _NPROCESSORS_ONLN`, then `sysctl -n hw.ncpu`, then 1. It rejects an invalid value before running anything. It runs up to that many files at once, prints each file's output whole in the original order, and calls `cases_done` after loading each file and before checking `fails`.
 - New `tests/run.test.sh` runs `run.sh` on small fake test files to check the ordering, failure propagation, `ORCA_TEST_JOBS=1` and the rejection of invalid values.
-- `README.md` gains one sentence on `ORCA_TEST_JOBS`.
+- `README.md` gains one sentence on `ORCA_TEST_JOBS`, and two sentences of its temp-safety paragraph change with it: the KILL caveat names the runner's job, and the rule against setting `ORCA_TEST_*` by hand exempts `ORCA_TEST_JOBS`.
 
 ## Impact
 
 - Tests: `tests/install.test.sh`, `tests/lib.sh`, `tests/run.sh`, new `tests/run.test.sh`. Test files are locked by default, so apply unlocks them with `orca-lc test-lock on|off` and gives the reason in each commit body.
-- Docs: `README.md` (one sentence next to the existing `bash tests/run.sh` line).
+- Docs: `README.md` (one sentence next to the existing `bash tests/run.sh` line, and two edits to the temp-safety paragraph after it).
 - No change to `bin/orca-lc`, `install.sh`, the hooks, or any command, flag or config key. `ORCA_TEST_JOBS` is a test-runner environment variable only.
 - Gate time drops. The before and after times for `install.test.sh` are measured on the same machine and recorded in the PR.
 - No spec delta: the test runner is development tooling, not Orca behaviour.
