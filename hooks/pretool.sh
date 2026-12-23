@@ -660,15 +660,16 @@ case "$tool" in
       [ -n "$froot" ] || return 0
       glob=$(jq -r '.testGlob // empty' "$froot/.orca/config.json")
       [ -n "$glob" ] || return 0
-      # Case-insensitive below the repo root (its swapped spelling is the same file): match ignoring case there only.
+      # An existing file whose path below the repo root, letters swapped, is the same file sits where case is
+      # ignored: match that part (b, from its leading /) ignoring case too. Never the root itself, whose letters
+      # (a repo under a Tests dir) count only in the case-sensitive match of m.
       hit=""; rt=$froot; abspath "$froot" "$win" && rt=$ap
       if grep -qE "$glob" <<<"$m"; then hit=1
-      elif [ -e "$m" ]; then case "$m" in "$rt"/*)
-        b=${m#"$rt"}; s=$(printf '%s.' "$b" | LC_ALL=C tr a-zA-Z A-Za-z); s=$rt${s%.}
-        if [ "$s" != "$m" ] && [ "$s" -ef "$m" ]; then
-          if grep -qiE "$glob" <<<"$rt/"; then grep -qiE "$glob" <<<"$b" && hit=1
-          else grep -qiE "$glob" <<<"$m" && hit=1; fi
-        fi;; esac
+      elif [ -e "$m" ] && [[ "$m" == "$rt"/* ]]; then
+        b=${m#"$rt"}
+        # The '.' sentinel keeps a trailing newline from $(...); tr leaves it alone, so ${s%.} strips it back.
+        s=$(printf '%s.' "$b" | LC_ALL=C tr a-zA-Z A-Za-z); s=$rt${s%.}
+        [ "$s" != "$m" ] && [ "$s" -ef "$m" ] && grep -qiE "$glob" <<<"$b" && hit=1
       fi
       if [ -n "$hit" ] && [ ! -f "$(git -C "$anc" rev-parse --absolute-git-dir)/orca-allow-test-edits" ]; then
         block "test file edit blocked. Fixing code must not weaken its checks. If the test itself is wrong or a scenario is missing, run 'orca-lc test-lock on' in the worktree that holds the file and say why in the commit body"
