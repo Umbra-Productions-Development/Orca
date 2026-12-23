@@ -66,7 +66,7 @@ Check at least `gate` (the command that must pass before a push), `ticketPattern
 
 ### A stack per ticket
 
-When each ticket needs its own running stack (app server, database), set `ports`, `stackUp` and `stackDown`. [`examples/stack/`](../examples/stack/) has docker compose scripts to copy.
+When each ticket needs its own running stack (app server, database), set `ports`, `stackUp` and `stackDown`. [`examples/stack/`](../examples/stack/) has docker compose scripts to copy. A per-worktree stack (`orca-lc worktree up <ticket> --stack`) runs whatever `stackUp` names, so it needs only what that command needs.
 
 ## First ticket
 
