@@ -169,3 +169,10 @@ assert_contains "$out" "Merge base: $om" "explicit remote base: merge base is or
 assert_contains "$out" "--base-branch $om" "explicit remote base: detect_changes gets the merge-base sha"
 assert_contains "$out" "mine.txt" "explicit remote base: own change listed"
 assert_not_contains "$out" "upstream.txt" "explicit remote base: stale local main leaked into the evidence"
+
+# 16. evidence under forced color: the file holds plain text, no escape codes, and still lists the change (#264)
+r=$(stale_repo)
+out=$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always evidence "$r")
+assert_not_contains "$out" $'\e' "forced color: escape codes in the evidence file"
+# only the Changed files section: the codegraph stub also lists mine.txt under Affected test files
+assert_contains "$(sed -n '/^## Changed files/,$p' <<<"$out")" "mine.txt" "forced color: own change not listed in Changed files"
