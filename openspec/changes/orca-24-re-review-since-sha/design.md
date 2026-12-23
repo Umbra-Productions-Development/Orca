@@ -112,3 +112,5 @@ Since: b8c4555c40a300bfe21d8c050b8f2f8524b7cee5
 ```
 
 This run supersedes the one the commit checking task 4.1 first described, which used the installed review agents steered by a handoff rather than this branch's prose. That description also miscounted its first round: it had 8 findings, not 9, and the second round gave them 4 resolved, 2 resolved (kept) and 2 still open.
+
+The run predates the PR #335 review rules (the other-branch title check, kept answers carrying forward, the fallback's answer range, orca-spec's narrowed reporting under `Since:`), and its scratch base made the since-only read visible by hunks only, not by paths; those rules were checked by the later local reviews of this branch, not by a scratch run.
