@@ -77,9 +77,9 @@ When no session is idle, the second sentence reads `No session on <ticket> is id
 
 A stack fails to start with an address already in use, while another ticket's stack is up.
 
-**Cause:** a ticket's ports are `base + (ticket number mod slots) × step + position`, so tickets whose numbers differ by a multiple of `slots` (100 by default) share ports, as can two ticket ids without a trailing number.
+**Cause:** a ticket's ports are `base + (ticket number mod slots) × step + position`, so tickets whose numbers differ by a multiple of `slots` (100 by default) share ports, as can two ticket ids without a trailing number. Neighbouring tickets overlap too when `ports` has more entries than `step` (10 by default).
 
-**Fix:** change `portScheme` (`slots`, `step` or `base`) in `.orca/config.json` before the worktrees are made, or edit the `<NAME>_PORT` lines in one worktree's `.env.local`: once written, that file is where the worktree's ports are read from.
+**Fix:** for two tickets in the same slot, edit the `<NAME>_PORT` lines in one worktree's `.env.local`: once written, that file is where the worktree's ports are read from. A larger `portScheme.slots`, set before the worktrees are made, separates tickets that far apart; `step` and `base` do not, since both tickets still get the same `number mod slots`. For neighbours that overlap, raise `step` to at least the number of entries in `ports`.
 
 ## `gh` uses the wrong account
 
