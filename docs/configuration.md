@@ -39,7 +39,7 @@ Default is what Orca does when the key is absent or empty. Where `orca-lc init` 
 | `stackDown` | string | none (init: `scripts/stack-down.sh` when present) | `"./scripts/stack-down.sh"` | Command that stops a worktree's stack, run by `worktree down` with the same variables |
 | `migrateCommand` | string | none; `worktree up --stack` notes the stack's data may be behind | `"npm run db:migrate"` | Command run after `stackUp`, with the same variables exported |
 | `prShareLimit` | number | none; no size counting, changes share a PR only when the proposal groups them (init: `1500`) | `1500` | Combined counted size under which small changes may share one PR |
-| `stackTool` | string | `auto` | `"auto"` | What `orca-lc stack` drives: `gh-stack`, `git` (plain git + `gh pr`), or `auto` (gh-stack when installed) |
+| `stackTool` | string | `auto` | `"auto"` | What `orca-lc stack` drives: `gh-stack` ([github/gh-stack](https://github.com/github/gh-stack)), `git` (plain git + `gh pr`), or `auto` (gh-stack when installed) |
 | `discoveriesDir` | string | `discoveries` | `"discoveries"` | Directory under `sharedDir` holding discoveries |
 | `handoffArchiveDays` | number | `7` | `7` | Days `orca-lc tidy` keeps archived handoffs and inbox messages before deleting them |
 | `minFreeMemMb` | number | `3000` | `3000` | Available memory, in MB, under which `role start` refuses to open a new session; reuse, `--replace` and systems without `/proc/meminfo` (macOS) skip the check |
@@ -69,7 +69,7 @@ With `leakCheck: true`:
 - `discover`, `role start` and `inbox send` refuse text that carries a denylisted term before writing it;
 - pretool blocks a Write or Edit into the shared `handoffs/` or discoveries directory on a hit, and blocks any such write it could not scan (an `orca-lc` on `PATH` too old to have `leak-check --stdin`: re-run `install.sh`).
 
-The denylists are `~/.config/orca/denylist` and `.orca/denylist`, both untracked. A denylist that exists but cannot be read makes each of these refuse with exit 2.
+The denylists are `~/.config/orca/denylist` and `.orca/denylist`, both untracked. A denylist that exists but cannot be read makes the second and third refuse with exit 2, and fails the gate (`ORCA_GATE_FAIL`, exit 1).
 
 ## reviewExcludes
 
