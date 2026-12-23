@@ -554,10 +554,10 @@ notify_deliver() {
 # <agent json> <text>: queues the message for a target whose input box holds a draft and starts a detached deliverer
 # for it, setsid where there is one. ORCA_NOTIFY_DELIVERER=off starts none: the tests run the deliverer themselves.
 notify_hold() {
-  local qf pre=(); qf=$(notify_queue "$1" "$2") || return $?
+  local qf detach=(); qf=$(notify_queue "$1" "$2") || return $?
   if [ "${ORCA_NOTIFY_DELIVERER:-}" != off ]; then
-    has setsid && pre=(setsid)
-    ${pre[@]+"${pre[@]}"} nohup "$0" notify --deliver "$qf" </dev/null >/dev/null 2>&1 &
+    has setsid && detach=(setsid)
+    ${detach[@]+"${detach[@]}"} nohup "$0" notify --deliver "$qf" </dev/null >/dev/null 2>&1 &
   fi
   echo "queued for $(jq -r "$JQ_LABEL"' peer_label+" "+.name' <<<"$1"): the user is typing; delivers when the input clears ($(basename "$qf"))"
 }
