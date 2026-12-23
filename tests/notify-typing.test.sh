@@ -14,6 +14,9 @@ prompts() { grep -c '^agent prompt' "$HERDR_STUB/calls" 2>/dev/null || true; }
 deliver() { if command -v timeout >/dev/null; then timeout 30 orca-lc notify --deliver "$1"; else orca-lc notify --deliver "$1"; fi; }
 queued() { ls "$q"/*.md 2>/dev/null; }
 crlf() { awk '{ printf "%s\r\n", $0 }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }  # sed -i and \r in sed are GNU-only
+# live <file>: a herdr capture's line ends, CRLF between lines and the last unterminated. The fixture is stored LF, as
+# the gate keeps CRLF out of the index; this puts back the bytes the live pane gave.
+live() { awk '{ printf "%s%s", (NR > 1 ? "\r\n" : ""), $0 }' "$1" > "$1.tmp" && mv "$1.tmp" "$1"; }
 
 # 1. a draft in the box: nothing typed into the pane, one queue file holds the text
 screen draft; : > "$HERDR_STUB/calls"
@@ -38,8 +41,8 @@ assert_eq "$(ls "$q/archive" 2>/dev/null | wc -l | tr -d ' ')" 1 "the delivered 
 # one-line draft read with CRLF line ends, a draft under a titled top rule, and a shell-mode box (!), with a command
 # or empty, where a pasted message would run as a command, queue too
 for s in draft-multiline draft draft-titled shell-draft shell-empty; do
-  screen "$s"; [ "$s" = draft ] && crlf "$HERDR_STUB/screen"; : > "$HERDR_STUB/calls"
-  out=$(orca-lc notify abc1-orchestrator "again" 2>&1); assert_contains "$out" "queued for " "$s: $out"
+  screen "$s"; [ "$s" = draft ] && crlf "$HERDR_STUB/screen"; [ "$s" = draft-multiline ] && live "$HERDR_STUB/screen"
+  : > "$HERDR_STUB/calls"; out=$(orca-lc notify abc1-orchestrator "again" 2>&1); assert_contains "$out" "queued for " "$s: $out"
   assert_eq "$(prompts)" 0 "$s: a draft got a prompt"
 done
 rm -f "$q"/*.md

@@ -1,4 +1,5 @@
 # Orca is bash; keep LF everywhere so scripts run on Linux regardless of the cloning OS.
 * text=auto eol=lf
-# Screen captures keep their bytes, CRLF line ends included.
+# Screen captures keep their bytes. They are stored LF (the gate keeps CRLF out of the index); a test that needs a
+# live capture's CRLF line ends puts them back when it loads the fixture.
 tests/fixtures/notify-typing/*.ansi -text
