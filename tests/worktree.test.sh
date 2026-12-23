@@ -138,6 +138,20 @@ assert_not_contains "$out" "torn down"
 [ -d "$d/K-1" ] || fail "locked worktree gone after down"
 git -C "$r" show-ref -q --verify refs/heads/k-1/work || fail "branch deleted though the worktree was kept"
 
+# A partial removal: git deletes what it can, drops the registration and fails (a file it cannot unlink in a
+# read-only directory). A rerun cannot work, so down says the leftovers are cleaned by hand, not "kept".
+if [ "$(id -u)" = 0 ]; then echo "  SKIP: root ignores the read-only directory; partial removal asserts skipped"
+else
+  r=$(new_repo "$cfg"); d=$(dirname "$r")
+  (cd "$r" && orca-lc worktree up P-1 >/dev/null 2>&1); mkdir "$d/P-1/ro"; echo x > "$d/P-1/ro/f"; chmod a-w "$d/P-1/ro"
+  out=$(cd "$r" && orca-lc worktree down P-1 --force 2>&1); assert_status $? 1 "down with a partial removal: $out"
+  chmod u+w "$d/P-1/ro"
+  assert_contains "$out" "partial"; assert_contains "$out" "$(native "$d")/P-1"; assert_contains "$out" "by hand"
+  assert_contains "$out" "p-1/work"
+  assert_not_contains "$out" "kept"; assert_not_contains "$out" "torn down"
+  git -C "$r" show-ref -q --verify refs/heads/p-1/work || fail "branch deleted after a partial removal"
+fi
+
 # down stops when stackDown fails (#197), before removing anything; --ignore-stack-failure tears down anyway
 failcfg='{"project":"p","gate":"true","stackDown":"echo down-ran; exit 3"}'
 r=$(new_repo "$failcfg"); d=$(dirname "$r")

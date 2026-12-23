@@ -668,6 +668,11 @@ cmd_worktree() {
       # Removal failed when git says so or the directory outlived it (herdr's remove above is silent).
       local rm_st=0; [ -d "$dir" ] && { git -C "$main" worktree remove --force "$dir" || rm_st=$?; }
       if [ $rm_st != 0 ] || [ -d "$dir" ]; then
+        # git can fail after dropping the registration (a file it cannot delete): a rerun then refuses the
+        # directory, so the leftovers and the branch are cleaned by hand. $dir is built from main_root, the
+        # path form `worktree list` prints.
+        git -C "$main" worktree list --porcelain | grep -qxF "worktree $dir" ||
+          die "removal of worktree $dir was partial; git no longer tracks it. Its leftovers are in $dir: remove that directory${branch:+ and the local branch $branch} by hand"
         local hint=""; inherdr && hint="
   (orca-lc worktree up $t reopens its workspace)"
         die "could not remove worktree $dir; it is kept. Fix the cause above and rerun: orca-lc worktree down $t$flags$hint"

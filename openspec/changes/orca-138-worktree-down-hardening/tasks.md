@@ -23,7 +23,7 @@
 ## 5. Review fixes (PR #295, Excalimbito's review)
 
 - [x] 5.1 `tests/worktree.test.sh`: the gh stub's directory comes from `temp_dir`, as main requires since #350.
-- [ ] 5.2 Partial removal: when `git worktree remove` fails and `git worktree list --porcelain` no longer lists the worktree, `down` says removal was partial, that leftovers are in the directory, and that the directory and local branch are removed by hand; exit stays non-zero. Test first (design.md "Partial removal").
+- [x] 5.2 Partial removal: when `git worktree remove` fails and `git worktree list --porcelain` no longer lists the worktree, `down` says removal was partial, that leftovers are in the directory, and that the directory and local branch are removed by hand; exit stays non-zero. Test first (design.md "Partial removal").
 - [ ] 5.3 The failing-stackDown case asserts a `linkPaths` link is kept, so the assertion fails if `down` drops links before `stackDown`.
 - [ ] 5.4 The empty `--head` regex also catches `--head` logged as the last argument.
 - [ ] 5.5 The failing-stackDown case asserts the retry hint repeats the flags given.
