@@ -567,6 +567,15 @@ stack_ports() { local f; f="$(wt_dir "$1")/.env.local"; if [ -f "$f" ]; then gre
 # Runs a project command from config in the worktree, with its ticket, path and ports exported.
 stack_run() { local t="$1" dir="$2" c; c=$(cfg ".$3"); [ -n "$c" ] || return 0
   (cd "$dir" && set -a && eval "$(stack_ports "$t")" && ORCA_TICKET=$(tkey "$t") && export ORCA_TICKET ORCA_WORKTREE="$dir" && set +a && bash -c "$c"); }
+# Removes a worktree and prints the outcome: removed, kept (git still tracks it, so a rerun can retry)
+# or partial. Removal failed when git says so or the directory outlived it (herdr's worktree remove is
+# silent). git can fail after dropping the registration (a file it cannot delete): that is partial, and
+# a rerun then refuses the directory. $2 is built from main_root, the path form `worktree list` prints.
+wt_remove() { local main="$1" dir="$2" st=0
+  [ -d "$dir" ] && { git -C "$main" worktree remove --force "$dir" >&2 || st=$?; }
+  if [ $st = 0 ] && [ ! -d "$dir" ]; then echo removed
+  elif git -C "$main" worktree list --porcelain | grep -qxF "worktree $dir"; then echo kept
+  else echo partial; fi; }
 # Untracked local config the main checkout owns; a worktree points at it instead of holding a copy,
 # so editing it once in the main checkout reaches every worktree.
 wt_link() { local main="$1" dir="$2" p
@@ -665,18 +674,12 @@ cmd_worktree() {
       while IFS= read -r p; do [ -L "$dir/$p" ] && rm -f "$dir/$p"; done < <(cfg_list linkPaths)
       if inherdr; then local ws; ws=$(wt_ws "$dir"); [ -n "$ws" ] && herdr worktree remove --workspace "$ws" --force >/dev/null 2>&1; fi
       local main; main=$(main_root)
-      # Removal failed when git says so or the directory outlived it (herdr's remove above is silent).
-      local rm_st=0; [ -d "$dir" ] && { git -C "$main" worktree remove --force "$dir" || rm_st=$?; }
-      if [ $rm_st != 0 ] || [ -d "$dir" ]; then
-        # git can fail after dropping the registration (a file it cannot delete): a rerun then refuses the
-        # directory, so the leftovers and the branch are cleaned by hand. $dir is built from main_root, the
-        # path form `worktree list` prints.
-        git -C "$main" worktree list --porcelain | grep -qxF "worktree $dir" ||
-          die "removal of worktree $dir was partial; git no longer tracks it. Its leftovers are in $dir: remove that directory${branch:+ and the local branch $branch} by hand"
-        local hint=""; inherdr && hint="
+      local hint=""; inherdr && hint="
   (orca-lc worktree up $t reopens its workspace)"
-        die "could not remove worktree $dir; it is kept. Fix the cause above and rerun: orca-lc worktree down $t$flags$hint"
-      fi
+      case $(wt_remove "$main" "$dir") in
+        kept) die "could not remove worktree $dir; it is kept. Fix the cause above and rerun: orca-lc worktree down $t$flags$hint";;
+        partial) die "removal of worktree $dir was partial; git no longer tracks it. Its leftovers are in $dir: remove that directory${branch:+ and the local branch $branch} by hand";;
+      esac
       [ -n "$branch" ] && git -C "$main" branch -D "$branch" >/dev/null 2>&1 && echo "local branch $branch deleted"
       echo "torn down $t; remote branch untouched" ;;
     *) usage "worktree up|down";;

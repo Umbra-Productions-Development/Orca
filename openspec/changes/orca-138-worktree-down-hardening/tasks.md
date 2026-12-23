@@ -34,3 +34,4 @@
 - [x] 6.2 `tests/worktree.test.sh`: `detached()` takes the repo, the worktree directory and the ticket as arguments.
 - [x] 6.3 `tests/worktree.test.sh`: the empty `--head` regex carries a comment on the stub log line it reads.
 - [x] 6.4 `tests/worktree.test.sh`: the detached-HEAD case H-2 asserts `refs/heads/h-2/work` survives.
+- [x] 6.5 `bin/orca-lc`: the removal outcome (removed, kept, partial) comes from a `wt_remove` helper next to `stack_run`, so the `down` arm reads flat; behaviour and messages unchanged.
