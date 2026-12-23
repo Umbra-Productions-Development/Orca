@@ -126,8 +126,25 @@ out=$(orca-lc stack add x 2>&1); assert_status $? 1 "stack add over a ref clash:
 assert_eq "$(git config --get-regexp '^branch\..*\.orcaparent')" "" "no stack config left behind"
 assert_eq "$(git branch --show-current)" abc-12
 
+# ---- auto with only gh-stack lookalikes installed: not github/gh-stack, so the git tool runs (#200)
+# Extension lines are tab-separated, as gh prints them off a TTY.
+temp_dir GH_STUB; printf 'gh stack\tsomeone/gh-stack\tv1.0.0\ngh stack-helper\tgithub/gh-stack-helper\tv0.1.0\n' > "$GH_STUB/extensions"
+r=$(new_repo '{"project":"p","gate":"true"}'); cd "$r" || exit 1
+git checkout -q -b abc-13/one; commit one
+out=$(orca-lc stack add two 2>&1) || fail "stack add with a lookalike extension failed: $out"
+assert_eq "$(git config branch.abc-13/two.orcaParent)" abc-13/one "lookalike extension: git tool recorded the parent"
+assert_eq "$(grep -c '^stack ' "$GH_STUB/calls")" 0 "lookalike extension: gh stack never driven"
+
+# ---- auto with gh-stack installed as GitHub/gh-stack: gh lists the repo as typed, the match ignores case (#200)
+temp_dir GH_STUB; printf 'gh stack\tGitHub/gh-stack\tv0.3.0\n' > "$GH_STUB/extensions"
+r=$(new_repo '{"project":"p","gate":"true"}'); cd "$r" || exit 1
+git checkout -q -b abc-16/one; commit one
+out=$(orca-lc stack add two 2>&1) || fail "stack add with a mixed-case gh-stack failed: $out"
+grep -q '^stack ' "$GH_STUB/calls" 2>/dev/null || fail "mixed-case gh-stack: gh stack never driven"
+assert_eq "$(git config branch.abc-16/two.orcaParent)" "" "mixed-case gh-stack: git tool not used"
+
 # ---- gh stack installed: orca-lc delegates
-temp_dir GH_STUB; echo "gh stack  github/gh-stack  v1.0.0" > "$GH_STUB/extensions"
+temp_dir GH_STUB; printf 'gh stack\tgithub/gh-stack\tv1.0.0\n' > "$GH_STUB/extensions"
 r=$(new_repo '{"project":"p","gate":"true"}'); cd "$r" || exit 1
 git checkout -q -b abc-2/one; commit one
 # gh stack view failing for another reason (not exit 2) must not start a stack.
