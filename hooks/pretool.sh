@@ -660,10 +660,11 @@ case "$tool" in
       [ -n "$froot" ] || return 0
       glob=$(jq -r '.testGlob // empty' "$froot/.orca/config.json")
       # Case-insensitive fs (m's case-swapped spelling is the same file): match ignoring case; '.' guards a trailing newline.
+      # Only the part below the repo root is swapped, so a case-sensitive mount point above it (WSL /mnt/c) cannot fail the probe.
       grep_flags=-qE
       if [ -e "$m" ]; then
-        s=$(printf '%s.' "$m" | LC_ALL=C tr a-zA-Z A-Za-z)
-        s=${s%.}
+        s=$(printf '%s.' "${m#"$froot"}" | LC_ALL=C tr a-zA-Z A-Za-z)
+        case "$m" in "$froot"/*) s=$froot${s%.};; *) s=${s%.};; esac
         if [ "$s" -ef "$m" ]; then grep_flags=-qiE; fi
       fi
       if [ -n "$glob" ] && grep "$grep_flags" "$glob" <<<"$m" && [ ! -f "$(git -C "$anc" rev-parse --absolute-git-dir)/orca-allow-test-edits" ]; then
