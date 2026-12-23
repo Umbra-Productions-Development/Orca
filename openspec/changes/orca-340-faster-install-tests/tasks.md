@@ -67,4 +67,4 @@ Each task follows the test-lock rule above where it edits a test file; the commi
 
 - [x] 9.1 `tests/run.test.sh`: `nodone.test.sh` becomes `f() { fail late; }` plus its `run_case "-- late" f` line, with no `sleep 0.5`; its asserts stay (design §5, "Keep-alive margins", Q42). The other margins (`three.test.sh`, `seq.test.sh`, `x.test.sh`/`y.test.sh`, `slow.test.sh`) stay as they are.
 - [x] 9.2 `tests/lib.sh`: one comment line at `_rc_wait` saying it must call plain `wait` (not `builtin wait` or `command wait`), because `run.test.sh`'s `par.test.sh` defines `wait` as a function to release its waiter under a serial throttle (design Risks, Q44). Comment only; no code change.
-- [ ] 9.3 `tests/run.sh` passes with the default job count and with `ORCA_TEST_JOBS=1`; then `orca-lc gate` passes.
+- [x] 9.3 `tests/run.sh` passes with the default job count and with `ORCA_TEST_JOBS=1`; then `orca-lc gate` passes.
