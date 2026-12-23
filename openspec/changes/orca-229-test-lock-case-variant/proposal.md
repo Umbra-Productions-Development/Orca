@@ -6,9 +6,9 @@ On a case-insensitive filesystem (macOS APFS by default, NTFS on Windows, WSL's 
 
 ## What Changes
 
-- In `test_lock` (`hooks/pretool.sh`, the `testGlob` match), when the physical path `m` exists and its case-swapped spelling (ASCII letters swapped with `tr a-zA-Z A-Za-z`) names the same file (`[ "$swapped" -ef "$m" ]`), the filesystem there is case-insensitive and `testGlob` is matched with `grep -qiE`. Otherwise it is matched with `grep -qE`, as today.
+- In `test_lock` (`hooks/pretool.sh`, the `testGlob` match), when the physical path `m` exists and its case-swapped spelling (ASCII letters below the repo root swapped with `tr a-zA-Z A-Za-z`, the root left as written) differs from `m` and names the same file (`[ "$swapped" -ef "$m" ]`), the filesystem there is case-insensitive and `testGlob` is matched with `grep -qiE`. Otherwise it is matched with `grep -qE`, as today.
 - README's `testGlob` row says the regex is matched ignoring case where the file sits on a case-insensitive filesystem.
-- New cases in `tests/pretool-edit-lock.test.sh`: Edit, Write and MultiEdit of an existing test file under a differently-cased name are blocked, skipped where `touch a; [ -e A ]` is false; and, run everywhere, a case-variant name that names no existing file is not blocked on a case-sensitive filesystem.
+- New cases in `tests/pretool-edit-lock.test.sh`: Edit, Write and MultiEdit of an existing test file under a differently-cased name are blocked, skipped where `touch a; [ -e A ]` is false; and, run where those skip (a case-sensitive filesystem), a case-variant name is not blocked, whether it names no file or a file of its own beside the test.
 
 ## Impact
 

@@ -21,4 +21,4 @@
 ## 5. PR #324 local review
 
 - [x] 5.1 `hooks/pretool.sh`: probe only when `testGlob` is set; `-qiE` only when the swapped spelling differs from `m`; the comment says when the `*)` branch runs. `design.md` "The match" follows.
-- [ ] 5.2 `proposal.md` "What Changes": the swap is below the repo root, and the case-sensitive case runs where the case-insensitive ones skip.
+- [x] 5.2 `proposal.md` "What Changes": the swap is below the repo root, and the case-sensitive case runs where the case-insensitive ones skip.
