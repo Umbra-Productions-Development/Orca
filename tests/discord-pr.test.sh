@@ -2,21 +2,38 @@
 [ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 
 temp_dir d
-# curl: logs "<path> <body>" for a POST, answers a GET from $d/active and $d/archived; the network is never reached
+# curl: logs "<path> <body>" for a POST and answers a GET from $d/active and $d/archived; the network is never
+# reached. It fails, as curl does, on a path that matches $d/fail, and on a call without the token or --fail.
 cat > "$TMPDIR/bin/curl" <<'STUB'
 #!/usr/bin/env bash
-body= retry=; while [ $# -gt 1 ]; do case $1 in --data-binary) body=$2;; --retry) retry=1;; esac; shift; done
+body= retry= fail= auth=
+while [ $# -gt 1 ]; do
+  case $1 in
+    --data-binary) body=$2;; --retry) retry=1;; --fail) fail=1;;
+    -H) case $2 in @*) auth=$(cat "${2#@}");; esac;;
+  esac; shift
+done
 path=${1#https://discord.com/api/v10}
-if [ -n "$body" ]; then [ -z "$retry" ] || echo RETRIED >> "$D/posts"; printf '%s %s\n' "$path" "$body" >> "$D/posts"; echo '{"id":"new"}'; exit; fi
+[ -n "$fail" ] && [ "$auth" = 'Authorization: Bot sekret' ] || { echo "BAD CALL $path" >> "$D/posts"; exit 2; }
+[ ! -e "$D/fail" ] || case $path in *"$(cat "$D/fail")"*) exit 22;; esac
+if [ -n "$body" ]; then
+  [ -z "$retry" ] || echo RETRIED >> "$D/posts"
+  printf '%s %s\n' "$path" "$body" >> "$D/posts"; echo '{"id":"new"}'; exit
+fi
 case $path in
-  */threads/active) cat "$D/active"; [ ! -e "$D/next" ] || mv "$D/next" "$D/active";;
+  */threads/active) cat "$D/active";;
   */archived/public*before=*) cat "$D/archived2";;
   */archived/public*) cat "$D/archived";;
   *) echo '{"guild_id":"g"}';;
 esac
 STUB
-chmod +x "$TMPDIR/bin/curl"
-export D=$d DISCORD_BOT_TOKEN=sekret DISCORD_PR_FORUM=forum DISCORD_USERS='{"ann":"111","bob":"222"}' DISCORD_THREAD_WAIT=0
+# gh: answers the comments of review 9 from $d/comments, through the caller's --jq
+cat > "$TMPDIR/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+[ "$1 $2 $3" = 'api repos/o/r/pulls/7/reviews/9/comments --jq' ] && jq -r "$4" "$D/comments"
+STUB
+chmod +x "$TMPDIR/bin/curl" "$TMPDIR/bin/gh"
+export D=$d DISCORD_BOT_TOKEN=sekret DISCORD_PR_FORUM=forum DISCORD_USERS='{"Ann":"111","bob":"222"}' GITHUB_REPOSITORY=o/r
 export GITHUB_EVENT_PATH=$d/event
 none='{"threads":[],"has_more":false}'
 thread() { printf '{"threads":[{"id":"%s","parent_id":"%s","name":"%s","thread_metadata":{"archive_timestamp":"2026-01-01T00:00:00+00:00"}}],"has_more":%s}' "$@"; }
@@ -28,7 +45,7 @@ run() {
   : > "$d/posts"; out=$(bash "$ORCA_SRC/.github/scripts/discord-pr.sh" 2>&1); st=$?; posts=$(cat "$d/posts")
   assert_status "$st" 0 "script failed on $1: $out"
 }
-review() { echo ".action=\"submitted\" | .review={state:\"$1\", body:\"$2\", user:{login:\"$3\"}, html_url:\"https://x/r\"}"; }
+review() { echo ".action=\"submitted\" | .review={id:9, state:\"$1\", body:\"$2\", user:{login:\"$3\"}, html_url:\"https://x/r\"}"; }
 reset() { echo "$none" > "$d/active"; echo "$none" > "$d/archived"; echo "$none" > "$d/archived2"; }
 
 # opened: a new thread, then the event in it, with no ping
@@ -39,10 +56,6 @@ assert_not_contains "$out" sekret "the token reached the log"
 assert_not_contains "$posts" RETRIED "a POST may be sent twice"
 run '.action="reopened"'; assert_contains "$posts" '**Reopened** by `ann`'
 run '.pull_request.title=("x" * 200)'; assert_eq "$(head -1 "$d/posts" | cut -d' ' -f2- | jq '.name | length')" 90
-
-# a thread another run opens during the wait is used
-reset; thread soon forum '#7 x' false > "$d/next"; run '.action="reopened"'
-assert_contains "$posts" /channels/soon/messages; assert_not_contains "$posts" /channels/forum/threads
 
 # a review request reuses the thread and pings the reviewer; #70 and another channel's #7 are not this thread
 thread t7 forum '#7 Old title' false > "$d/active"
@@ -61,7 +74,10 @@ run "$(review changes_requested '' bob)"
 assert_contains "$posts" '**Changes requested** by `bob`'; assert_contains "$posts" '"users":["111"]'
 run "$(review approved '' bob)"; assert_contains "$posts" '**Approved** by `bob`'
 run "$(review commented 'see notes' bob)"; assert_contains "$posts" '**Reviewed** by `bob`'
-run "$(review commented '' bob)"; assert_eq "$posts" ''
+echo '[{"in_reply_to_id":5}]' > "$d/comments"; run "$(review commented '' bob)"; assert_eq "$posts" ''
+# a review of inline comments alone, with no summary, is a review
+echo '[{"in_reply_to_id":5},{"id":6}]' > "$d/comments"; run "$(review commented '' bob)"
+assert_contains "$posts" '**Reviewed** by `bob`'; assert_contains "$posts" '"users":["111"]'
 run "$(review commented 'note' ann)"; assert_eq "$posts" ''
 
 # merged and closed differ; a reviewer with no Discord id is named, not pinged
@@ -77,7 +93,10 @@ assert_contains "$posts" 'from team `bob`","allowed_mentions":{"parse":[],"users
 DISCORD_BOT_TOKEN='' run .; assert_eq "$posts" ''; assert_contains "$out" skipped
 DISCORD_PR_FORUM='' run .; assert_eq "$posts" ''; assert_contains "$out" skipped
 
-# a failed lookup stops the script: it must not loop, or open a second thread
-reset; printf '#!/bin/sh\ncase "$*" in *threads/active) exit 22;; *data-binary*) echo posted >> "$D/posts";; esac\necho "{\\"guild_id\\":\\"g\\",\\"threads\\":[]}"\n' > "$TMPDIR/bin/curl"
-: > "$d/posts"; timeout 10 bash "$ORCA_SRC/.github/scripts/discord-pr.sh" >/dev/null 2>&1; st=$?
-assert_eq "$st" 22 "a failed lookup exited $st, expected curl's 22"; assert_eq "$(cat "$d/posts")" ''
+# a failed lookup, of active or archived threads, stops the script: it must not loop, or open a second thread
+reset
+for path in threads/active archived/public; do
+  echo "$path" > "$d/fail"; : > "$d/posts"
+  bash "$ORCA_SRC/.github/scripts/discord-pr.sh" >/dev/null 2>&1; st=$?
+  assert_eq "$st" 22 "a failed $path lookup exited $st, expected curl's 22"; assert_eq "$(cat "$d/posts")" ''
+done
