@@ -18,9 +18,22 @@ run; assert_status $st 0 "uncommitted: exit 0"
 assert_contains "$(msg)" "uncommitted changes" "uncommitted changes: named"
 rm "$r/new-file"
 
-(cd "$r" && orca-lc gate >/dev/null 2>&1 && orca-lc test-lock on >/dev/null)
+# A lock this session left on in another worktree is named by its basename; another session's is not (#142)
+w="$(dirname "$r")/W"; git -C "$r" worktree add -q -b w "$w" || fail "worktree add"
+(cd "$r" && orca-lc gate >/dev/null 2>&1) || fail "gate passes after worktree add"
+(cd "$w" && CLAUDE_CODE_SESSION_ID=test-session orca-lc test-lock on >/dev/null)
+run; assert_status $st 0 "lock in another worktree: exit 0"
+assert_contains "$(msg)" "test-lock still on in W" "this session's lock in another worktree: named"
+(cd "$w" && CLAUDE_CODE_SESSION_ID=other orca-lc test-lock on >/dev/null)
+run; assert_eq "$out" "" "another session's lock in another worktree: nothing printed"
+(cd "$w" && unset CLAUDE_CODE_SESSION_ID && orca-lc test-lock on >/dev/null)
+run; assert_eq "$out" "" "empty marker in another worktree: nothing printed"
+(cd "$w" && CLAUDE_CODE_SESSION_ID=test-session orca-lc test-lock on >/dev/null && orca-lc test-lock off >/dev/null)
+run; assert_eq "$out" "" "after test-lock off in the other worktree: nothing printed"
+
+(cd "$r" && orca-lc gate >/dev/null 2>&1 && CLAUDE_CODE_SESSION_ID=other orca-lc test-lock on >/dev/null)
 run; assert_status $st 0 "test lock: exit 0"
-assert_contains "$(msg)" "test-lock still on" "test lock on: named"
+assert_contains "$(msg)" "test-lock still on" "own worktree locked by another session: still named"
 
 run '{stop_hook_active: true}'; assert_status $st 0 "stop_hook_active: exit 0"
 assert_eq "$out" "" "stop_hook_active: nothing printed"

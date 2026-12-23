@@ -538,8 +538,10 @@ ghx() { if command -v direnv >/dev/null; then direnv exec "$(root)" gh "$@"; els
 cmd_review_queue() { local me; me=$(ghx api user -q .login 2>/dev/null)
   ghx pr list --state open --json number,title,author,isDraft,reviews,updatedAt --limit 50 2>/dev/null | jq -r --arg me "$me" '.[] | select(.isDraft|not) | select(.author.login != $me) | select([.reviews[]?.author.login] | index($me) | not) | "#\(.number)  \(.author.login)  \(.updatedAt[:10])  \(.title)"'; }
 
+# `on` writes the unlocking session's id (CLAUDE_CODE_SESSION_ID) into the marker, empty when unset, so the
+# Stop hook can flag a lock this session left on in another worktree. Only the marker's existence unlocks.
 cmd_test_lock() { local f; f="$(gitdir)/orca-allow-test-edits"
-  case "${1:-status}" in on) touch "$f"; echo "test edits allowed in this worktree";; off) rm -f "$f"; echo "test edits locked";; status) [ -f "$f" ] && echo unlocked || echo locked;; *) usage "test-lock on|off|status";; esac; }
+  case "${1:-status}" in on) if [ -n "${CLAUDE_CODE_SESSION_ID:-}" ]; then printf '%s\n' "$CLAUDE_CODE_SESSION_ID" >"$f"; else : >"$f"; fi; echo "test edits allowed in this worktree";; off) rm -f "$f"; echo "test edits locked";; status) [ -f "$f" ] && echo unlocked || echo locked;; *) usage "test-lock on|off|status";; esac; }
 
 # ---- worktree lifecycle
 wt_dir() { echo "$(dirname "$(main_root)")/$(echo "$1" | tr '[:lower:]' '[:upper:]')"; }
