@@ -15,5 +15,5 @@
 
 - [x] 4.1 `hooks/pretool.sh`: the case probe swaps only the part of `m` below the repo root, so a case-sensitive mount point above a case-insensitive repo (WSL `/mnt/c`, a casefold mount) no longer fails the probe.
 - [x] 4.2 `design.md` Risks and README's `testGlob` row: limit the mixed-case-sensitivity risk to directories inside the repo.
-- [ ] 4.3 `tests/pretool-edit-lock.test.sh`: print a SKIP line when the case-insensitive cases skip (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [x] 4.3 `tests/pretool-edit-lock.test.sh`: print a SKIP line when the case-insensitive cases skip (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 - [ ] 4.4 Task 1.1 wording matches the code's `grep_flags=-qE` / `-qiE`.
