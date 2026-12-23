@@ -27,7 +27,7 @@ jobs:
        startsWith(github.event.comment.body, '@claude review') &&
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
       pull-requests: write
@@ -37,6 +37,26 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+
+      # Orca's review passes and orca-lc come from the stable branch, never from the PR,
+      # so a pull request cannot change the tools that review it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: stable
+          path: .orca-stable
+
+      - name: Install Orca review passes from stable
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
+        run: |
+          echo "$GITHUB_WORKSPACE/.orca-stable/bin" >> "$GITHUB_PATH"
+          mkdir -p .claude/agents
+          for a in orca-spec orca-standards orca-complexity; do
+            cp ".orca-stable/agents/$a.md" ".claude/agents/$a.md"
+          done
+          git fetch --quiet origin "$BASE_REF"
+          echo "ORCA_BASE=origin/$BASE_REF" >> "$GITHUB_ENV"
+          echo "ORCA_EVIDENCE=$(.orca-stable/bin/orca-lc evidence "origin/$BASE_REF")" >> "$GITHUB_ENV"
 
       - uses: anthropics/claude-code-action@c3d45e8e941e1b2ad7b278c57482d9c5bf1f35b3 # v1.0.99
         with:
@@ -52,7 +72,14 @@ jobs:
             Review this pull request. The PR branch is checked out in the working directory.
             Read AGENTS.md and README.md first: they hold this repo's rules.
 
-            Check, in this order:
+            First run Orca's three review passes as subagents, in parallel: orca-spec,
+            orca-standards and orca-complexity. Give each one:
+            - evidence file: ${{ env.ORCA_EVIDENCE }}
+            - base branch: ${{ env.ORCA_BASE }}
+            - reviewExcludes: empty
+            A pass that reports `skipped: ...` is not a finding; mention it in one line.
+
+            Then review the diff yourself for what the passes do not cover, in this order:
             1. Correctness: bugs, edge cases, and anything that fails open (a guard, gate or hook
                that lets something through when it errors).
             2. Test safety: every tests/*.test.sh file starts with the guard line and makes temp
@@ -61,12 +88,15 @@ jobs:
             3. The change does what its linked issue asks, and nothing unrelated.
             4. Tests that would fail without the change.
 
+            Merge the passes' findings with yours, dropping duplicates, and label each with
+            its source (spec, standards, complexity or review).
             Never run the test suite or any script from the checkout; review by reading only.
+            orca-lc here is the stable copy on PATH; it is safe to run `orca-lc config`.
             Report each finding as Blocker, Should fix or Suggestion, with file and line.
             Use `gh pr comment` for one summary comment and
             `mcp__github_inline_comment__create_inline_comment` (with `confirmed: true`) for
             findings on specific lines. Do not approve or request changes.
           claude_args: |
             --model claude-opus-5-6
-            --max-turns 30
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh issue view:*),Read,Grep,Glob"
+            --max-turns 40
+            --allowedTools "Agent,Task,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh issue view:*),Bash(orca-lc config:*),Bash(git diff:*),Bash(git merge-base:*),Bash(git log:*),Bash(git rev-parse:*),Read,Grep,Glob"
