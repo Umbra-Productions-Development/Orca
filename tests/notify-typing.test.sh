@@ -1,7 +1,8 @@
 # orca-lc notify reads the target's input box: a draft there queues the message for a deliverer instead of
 # pasting it into the draft; an empty box, a dim suggestion or an unrecognized screen sends at once.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 r=$(new_repo); cd "$r" || exit 1
-export HERDR_STUB; HERDR_STUB=$(mktemp -d)
+export HERDR_STUB; temp_dir HERDR_STUB
 export PATH="$ORCA_SRC/tests/stub:$PATH" HERDR_ENV=1 ORCA_NOTIFY_DELIVERER=off
 fx="$ORCA_SRC/tests/fixtures/notify-typing"
 q="$r/.orca/inbox/session/aaaabbbb"
