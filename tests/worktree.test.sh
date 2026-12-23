@@ -153,14 +153,20 @@ else
 fi
 
 # down stops when stackDown fails (#197), before removing anything; --ignore-stack-failure tears down anyway
-failcfg='{"project":"p","gate":"true","stackDown":"echo down-ran; exit 3"}'
-r=$(new_repo "$failcfg"); d=$(dirname "$r")
+# new_repo commits .orca, a real directory down never unlinks, so a linkPaths entry is the link that shows
+# whether down dropped links before stackDown.
+failcfg='{"project":"p","gate":"true","stackDown":"echo down-ran; exit 3","linkPaths":["shared.local"]}'
+r=$(new_repo "$failcfg"); d=$(dirname "$r"); echo shared > "$r/shared.local"
 (cd "$r" && orca-lc worktree up F-1 >/dev/null 2>&1)
+links=1; if [ -L "$d/F-1/shared.local" ]; then :
+elif ln -s "$r/README" "$d/probe-f" 2>/dev/null && [ -L "$d/probe-f" ]; then fail "up did not link shared.local"
+else links=0; echo "  SKIP: ln -s copies here (no native symlinks); stackDown-failure link assert skipped"; fi
 out=$(cd "$r" && orca-lc worktree down F-1 --force 2>&1); assert_status $? 1 "down with a failing stackDown: $out"
 assert_contains "$out" "down-ran"; assert_contains "$out" "stackDown failed"; assert_contains "$out" "--ignore-stack-failure"
 assert_not_contains "$out" "torn down"
 [ -d "$d/F-1" ] || fail "worktree removed though stackDown failed"
 [ -e "$d/F-1/.orca" ] || fail ".orca removed though stackDown failed"
+[ $links = 0 ] || [ -L "$d/F-1/shared.local" ] || fail "linkPaths link removed though stackDown failed: $out"
 git -C "$r" show-ref -q --verify refs/heads/f-1/work || fail "branch deleted though stackDown failed"
 for flags in "--force --ignore-stack-failure" "--ignore-stack-failure --force"; do
   r=$(new_repo "$failcfg"); d=$(dirname "$r")
