@@ -20,6 +20,14 @@ From nothing to a first ticket: prerequisites, install, adopting a repository, a
 | util-linux `flock` | optional | locking handoff writes; without it `orca-lc` falls back to a mkdir lock | your distribution's package |
 | `playwright-mcp` on `PATH` | optional | browser tools for `orca-apply` and `orca-review` | `npm i -g @playwright/mcp` |
 
+herdr learns each Claude session's id from a hook its Claude Code integration adds; `orca-lc role start` needs that id. Install the integration once, after herdr:
+
+```bash
+herdr integration install claude
+```
+
+`herdr integration status` shows `claude: current` once it is in place.
+
 `install.sh` checks every required tool before it changes anything and stops naming each missing one. It offers the recommended tools it has a command for after Orca is installed, and lists the others with their link.
 
 ## Install
