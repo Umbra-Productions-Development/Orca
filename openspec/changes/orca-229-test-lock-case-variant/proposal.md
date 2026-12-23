@@ -13,6 +13,6 @@ On a case-insensitive filesystem (macOS APFS by default, NTFS on Windows, WSL's 
 ## Impact
 
 - Code: `hooks/pretool.sh`, the `testGlob` match in `test_lock`. Docs: `README.md` (`testGlob` row). Tests: `tests/pretool-edit-lock.test.sh`.
-- Behaviour: on a case-sensitive filesystem nothing changes. On a case-insensitive one, an existing file is judged as if its name were spelled the way the glob expects, basename and directories alike.
+- Behaviour: on a case-sensitive filesystem nothing changes. On a case-insensitive one, the part of an existing file's path below the repo root, basename and directories alike, is judged as if spelled the way the glob expects; the root keeps its case.
 - The issue's "Verified on macOS" criterion cannot be checked on the Linux machine this is built on: the case-insensitive cases skip there. It stays open for a macOS run.
 - Out of scope: a new file whose case-variant name matches no existing test (#306); `NotebookEdit`; the Bash branch.
