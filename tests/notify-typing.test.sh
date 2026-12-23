@@ -34,9 +34,10 @@ assert_contains "$(cat "$HERDR_STUB/calls")" "report ready"
 [ ! -e "$f" ] || fail "the delivered file is still queued"
 assert_eq "$(ls "$q/archive" 2>/dev/null | wc -l | tr -d ' ')" 1 "the delivered file is not in archive/"
 
-# a multi-line draft in the live Claude Code shape (CRLF lines, the last unterminated, three draft lines), and a
-# one-line draft read with CRLF line ends, queue too
-for s in draft-multiline draft; do
+# a multi-line draft in the live Claude Code shape (CRLF lines, the last unterminated, three draft lines), a
+# one-line draft read with CRLF line ends, a draft under a titled top rule, and a shell-mode box (!), with a command
+# or empty, where a pasted message would run as a command, queue too
+for s in draft-multiline draft draft-titled shell-draft shell-empty; do
   screen "$s"; [ "$s" = draft ] && crlf "$HERDR_STUB/screen"; : > "$HERDR_STUB/calls"
   out=$(orca-lc notify abc1-orchestrator "again" 2>&1); assert_contains "$out" "queued for " "$s: $out"
   assert_eq "$(prompts)" 0 "$s: a draft got a prompt"

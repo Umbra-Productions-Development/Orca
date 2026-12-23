@@ -2,8 +2,8 @@
 
 herdr has no API for a pane's input buffer; the screen is the only source. `pane_draft <pane>` runs `herdr pane read <pane> --source visible --ansi` and:
 
-1. finds the last two lines made only of `─` (Claude Code draws its input box between two such rules, the status lines below the second);
-2. takes the lines between them; the first must start with `❯` (after SGR codes are stripped), else the box is **unrecognized**;
+1. finds the last two rules (Claude Code draws its input box between two, the status lines below the second). A rule is a line made only of `─`, or one that starts and ends with `─` with text between: Claude Code writes a session's title into the top rule (`──── my session title ─`). Table borders start with `├` or `└`, so they never count;
+2. takes the lines between them. When the first starts with `!` (after SGR codes are stripped), the box is in shell mode and counts as **draft**, empty or not: a message pasted there would run as a shell command. Otherwise the first must start with `❯`, else the box is **unrecognized**;
 3. strips the `❯ ` prompt and, from every line, any run drawn in the dim style Claude Code uses for prompt suggestions (SGR `2`, or the grey foreground `38;2;153;153;153` it uses for the empty prompt and hints; apply confirms which against a live pane and records the sample in the test fixture);
 4. returns **draft** when what is left holds any non-space character, **empty** otherwise.
 
@@ -47,6 +47,7 @@ The no-live-session path (ticket inbox) is unchanged.
 
 1. Screen with a draft → no `agent prompt` in the calls, output says `queued for`, one queue file holds the text; the screen fixture is untouched.
 2. Then the fixture is cleared and the deliverer is run in the foreground → exactly one `agent prompt` carrying `[orca from` and the text; the queue file is in `archive/`.
+   A multi-line draft, a CRLF draft, a draft under a titled top rule and a shell-mode box (with a command, and empty) queue the same way.
 3. A dim suggestion after `❯` → sent at once, `sent to`.
 4. A screen with no input box → sent, `(input box not recognized)`.
 5. Queue file drained by `inbox read` before the deliverer runs → the deliverer exits 0 with no prompt.
@@ -66,6 +67,7 @@ The no-live-session path (ticket inbox) is unchanged.
 - `inbox read` drains the own pane queue as well as the session-id one, since a queue keyed by pane has no other reader; the pane-reuse risk is recorded under Risks — apply (review finding on draining).
 - The timeout counts from the epoch in the file name, not `at:` — apply (review finding on the deliverer timeout).
 - A `.sending` file older than 5 minutes is drained by `inbox read` — apply (review finding on deliverer crash recovery).
+- A rule line may carry text between a leading run of `─` and a closing `─`, so a titled session's box is read; a box whose first line starts with `!` is shell mode and always a draft, as seen on a live Claude Code pane (a pink `!` prompt between the rules) — apply (review finding on draft detection).
 
 ## Risks
 
