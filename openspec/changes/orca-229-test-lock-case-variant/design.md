@@ -6,13 +6,13 @@
 
 ## The match
 
-Just before the glob match, decide the case flag from the filesystem itself:
+When `testGlob` is set, decide the case flag from the filesystem itself just before the glob match (with no `testGlob` there is nothing to match and no probe runs):
 
 1. If `m` does not exist, keep `grep -qE`. A missing file overwrites no test.
 2. Otherwise compute the swapped spelling `s`: `m` with ASCII letters swapped (`tr a-zA-Z A-Za-z`) below the repo root `froot`, which stays as written, so a case-sensitive mount point above a case-insensitive repo (WSL `/mnt/c`, a Linux casefold mount) cannot fail the probe (PR #324 review). When `m` is not under `froot`, the whole path is swapped. Guard against `$(...)` stripping a trailing newline in the name (append and strip a sentinel `.`, which `tr` leaves alone; a letter such as `x` would be swapped and not stripped).
-3. If `[ "$s" -ef "$m" ]`, the path resolves case-insensitively: match with `grep -qiE`. Else `grep -qE`.
+3. If `s` differs from `m` and `[ "$s" -ef "$m" ]`, the path resolves case-insensitively: match with `grep -qiE`. Else `grep -qE`.
 
-This is bash 3.2 safe (no `${m~~}`), needs no `uname` branch, and covers directory components as well as the basename, since every letter below the repo root is swapped. A path with no letters swaps to itself and gets `-i`, which is harmless: a letter-free path matches a glob the same way either way.
+This is bash 3.2 safe (no `${m~~}`), needs no `uname` branch, and covers directory components as well as the basename, since every letter below the repo root is swapped. A path with no letters below the repo root swaps to itself and keeps `-qE`: `-ef` of a path with itself proves nothing, and `-i` would apply to the repo root too, where its letters were never probed (PR #324 local review).
 
 ## Tests
 
