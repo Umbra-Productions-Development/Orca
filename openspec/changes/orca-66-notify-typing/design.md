@@ -28,10 +28,14 @@ The no-live-session path (ticket inbox) is unchanged.
 `orca-lc notify --deliver <file>` loops every 3 seconds:
 
 1. the file is gone → exit 0 (the recipient drained it);
-2. the target pane is no longer in `agents_json`, or `notifyQueueTimeoutMin` (default 60; `0` means no limit) has passed since the epoch the file name starts with (the second the message was queued; `at:` is ISO 8601, which `date` cannot parse portably) → exit 0, file left in the queue;
-3. status `blocked` → wait;
-4. `pane_draft` is **draft** → wait;
-5. otherwise touch the file and claim it with an atomic `mv` to `<file>.sending`, which keeps the fresh mtime (a failed `mv` means the recipient drained it: exit 0); a file with no text is archived unsent; else `herdr agent prompt` to the pane with the header and text, then move it to the queue's `archive/`. A refused prompt moves it back and exits 1.
+2. `notifyQueueTimeoutMin` (default 60; `0` means no limit) has passed since the epoch the file name starts with (the second the message was queued; `at:` is ISO 8601, which `date` cannot parse portably) → exit 0, file left in the queue;
+3. `herdr agent list` fails or prints something other than its JSON → wait and try again;
+4. the target pane is not in that raw list → exit 0, file left in the queue. The raw list, not `agents_json`, which keeps only sessions whose cwd is a worktree root: a recipient that moved into a subdirectory is still there;
+5. status `blocked` → wait;
+6. `pane_draft` is **draft** → wait;
+7. otherwise touch the file and claim it with an atomic `mv` to `<file>.sending`, which keeps the fresh mtime (a failed `mv` means the recipient drained it: exit 0); a file with no text is archived unsent; else `herdr agent prompt` to the pane with the header and text, then move it to the queue's `archive/`. A refused prompt (the target turned `blocked` after the list, say) moves it back and the loop goes on.
+
+Passing failures never end the deliverer: only the timeout, a drained file and a gone pane do. This matters beyond `notify`: `role start` sends its first prompt through `cmd_notify`, which returns 0 on a queued message, so the handoff is stamped as sent and a rerun prints `already sent`; the deliverer is what still gets the prompt there.
 
 ## Draining
 
@@ -52,6 +56,7 @@ The no-live-session path (ticket inbox) is unchanged.
 4. A screen with no input box → sent, `(input box not recognized)`.
 5. Queue file drained by `inbox read` before the deliverer runs → the deliverer exits 0 with no prompt.
 6. Target gone from `agent list` → the deliverer exits, file stays.
+7. A failed `agent list` once and a refused prompt once → the deliverer keeps looping and sends the message on a later try; a recipient whose cwd moved into a subdirectory is still found; a prompt herdr always refuses leaves the file queued (never `.sending`) while the deliverer keeps trying. The stub's `$HERDR_STUB/list-fail-once` and `prompt-fail-once` files make the next call fail.
 
 ## Decisions
 
@@ -67,6 +72,7 @@ The no-live-session path (ticket inbox) is unchanged.
 - `inbox read` drains the own pane queue as well as the session-id one, since a queue keyed by pane has no other reader; the pane-reuse risk is recorded under Risks — apply (review finding on draining).
 - The timeout counts from the epoch in the file name, not `at:` — apply (review finding on the deliverer timeout).
 - A `.sending` file older than 5 minutes is drained by `inbox read` — apply (review finding on deliverer crash recovery).
+- The deliverer finds the pane in the raw `herdr agent list`, retries a failed list, and after a refused prompt puts the file back and keeps looping, all bounded by `notifyQueueTimeoutMin` — apply (review finding on deliverer resilience).
 - A rule line may carry text between a leading run of `─` and a closing `─`, so a titled session's box is read; a box whose first line starts with `!` is shell mode and always a draft, as seen on a live Claude Code pane (a pink `!` prompt between the rules) — apply (review finding on draft detection).
 
 ## Risks

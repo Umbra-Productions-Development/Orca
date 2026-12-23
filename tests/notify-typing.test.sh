@@ -109,11 +109,28 @@ assert_eq "$(queued)" "" "a denylisted text was queued"
 assert_eq "$(prompts)" 0 "a denylisted text was sent"
 cp "$TMPDIR/config.json" .orca/config.json; rm -f .orca/denylist
 
-# herdr refuses the deliverer's prompt: it exits 1 and puts the message back in the queue
+# passing failures keep the deliverer going: a failed agent list once, then herdr refusing the prompt once (the message
+# goes back to the queue), and the message still goes out on a later try, once
 rm -f "$q"/*.md; screen draft; orca-lc notify abc1-orchestrator "refused once" >/dev/null 2>&1; f=$(queued); screen empty
-out=$(export HERDR_STUB_PROMPT_FAIL=1; deliver "$f" 2>&1); assert_status $? 1
-assert_contains "$out" "herdr refused the prompt to w1:p2, left queued: "
-[ -f "$f" ] || fail "a refused prompt took the message out of the queue"; [ ! -e "$f.sending" ] || fail "a refused prompt left .sending"
+: > "$HERDR_STUB/calls"; : > "$HERDR_STUB/list-fail-once"; : > "$HERDR_STUB/prompt-fail-once"
+deliver "$f"; assert_status $? 0
+assert_eq "$(prompts)" 2 "not one refused prompt and one sent"
+[ ! -e "$f" ] && [ ! -e "$f.sending" ] || fail "the message stayed in the queue after the retry sent it"
+assert_eq "$(ls "$q/archive" | grep -c "^$(basename "$f")$")" 1 "the retried message is not in archive/"
+
+# a recipient whose cwd moved into a subdirectory is still found by its pane
+screen draft; orca-lc notify abc1-orchestrator "moved" >/dev/null 2>&1; f=$(queued); screen empty
+jq --arg c "$(native "$r")/sub" '.result.agents[0].cwd = $c' "$HERDR_STUB/agents.json" > "$HERDR_STUB/a.json" && mv "$HERDR_STUB/a.json" "$HERDR_STUB/agents.json"
+: > "$HERDR_STUB/calls"; deliver "$f"; assert_status $? 0
+assert_eq "$(prompts)" 1 "the deliverer took a moved recipient for gone"; agents
+
+# herdr refuses every prompt: the message is back in the queue after each try, and the deliverer keeps trying
+rm -f "$q"/*.md; screen draft; orca-lc notify abc1-orchestrator "refused always" >/dev/null 2>&1; f=$(queued); screen empty
+if command -v timeout >/dev/null; then
+  : > "$HERDR_STUB/calls"; HERDR_STUB_PROMPT_FAIL=1 timeout 5 orca-lc notify --deliver "$f"; assert_status $? 124
+  [ "$(prompts)" -ge 1 ] || fail "the deliverer never tried the prompt"
+  [ -f "$f" ] || fail "a refused prompt took the message out of the queue"; [ ! -e "$f.sending" ] || fail "a refused prompt left .sending"
+fi
 
 # a target blocked at a prompt: the deliverer waits, sending nothing, though the input is clear
 if command -v timeout >/dev/null; then
@@ -125,7 +142,7 @@ fi
 
 # context at the next session start shows a message whose deliverer gave up, and drains it
 out=$(HERDR_PANE_ID=w1:p2 orca-lc context 2>&1)
-assert_contains "$out" "--- inbox: $(basename "$f")"; assert_contains "$out" "refused once"
+assert_contains "$out" "--- inbox: $(basename "$f")"; assert_contains "$out" "refused always"
 assert_eq "$(queued)" "" "context left the session queue"
 
 # a drain that runs between the deliverer's claim and its send: the message reaches the session once, by the drain
