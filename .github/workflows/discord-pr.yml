@@ -1,0 +1,27 @@
+name: discord-pr
+
+# pull_request_target runs this file from the default branch, so stacked and conflicting pull requests post too.
+# It holds secrets: never check out or run the pull request's own code here.
+on:
+  pull_request_target:
+    types: [opened, reopened, review_requested, closed]
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Post to the pull request's Discord thread
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_USERS: ${{ secrets.DISCORD_USERS }}
+          DISCORD_PR_FORUM: ${{ vars.DISCORD_PR_FORUM }}
+        run: bash .github/scripts/discord-pr.sh
