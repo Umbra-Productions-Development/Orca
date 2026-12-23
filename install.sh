@@ -121,9 +121,15 @@ copied() { local f n=0
   for f in "$2"/* "$2"/.[!.]* "$2"/..?*; do [ -e "$f" ] || [ -L "$f" ] || continue
     n=1; copied "$1/${f#"$2"/}" "$f" || return 1; done
   [ $n = 1 ]; }
-# link_root <link> <rel>: the Orca checkout (a directory holding bin/orca-lc) the link points into at <rel>, if any.
-link_root() { local l root; l=$(readlink "$1"); root=${l%/"$2"}
-  [ "$root" != "$l" ] && [ -f "$root/bin/orca-lc" ] && printf '%s\n' "$root"; }
+# link_root <link> <rel>: the Orca checkout (a directory holding bin/orca-lc) the link points into at <rel>, if any,
+# as a physical path. A relative link resolves from the link's own directory, its .. taken physically as the kernel does.
+# Trailing slashes in the link text (tab completion writes them) are dropped first.
+link_root() { local l root; l=$(readlink "$1")
+  while [ ${#l} -gt 1 ] && [ "${l%/}" != "$l" ]; do l=${l%/}; done
+  root=${l%/"$2"}
+  [ "$root" != "$l" ] || return 1
+  root=$(CDPATH='' cd -P -- "$(dirname "$1")" 2>/dev/null && CDPATH='' cd -P -- "$root" 2>/dev/null && pwd -P) || return 1
+  [ -f "$root/bin/orca-lc" ] && printf '%s\n' "$root"; }
 
 # in_here <path>: the path, its parents resolved, lies inside this checkout (a config subdir linked into it), so it is the
 # checkout's own file and never Orca's to remove.
@@ -142,7 +148,7 @@ classify() { local s=$1 t=$2 rel=${1#"$here"/} h rh=
   if [ ! -e "$t" ]; then cls=absent; return; fi
   if [ -L "$t" ]; then
     if croot=$(link_root "$t" "$rel"); then
-      if [ "$croot" = "$here" ]; then cls=current; else cls=other; fi
+      if [ "$croot" = "$here_p" ]; then cls=current; else cls=other; fi
     else cls=kept; croot=; fi
   elif in_here "$t"; then cls=kept
   else
@@ -153,7 +159,7 @@ classify() { local s=$1 t=$2 rel=${1#"$here"/} h rh=
     elif [ -n "$rh" ] || rec edited "$t" >/dev/null; then cls=edited
     else cls=kept; fi
   fi
-  if { [ $cls = current ] || [ $cls = stale ]; } && [ -n "$m_checkout" ] && [ "$m_checkout" != "$here" ]; then
+  if { [ $cls = current ] || [ $cls = stale ]; } && [ -n "$m_checkout" ] && [ "$(norm "$m_checkout")" != "$here_p" ]; then
     cls=other; croot=${croot:-$m_checkout}
   fi
   return 0; }
