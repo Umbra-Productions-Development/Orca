@@ -1,6 +1,7 @@
 # test-affected hands each affected file to testCommand as one argument, never parsed as shell (#218)
 # fixture: testCommand prints each argument on its own line; codegraph affected echoes its stdin, so the
 # affected files are the branch's untracked files.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 printf '#!/bin/sh\n[ "$1" = affected ] && cat\nexit 0\n' > "$TMPDIR/bin/codegraph"
 r=$(new_repo '{"project":"proj","gate":"true","testCommand":"printf ARG:%s\\\\n"}')
 git -C "$r" checkout -q -b t-1/work
