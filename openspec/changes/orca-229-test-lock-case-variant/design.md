@@ -39,7 +39,7 @@ On this Linux machine the case-insensitive cases skip; the issue's "Verified on 
 ## Risks
 
 - On a case-insensitive filesystem, a `testGlob` with case-specific classes or literals (`[A-Z]`, `Spec\.`) now also matches other spellings, so it may block more than it did. Over-blocking only; README says so.
-- A directory with per-directory case folding (Linux `chattr +F`, Windows per-dir case sensitivity) mixed along the path: the swap flips every component, so if any component sits in a case-sensitive directory the probe fails and the match stays case-sensitive. A case-variant spelled only in a case-insensitive part of such a mixed path still gets through. Rare; #306 replaces the mechanism.
+- Mixed case sensitivity inside the repo: a path below the repo root that crosses both case-sensitive and case-insensitive directories (per-directory case folding: Linux `chattr +F`, Windows per-directory case sensitivity). The swap flips every component below the root, so one case-sensitive component fails the probe and the match stays case-sensitive; a case-variant spelled only in the case-insensitive part still gets through. Mount points and directories above the repo root are not swapped and do not count (PR #324 review). #306 replaces the mechanism.
 - Non-ASCII letters are not swapped (`tr` on ASCII ranges), so a case variant in a non-ASCII letter is not detected. Default globs are ASCII.
 - A case-variant name of a file that does not exist yet passes (Decisions); writing it on a case-insensitive filesystem cannot touch an existing test, because none exists under any spelling.
 - Untested here: every case-insensitive case, on this Linux machine. They run on macOS and native Windows.
