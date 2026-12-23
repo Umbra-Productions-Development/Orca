@@ -52,3 +52,11 @@ Each task follows the test-lock rule above; the commit body cites the local revi
 - [x] 7.2 `tests/install.test.sh` `snapshot` comment: in the worked example, mark the size field with a single `^` under the `6`, not `^^` (Q31).
 - [x] 7.3 `tests/run.sh` `wait_oldest`: when the file has no `.done` after `wait`, append `  FAIL: file job ended without a status` to `$root/$old.log` if there is no `$root/$old.ok`, then write the `.done` (design §4, Q29). No test (as Q22).
 - [x] 7.4 `tests/run.sh` passes with the default job count and with `ORCA_TEST_JOBS=1`; then `orca-lc gate` passes.
+
+## 8. No timers in run.test.sh (Q40 overruled, 2026-12-23)
+
+Each task follows the test-lock rule above; the commit body cites decision Q40 or Q41 and the user's answer of 2026-12-23.
+
+- [ ] 8.1 `tests/run.test.sh`: `par.test.sh` becomes the fifo check in design §5, "Waiting without timers": `mkfifo "$RT/par.fifo"`, the `wait` function that closes fd 8 and then runs `builtin wait`, w reading one line by path, `exec 8>` between the two `run_case` calls, and m writing `mark` on fd 8 or printing `m: no writer`. The asserts and the expected output stay as they are. Show once, by hand, that the fake file run through `tests/run.sh` with `ORCA_TEST_JOBS=1` exits 1 at once with `FAIL: w: m had not started while w ran` and `m: no writer`, with no hang, and put that output in the commit body (Q40).
+- [ ] 8.2 `tests/run.test.sh`: `slow.test.sh` becomes `echo slow-1; sleep 1; echo slow-2`, and `fast.test.sh` becomes `echo fast-1` plus the `[ -f /dev/stdout ]` line that prints `fast-2 buffered` or `fast-2 live` (design §5). The expected output becomes `== slow.test.sh`, `slow-1`, `slow-2`, `== fast.test.sh`, `fast-1`, `fast-2 buffered`, `2/2 test files passed`. Then remove the `$RT/wait_for.sh` heredoc and its comment, since no fake file sources it any more. Show once, by hand, that `ORCA_TEST_JOBS=1` prints `fast-2 live`, and put that in the commit body (Q41).
+- [ ] 8.3 `grep -n 'wait_for\|sleep 0.1' tests/run.test.sh` finds nothing. `tests/run.sh` passes three times in a row with the default job count and once with `ORCA_TEST_JOBS=1`. Then `orca-lc gate` passes.

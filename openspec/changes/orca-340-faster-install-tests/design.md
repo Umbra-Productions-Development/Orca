@@ -79,10 +79,10 @@ cases_done                       # wait for every started job, print what is lef
 
 It writes small fake test files under its own `TMPDIR` and runs `"$ORCA_SRC/tests/run.sh"` on them, as a child process. It checks that:
 
-- a slow file named first still prints first, ahead of a fast second file, and each file's output is whole (no interleaving);
+- a slow file named first still prints first, ahead of a fast second file that ran beside it, and each file's output is whole (no interleaving). The fast file says whether its output is buffered, and the check expects `buffered`, which is how it catches a `run.sh` that runs files one at a time (decision Q41, "Waiting without timers" below);
 - a file whose `run_case` job records a failure fails, and the run exits non-zero with `N-1/N test files passed`;
 - inside one file, three `run_case` jobs (slow, fast, fast) print in order, each with its label, and `fails` equals the sum of their failures;
-- inside one file, cases run in parallel: with `ORCA_TEST_JOBS=2`, an earlier case waits (up to 10 s) for a marker that a later case writes, and prints that it saw it. If cases ran one at a time, the earlier case would time out and the check would fail. This is the case-level twin of the file ordering check. It also catches a `lib.sh` that loses `ORCA_TEST_JOBS` and falls back to 1 (decision Q16);
+- inside one file, cases run in parallel: with `ORCA_TEST_JOBS=2`, an earlier case blocks on a fifo until a later case writes a mark into it, and prints that it saw it. If cases ran one at a time, the earlier case would get EOF instead, fail, and end, so the check fails without hanging (decision Q40, "Waiting without timers" below). This is the case-level twin of the file ordering check. It also catches a `lib.sh` that loses `ORCA_TEST_JOBS` and falls back to 1 (decision Q16);
 - `ORCA_TEST_JOBS=1` runs jobs one after another: a marker each job writes on start and on end never overlaps;
 - `ORCA_TEST_JOBS=0` and `ORCA_TEST_JOBS=abc` exit 1 with the message, running no file;
 - a file that starts cases and never calls `cases_done` still has its failures counted, because `run.sh` calls `cases_done` for it.
@@ -90,7 +90,40 @@ It writes small fake test files under its own `TMPDIR` and runs `"$ORCA_SRC/test
 
 The fake files load `lib.sh` the way `run.sh` loads it for any test file, so the runner tested is the real one.
 
-`run.test.sh` has no top-level `wait_for`: the fake files run in a child `run.sh` and cannot see the test file's functions. It writes the helper once to `$RT/wait_for.sh`, and each fake file that needs it sources that file (`. "$RT/wait_for.sh"`). That replaces the dead top-level copy and the copy pasted into the `slow.test.sh` heredoc (decision Q17). It stays a bounded poll (decision Q40).
+`run.test.sh` has no `wait_for` at all, and no `$RT/wait_for.sh`. Q17 had already removed the dead top-level copy. Q40 removes the poll itself: nothing in `run.test.sh` waits on a timer or gives up after a time.
+
+### Waiting without timers
+
+Each parallel check is proof that two jobs overlap. A serial runner is the bug the check exists to catch, and with one, the job a waiter waits on never starts. So a plain blocking wait would hang on exactly the failure it should report. Each check below is built so that a serial runner itself releases the waiter, and no timer is involved.
+
+**Case level (`par.test.sh`, decision Q40).** The fake file:
+
+```bash
+mkfifo "$RT/par.fifo"
+# The runner stops for a job only through wait (Q7: no polling). Closing fd 8 first makes that stop release w.
+wait() { exec 8>&-; builtin wait "$@"; }
+w() { local l=; read -r l < "$RT/par.fifo"; if [ "$l" = mark ]; then echo "w saw mark"; else fail "w: m had not started while w ran"; fi; }
+m() { if { echo mark >&8; } 2>/dev/null; then echo "m wrote mark"; else echo "m: no writer"; fi; }
+run_case "-- w" w
+exec 8>"$RT/par.fifo"   # returns once w has opened the read end
+run_case "-- m" m
+```
+
+- **The open.** `run_case "-- w" w` starts w before it returns, at any job count, because no job is running yet. w opens the fifo to read, and the file shell's `exec 8>` opens it to write. Each open blocks only until the other one happens, so both return. w's job was forked before fd 8 existed, so neither of its subshells holds a write end.
+- **Parallel (pass).** With two jobs, `run_case "-- m" m` forks m without waiting, and m inherits fd 8. The fifo's only write ends are the file shell's fd 8 and m's copy. w reads EOF only after both are closed. m closes its copy only by exiting, after it writes `mark`. The file shell closes its copy only inside a `wait`, and its first `wait` comes after m's fork (in `cases_done`, or a later throttle). So w always reads `mark` first.
+- **Serial (fail, no hang).** With one job at a time, `run_case "-- m" m` has to wait for w before it forks m. lib.sh waits for a job only through `wait` (`_rc_wait`; Q7), and here `wait` is the function. It closes fd 8, the fifo's last write end, before it blocks. w's read gets EOF, w fails with `w: m had not started while w ran` and ends, and the wait returns. m then runs without fd 8 and prints `m: no writer`. The run exits 1 with that output, and the check fails on both. The failing side, the runner that stopped for w, is what released the waiter.
+- `wait` is a function only in `par.test.sh`'s own shell and its case jobs, where nothing else calls it. The anchor's last `cases_done` runs it once more: closing an fd that is already closed does nothing.
+
+**File level (`slow.test.sh` / `fast.test.sh`, decision Q41).** At file level no event can release a waiter under a serial `run.sh`. The waiting file would be alone with `run.sh`. `run.sh` is a separate program, so the file cannot hook its `wait`. Any write end the file inherited is also held by its anchor's watcher, which never ends while the file runs. So the file-level check does not wait at all:
+
+```bash
+# slow.test.sh
+echo slow-1; sleep 1; echo slow-2
+# fast.test.sh
+echo fast-1; if [ -f /dev/stdout ]; then echo "fast-2 buffered"; else echo "fast-2 live"; fi
+```
+
+`run.sh` gives a slot a log file for stdout when an earlier entry is still unprinted at its start, and gives it `run.sh`'s own stdout (here `rt`'s pipe) when every earlier entry is printed (Q36). So `buffered` proves that `fast.test.sh` started while `slow.test.sh` was still running, and the expected output (`slow-1`, `slow-2`, then `fast-1`, `fast-2 buffered`) proves that the two files ran side by side and still printed in the order named. A `run.sh` that ran files one at a time starts `fast.test.sh` only after `slow.test.sh` is printed, so the fast file prints `live` and the check fails. Nothing blocks, so nothing can hang. The `sleep 1` waits on no event and bounds nothing. It is a margin, like `three.test.sh`'s `sleep 1`: it keeps `slow.test.sh` running across the few milliseconds `run.sh` takes to start the next slot. Under extreme load the margin could run out, and then the check fails rather than hangs. Q15's rule covers that case: widen the margin.
 
 ## 6. README
 
@@ -114,7 +147,7 @@ Never run a test file directly (`bash tests/x.test.sh`). Use only `tests/run.sh`
 - **Process-group constraint.** `run_case` jobs must stay in the file's process group, so the anchor's KILL and `stop_file` reach them. The file shell never turns on `set -m` and never starts a job under `setsid`.
 - **A slot KILLed alone leaves its anchor running.** A KILL, or a signal the slot does not trap, sent from outside `run.sh` to one slot (the OOM killer, for one) ends the slot without its handler, so its anchor and test run on. The parent's killed-job fallback marks the entry failed and moves on, and the root's delete at the end may then go under a test that still runs. This is the slot-level twin of the anchor-alone risk #347 accepted in `run.sh`'s comment; accepted (decision Q39).
 - **A file stopped mid-cases loses its buffered cases.** When `stop_file` KILLs a file's group while case jobs run, the output those jobs buffered and had not yet printed is lost; only the `stop_file` line, on fd 7, survives. The file fails either way, and the line names why; accepted (decision Q39).
-- **`wait_for` in `run.test.sh` is a bounded poll.** See decision Q40.
+- **The parallel checks rest on two runner facts.** The case-level check is released only because lib.sh stops for a job through the `wait` builtin. A future `lib.sh` that waited some other way would hang that check under a serial throttle, though the no-polling rule (Q7) forbids the obvious other way. A `run_case` that ran its command in the foreground, with no `&`, would hang it too: the file shell would then be inside w, and no other process would be left to signal. That is a rewrite of §3, not the job-count regression Q16 names. The file-level check reads a slot's stdout type, which is `run.sh`'s live/buffered rule (Q36). Changing that rule changes this check in the same change (decisions Q40, Q41).
 
 ## Decisions
 
@@ -136,7 +169,7 @@ Never run a test file directly (`bash tests/x.test.sh`). Use only `tests/run.sh`
 - Q14: `run_case`/`one` always return 0; the one top-level SKIP in `install.test.sh` goes through `run_case` to keep order — propose (proposal-review should-fix).
 - Q15: Timed checks are not widened up front; 5.1 repeats the suite under load and any flake is widened in this change — propose (proposal-review should-fix).
 - Q16: `run.test.sh` gets a case-level parallel check: an earlier case waits for a marker a later case writes (§5) — user ("apply the review"; PR #342 review, should fix, comment 4915890744, tests/run.test.sh:33).
-- Q17: The dead top-level `wait_for` in `run.test.sh` goes; the helper is written once to `$RT/wait_for.sh` and sourced by the fake files that need it (§5) — user ("apply the review"; PR #342 review, should fix, comment 4915890772, tests/run.test.sh:10).
+- Q17: The dead top-level `wait_for` in `run.test.sh` goes; the helper is written once to `$RT/wait_for.sh` and sourced by the fake files that need it (§5; Q40 then removed the helper itself) — user ("apply the review"; PR #342 review, should fix, comment 4915890772, tests/run.test.sh:10).
 - Q18: `_rc_running` and `_rc_oldest` merge into one scan, `_rc_scan`, and `run.sh`'s `running` and `wait_oldest` scan become one `scan` the same way (§3, §4) — user ("apply the review"; PR #342 review, suggestion, comment 4915890820, tests/lib.sh:78).
 - Q19: `snapshot`'s awk merge is kept, and its comment gets a worked example plus a note that fifos, sockets and devices print no line (§2). Rewriting the merge would mean proving byte identity again — user ("apply the review"; PR #342 review, suggestion, comment 4915890782, tests/install.test.sh:70); the fifo/socket note is propose's call (comment 4915890799, tests/install.test.sh:66, which the reviewer calls acceptable). The behaviour is kept because no case makes such a path, and the old code would have blocked on a fifo.
 - Q20: A code comment says why the t_perms SKIP goes through `run_case` (§3) — user ("apply the review"; PR #342 review, suggestion, comment 4915890829, tests/install.test.sh:616).
@@ -159,4 +192,5 @@ Never run a test file directly (`bash tests/x.test.sh`). Use only `tests/run.sh`
 - Q37: `run.sh` waits for slots by pid (`wait_slots`), never with a bare `wait`, which loops forever in a signal handler on bash 5.3.9 (§4) — apply, during the rebase onto #350.
 - Q38: With #347 on main (PR #350), the window Q30 accepted is closed; Q30's merge-order risk is retired, and the process-group constraint stays (§4, Risks) — propose (orchestrator handoff after the rebase; Q30 had made the merge order the closing condition).
 - Q39: Two risks of the slot design are accepted: a slot KILLed alone from outside leaves its anchor running, and a `stop_file` mid-cases loses the buffered unprinted cases, keeping only its own line (Risks) — apply, during the rebase onto #350.
-- Q40: `run.test.sh`'s `wait_for` (a `sleep 0.1` poll up to 10 s) stays, as the one exception to the no-timers rule (user, 2026-12-15, PR #350 review), pending the user's confirmation. What it waits for is proof that two jobs overlap; with a serial runner, the bug it exists to catch, the job it waits on never starts, so no event can ever end the wait: any signal-based wait (a fifo read, `wait` on a sibling) deadlocks there and turns a failing check into a hung run, which only the gate's timeout ends. The poll guards no cleanup and no pid, the two hazards behind the rule, and on a passing run it returns within 0.1 s of the mark. The fixed `sleep`s elsewhere in `run.test.sh` (0.2 s to 0.5 s) wait on nothing; they only make overlap, or its absence, observable — propose (orchestrator handoff; the user may overrule, which becomes an apply task).
+- Q40: `run.test.sh` has no polling wait: `wait_for` and `$RT/wait_for.sh` go. The case-level parallel check waits on a fifo instead, and a serial runner's own `wait`, which the fake file defines as a function that closes the fifo's last write end first, gives the waiter EOF, so the check fails without hanging (§5, "Waiting without timers"). This replaces the earlier Q40, which kept the 10 s poll as an exception to the no-timers rule; its premise, that no event can end the wait under a serial runner, holds at file level (Q41) but not at case level, where the runner shares the waiter's shell — user (2026-12-23, overruling the earlier Q40: "goes for 2 and propose something to deal with the hangs without timers"; the no-timers rule from the PR #350 review, 2026-12-15); the mechanism is propose's.
+- Q41: The file-level ordering check stops waiting. `slow.test.sh` runs for a 1 s margin, and `fast.test.sh` prints whether its stdout is a log file (`buffered`) or `run.sh`'s pipe (`live`). The check expects `buffered`, which catches a `run.sh` that runs files one at a time without any wait (§5). No timer-free wait can be released at file level: the waiter is alone with a separate `run.sh` whose `wait` it cannot hook, and its anchor's watcher holds every write end it inherits. The margin waits on no event. It is a timed margin in Q15's sense — propose (orchestrator handoff, 2026-12-23, carrying the user's answer to Q40; the user may overrule, which becomes an apply task).
