@@ -18,7 +18,7 @@ Test files are locked by default. For every task that edits `tests/`, run `orca-
 ## 3. run.sh
 
 - [x] 3.1 Job count: validate `ORCA_TEST_JOBS`, or detect it with `nproc` → `getconf _NPROCESSORS_ONLN` → `sysctl -n hw.ncpu` → 1, and export it (design §4).
-- [ ] 3.2 Run files as background jobs with a `$root/N.done` marker, oldest-first throttle and ordered, whole output (design §4); per-file output, summary line and exit status as today.
+- [x] 3.2 Run files as background jobs with a `$root/N.done` marker, oldest-first throttle and ordered, whole output (design §4); per-file output, summary line and exit status as today.
 
 ## 4. Tests and docs
 

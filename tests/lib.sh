@@ -35,9 +35,9 @@ assert_not_contains() { if grep -qF -- "$2" <<<"$1"; then fail "${3:-'$2' unexpe
 assert_status() { [ "$1" = "$2" ] || fail "${3:-exit $1, expected $2}"; }
 
 # stop_file <reason>: setup the rest of the file relies on failed (#347), so the whole file stops, not just the case.
-# The FAIL line goes to stderr: stdout may be a $(...) that dies with the file. In a run_case job it goes to fd 8,
-# the file's own stderr, since the job's stderr is a buffer that dies unprinted with the file. Under run.sh, $$ in the file is the
-# anchor's pid, which is the file's group id. That id cannot be handed out again while the group has a member, and a
+# The FAIL line goes to stderr: stdout may be a $(...) that dies with the file. In a run_case job it goes to fd 7,
+# the file's own stderr, since the job's stderr is a buffer that dies unprinted with the file. Under run.sh, $$ in
+# the file is the anchor's pid, which is the file's group id. That id cannot be handed out again while the group has a member, and a
 # caller inside the group is one, so the KILL stays in the file's group. It assumes such a caller: a process that left
 # the group (#354) and calls temp_dir once the anchor and the rest of the group are gone could KILL another group that
 # was handed the id. No test does that. One KILL ends the test, its subshells, anything it left and the anchor, from
@@ -45,7 +45,7 @@ assert_status() { [ "$1" = "$2" ] || fail "${3:-exit $1, expected $2}"; }
 # own group has that group KILLed; otherwise the kill fails and exit 1 ends the shell or subshell that called it.
 # Builtins only: the temp-safety fixtures run it with a PATH of stubs alone.
 stop_file() {
-  if [ -n "${_rc_job:-}" ]; then printf '  FAIL: %s; stopping this test file\n' "$1" >&8
+  if [ -n "${_rc_job:-}" ]; then printf '  FAIL: %s; stopping this test file\n' "$1" >&7
   else printf '  FAIL: %s; stopping this test file\n' "$1" >&2; fi
   kill -KILL -- "-$$" 2>/dev/null
   exit 1
@@ -181,7 +181,7 @@ _rc_running() { local i=$_rc_shown r=0
   while [ "$i" -lt "$_rc_n" ]; do [ -e "$_rc_dir/$i.done" ] || r=$((r + 1)); i=$((i + 1)); done; echo "$r"; }
 _rc_oldest() { local i=$_rc_shown
   while [ "$i" -lt "$_rc_n" ]; do [ -e "$_rc_dir/$i.done" ] || { echo "$i"; return; }; i=$((i + 1)); done; }
-# The job's own stderr is its buffer, so fd 8 keeps the file's stderr for stop_file, whose KILL means the buffer is
+# The job's own stderr is its buffer, so fd 7 keeps the file's stderr for stop_file, whose KILL means the buffer is
 # never printed; _rc_job tells stop_file it runs in a job.
 run_case() { local label=$1 n; shift
   _rc_flush
@@ -190,7 +190,7 @@ run_case() { local label=$1 n; shift
   done
   n=$_rc_n
   # trap - INT: a background job ignores SIGINT by default, so Ctrl-C would leave it running.
-  ( trap - INT; ( _rc_job=1; fails=0; "$@"; exit $((fails > 99 ? 99 : fails)) ) 8>&2 > "$_rc_dir/$n.out" 2>&1
+  ( trap - INT; ( _rc_job=1; fails=0; "$@"; exit $((fails > 99 ? 99 : fails)) ) 7>&2 > "$_rc_dir/$n.out" 2>&1
     echo $? > "$_rc_dir/$n.st"; : > "$_rc_dir/$n.done" ) &
   _rc_pids[n]=$!; _rc_labels[n]=$label; _rc_n=$((n + 1))
   return 0; }
