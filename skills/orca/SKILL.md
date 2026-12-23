@@ -114,7 +114,7 @@ Subagents do not appear on the herdr board and have no tab. `orca-lc role start 
 
 This is the review of the code after apply; proposal review keeps its own form and may write to the same findings file, which the code review overwrites. After `orca-lc evidence` (always against the base), the review session:
 
-1. Reads the earlier findings file, `<gitdir>/orca-findings.md`, before writing anything, and keeps its three tiers in hand, since writing the new file overwrites it. Those tiers alone are the earlier findings; its `## Earlier findings` section is not read.
+1. Reads the earlier findings file, `<gitdir>/orca-findings.md`, before writing anything, and keeps its earlier findings in hand, since writing the new file overwrites it. The earlier findings are its three tiers and the `resolved (kept: <reason>)` entries of its `## Earlier findings` section, each with its recorded reason as its answer, so a kept answer carries from round to round; the section's other entries are not read.
    - No file, a title naming another branch than the current one (`git branch --show-current`; one worktree can hold every branch of a stack), a `Kind:` line other than `Kind: code` or none, or no `Reviewed:` line: a first review, `Since: none (first review)`. Everything runs against the base, and the other file's findings are not read.
    - `Reviewed: <sha>` where `git merge-base --is-ancestor <sha> HEAD` succeeds: a re-review, `Since: <sha>`.
    - `Reviewed: <sha>` that is not an ancestor of HEAD (rebase, force-push, unknown object): a full review against the base, `Since: none (<sha> not an ancestor of HEAD)`. The earlier findings still get statuses (see Reconcile).
@@ -139,11 +139,11 @@ Each default pass and `orca-verifier` end with a `## Findings` list, one entry p
 
 1. Collect findings from every pass, check and the verifier. In a review that read an earlier code review's findings (step 1 of Code review), first give each earlier finding one status, with evidence from the code:
    - `resolved`: the code no longer shows the claim; cite what changed (a `Fixed in <sha>` answer when there is one).
-   - `resolved (kept: <reason>)`: a Should fix or Suggestion answered `Keeping it: <reason>`. A Blocker answered `Keeping it` stays `still open`.
+   - `resolved (kept: <reason>)`: a Should fix or Suggestion answered `Keeping it: <reason>`, or an earlier `resolved (kept: <reason>)` entry the code still shows. A Blocker answered `Keeping it` stays `still open`.
    - `still open`: the code still shows the claim.
    - `no longer applicable`: the code it pointed at is gone or rewritten, so the claim has no subject.
 
-   Answers are looked for in the review handoff, the commit bodies in `<since>..HEAD` and the PR's review threads when a PR exists. An answer is a hint; the status comes from the code, and a `Fixed in` the code does not show is `still open`. Each `still open` finding joins this round's findings at its earlier tier, citing `earlier review` as a source, and goes through the steps below with them, so the verdict counts it.
+   Answers are looked for in the review handoff, the commit bodies in `<since>..HEAD` and the PR's review threads when a PR exists. An answer is a hint; the status comes from the code, and a `Fixed in` the code does not show is `still open`. Each `still open` finding joins this round's findings at its earlier tier, citing `earlier review` as a source, and goes through the steps below with them, so the verdict counts it. A finding of this round that matches a `resolved (kept: …)` one (same file, overlapping or adjacent lines, same root cause, as in step 3) is dropped unless it is a Blocker: the full-diff verifier, or every pass in the fallback, would otherwise raise a kept finding again each round.
 2. Check each against the code; drop any claim the code does not show.
 3. Merge: two findings are one when they point at the same file with overlapping or adjacent line ranges and share a root cause. The merged finding cites every source and takes the highest suggested tier.
 4. Tier each, starting from its suggested tier:

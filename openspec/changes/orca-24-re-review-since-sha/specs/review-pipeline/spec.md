@@ -49,3 +49,11 @@ In a review that had an earlier code review, each earlier finding SHALL get one 
 #### Scenario: Blocker kept
 - **WHEN** an earlier Blocker was answered `Keeping it: <reason>` and the code still shows it
 - **THEN** it is `still open` and stays a Blocker
+
+### Requirement: Kept answers carry forward
+
+The earlier findings file's `resolved (kept: <reason>)` entries SHALL count as earlier findings, with their recorded reason as their answer. A finding of this round that matches one SHALL be dropped unless it is a Blocker.
+
+#### Scenario: Kept finding raised again
+- **WHEN** the earlier findings file lists a Should fix as `resolved (kept: <reason>)`, the code still shows it, and this round's verifier reports the same finding again
+- **THEN** `## Earlier findings` lists it as `resolved (kept: <reason>)` again, and the new finding is dropped from this round's tiers
