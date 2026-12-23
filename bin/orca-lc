@@ -507,7 +507,7 @@ cmd_handoff() {
            for o in "$td"/*.md; do [ -f "$o" ] || continue
              [ "$(fm role "$o")" = "$r" ] && [ -z "$(fm consumed-by "$o")" ] || continue
              ob=$(fm by "$o")
-             [ -n "$as" ] || [ -n "$id" ] || die "live $r handoff for $t: $o; no session id here, pass --as <name>"
+             [ -n "$as" ] || [ -n "$id" ] || die "live $r handoff for $t: $o; no identity for this session, pass --as <name>"
              [ -n "$as" ] || [ "$ob" = "$id" ] || die "live $r handoff for $t from session ${ob:-unknown}: $o (read it, or pass --as <name> to write anyway)"
              old+=("$o")
            done

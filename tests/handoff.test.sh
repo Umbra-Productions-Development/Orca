@@ -53,7 +53,7 @@ check "after --as and one read, another session may write" 'as s3 handoff write 
 # A session with no id is told to pass --as
 HERDR_PANE_ID=pane-none "$lc" handoff write ABC-7 apply >/dev/null
 e=$(HERDR_PANE_ID=pane-none "$lc" handoff write ABC-7 apply 2>&1 >/dev/null)
-check "no session id: refused with a pointer to --as" '[[ $e == *"no session id here, pass --as"* ]]'
+check "no identity: refused with a pointer to --as" '[[ $e == *"no identity for this session, pass --as"* ]]'
 
 # Without a working flock nothing is written
 temp_dir nf; printf '#!/bin/sh\nexit 127\n' >"$nf/flock"; chmod +x "$nf/flock"
