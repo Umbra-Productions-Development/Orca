@@ -20,7 +20,7 @@ USAGE='usage: orca-lc <command> [args]
   discover <slug> "<rule>" [hook|skill|memory|reference|none]
   discover set <slug> <enforced-by> | archive <slug>
   triage                           discoveries nothing enforces yet
-  tidy                             archive consumed handoffs and old inbox
+  tidy                             archive consumed handoffs and old inbox, delete old orca-session-*.json files
   review-queue                     open PRs by others awaiting my review
   test-lock on|off|status          allow edits to test files in this worktree
   worktree up <ticket> [branch] [--stack] | down <ticket> [--force]
