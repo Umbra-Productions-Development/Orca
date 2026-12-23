@@ -17,7 +17,7 @@ From nothing to a first ticket: prerequisites, install, adopting a repository, a
 | direnv | recommended | a per-repository GitHub account | [direnv.net](https://direnv.net/docs/installation.html) |
 | openspec | recommended | the CLI the propose role writes change proposals with | [github.com/Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec) |
 | mattpocock-skills plugin | recommended | a fallback for Orca's own `grilling` skill only | [github.com/mattpocock/skills](https://github.com/mattpocock/skills) |
-| util-linux `flock` | optional | locking handoff writes; without it `orca-lc` falls back to a mkdir lock | your distribution's package |
+| util-linux `flock` | optional | locking handoff writes; without it `orca-lc` falls back to a mkdir lock. The two locks do not exclude each other, so use one `sharedDir` from one kind of host | your distribution's package |
 | `playwright-mcp` on `PATH` | optional | browser tools for `orca-apply` and `orca-review` | `npm i -g @playwright/mcp` |
 
 herdr learns each Claude session's id from a hook its Claude Code integration adds; `orca-lc role start` needs that id. Install the integration once, after herdr:
