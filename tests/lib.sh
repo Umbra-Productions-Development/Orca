@@ -174,6 +174,7 @@ _rc_flush() { local s
   done; }
 # _rc_wait <n>: block until job n ends. An outer subshell killed before its marker counts as one failure,
 # so the runner never waits on it forever.
+# It must call plain wait, not builtin/command wait: run.test.sh's par.test.sh overrides wait to free its waiter.
 _rc_wait() { wait "${_rc_pids[$1]}" 2>/dev/null
   [ -e "$_rc_dir/$1.done" ] || { echo "  FAIL: case job ended without a status" >> "$_rc_dir/$1.out"; echo 1 > "$_rc_dir/$1.st"; : > "$_rc_dir/$1.done"; }; }
 # _rc_scan: one walk over the unprinted jobs; sets _rc_run to how many have no .done marker and _rc_old to the
