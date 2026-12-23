@@ -1,6 +1,6 @@
 ## 1. Test first
 
-- [x] 1.1 `tests/base.test.sh` case 15 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`). Commit it before 2.x and confirm it fails there; say so in the commit body.
+- [x] 1.1 `tests/base.test.sh` case 16 in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`). Commit it before 2.x and confirm it fails there; say so in the commit body.
 
 ## 2. Merge base
 
@@ -11,4 +11,4 @@
 ## 3. Docs and gate
 
 - [x] 3.1 `docs/daily-use.md`, the `test-affected`/`evidence` base paragraph: both exit with `no merge base between HEAD and <base>` when the base shares no history with `HEAD`, as in a shallow clone that does not reach the fork point.
-- [x] 3.2 Run `orca-lc gate`; it passes, case 15 included.
+- [x] 3.2 Run `orca-lc gate`; it passes, case 16 included.

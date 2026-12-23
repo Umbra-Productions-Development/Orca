@@ -30,11 +30,11 @@ Both commands call it as `mb=$(merge_base_or_die "$base") || exit 1`. `die` runs
 
 `tests/base.test.sh`, a test edit (`orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`):
 
-15. **test-affected, no merge base**: `new_repo '{"project":"proj","gate":"true","baseBranch":"orphan","testCommand":"echo TESTED"}'`, then `git remote remove origin`, an orphan branch `orphan` with one commit, and back on `main` one more commit. `orca-lc test-affected` exits 1, its output contains `no merge base between HEAD and orphan`, and does not contain `TESTED`. The `codegraph` stub the file already installs stays in place, so without the fix the test command would run.
+16. **test-affected, no merge base**: `new_repo '{"project":"proj","gate":"true","baseBranch":"orphan","testCommand":"echo TESTED"}'`, then `git remote remove origin`, an orphan branch `orphan` with one commit, and back on `main` one more commit. `orca-lc test-affected` exits 1, its output contains `no merge base between HEAD and orphan`, and does not contain `TESTED`. The `codegraph` stub the file already installs stays in place, so without the fix the test command would run.
 
-Case 15 must fail before the fix (today it exits 0 and prints `TESTED`) and pass after; cases 6 and 14 pass before and after.
+Case 16 must fail before the fix (today it exits 0 and prints `TESTED`) and pass after; cases 6 and 14 pass before and after.
 
-Case 6 (evidence, no merge base) now asserts the full message, `no merge base between HEAD and orphan`, where it matched only `orphan`, so the `base-selection` spec's message is pinned for `evidence` as case 15 pins it for `test-affected`. A test edit under the test lock, from a suggestion in the ORCA-266 code review; it passes before and after the fix.
+Case 6 (evidence, no merge base) now asserts the full message, `no merge base between HEAD and orphan`, where it matched only `orphan`, so the `base-selection` spec's message is pinned for `evidence` as case 16 pins it for `test-affected`. A test edit under the test lock, from a suggestion in the ORCA-266 code review; it passes before and after the fix.
 
 ## Decisions
 
