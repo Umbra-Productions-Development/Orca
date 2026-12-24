@@ -1,7 +1,7 @@
 # pretool.sh test-edit lock matches testGlob against the path relative to the file's Orca root, so a
 # directory above the repo never makes its files tests (#141).
-# Run only through tests/run.sh: bare, the repos below would land in the cwd.
-T=$(mktemp -d) && [ -n "$T" ] || exit 1
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
+temp_dir T
 T=$(cd -P "$T" && pwd -P)
 # mk_repo <dir> <testGlob> -> an Orca repo at dir with one commit and src/ and tests/ dirs; test lock off.
 mk_repo() {
