@@ -29,3 +29,10 @@
 - [x] 5.2 Test: `stack add` through gh-stack with `"baseBranch":"origin/main"` runs `gh stack init --base main` (design.md Tests case 8).
 - [x] 5.3 Test: `stack rebase` after the top merged with `"baseBranch":"origin/main"`, no unmerged branch left, lands on `main` (design.md Tests case 9).
 - [x] 5.4 Run `orca-lc gate`; it passes.
+
+## 6. Review round 4
+
+- [x] 6.1 Rebase onto main; this branch's `tests/base.test.sh` cases renumber after main's case 15 (#88).
+- [x] 6.2 Test: the #275 cases in `tests/stack.test.sh` take temp dirs through `temp_dir`, not `mktemp -d`.
+- [x] 6.3 Test: case 9 follows main's #191: a fully merged stack's rebase stays on its branch and its hint names `main`, not `origin/main`.
+- [x] 6.4 Run `orca-lc gate` on top of main; it passes.
