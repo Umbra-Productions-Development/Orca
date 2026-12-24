@@ -38,7 +38,7 @@ Test edits: `orca-lc test-lock on`, reason in the commit body, `test-lock off`.
 6. `tests/base.test.sh`, **test-affected, prefixed baseBranch** (review round 2): `origin/main` set back to the stale local main and a refspec without main, as in case 2; `test-affected` lists `mine.txt` and not `upstream.txt`.
 7. `tests/stack.test.sh`, **stack rebase, prefixed baseBranch** (review round 2): after main grows on the remote, `stack rebase` puts the stack on `origin/main` (before the fix it died on `origin/origin/main`).
 8. `tests/stack.test.sh`, **stack add through gh-stack, prefixed baseBranch** (review round 3): with the gh stub's gh-stack installed and `"baseBranch":"origin/main"`, `stack add` runs `gh stack init --base main`, not `--base origin/main`.
-9. `tests/stack.test.sh`, **stack rebase after every branch merged, prefixed baseBranch** (review round 3): with `stackTool` `git` and `"baseBranch":"origin/main"`, once every branch of the stack is merged, `stack rebase` checks out `main` (before the fix it tried `origin/main`, leaving a detached HEAD).
+9. `tests/stack.test.sh`, **stack rebase after every branch merged, prefixed baseBranch** (review round 3): with `stackTool` `git` and `"baseBranch":"origin/main"`, once every branch of the stack is merged, `stack rebase` stays on its branch, as main's #191 (PR #299) has it since the rebase onto main, and its hint reads `next: git checkout main`, never `origin/main` (before the fix it named `origin/main`).
 
 ## Decisions
 
