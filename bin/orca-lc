@@ -52,7 +52,8 @@ ticket() { local p="${1:-$PWD}" pat; pat=$(cfg '.ticketPattern' '[A-Z]+-[0-9]+')
 tkey() { echo "$1" | tr '[:upper:]' '[:lower:]'; }
 # The case a ticket takes in worktree directories, herdr labels and command hints.
 tupper() { echo "$1" | tr '[:lower:]' '[:upper:]'; }
-# The one frontmatter boundary, an awk prelude every frontmatter reader and writer starts with. It sets `zone`
+# The one frontmatter boundary, an awk prelude fm(), disc_hasfm, disc_set_by and fm_set start with (handoff
+# consume and discover archive still keep their own sed boundary, follow-up #375). It sets `zone`
 # for each line: `open` for a line-1 `---`, `in` for the lines after it up to the first `---` after it, `close`
 # for that `---`, and `body` for everything else, line 1 included when it is not `---`. So `---` on line 2 is an
 # empty frontmatter, and an unclosed one runs to the end of the file.
