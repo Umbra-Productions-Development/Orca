@@ -1,8 +1,9 @@
 # orca-lc peers and notify find sessions whose cwd is a worktree root or a directory under one (#270):
 # a "/" boundary (ABC-1 never claims ABC-10 or ABC-1x), the longest root wins for a worktree nested in the
 # main checkout, and dir is the worktree's name so ticket targeting reaches subdirectory sessions.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 lc="$ORCA_SRC/bin/orca-lc"
-tmp=$(mktemp -d)
+temp_dir tmp
 main="$tmp/main"; H="$tmp/h"; mkdir -p "$main/.orca" "$H" "$tmp/bin"
 git -C "$main" init -q && git -C "$main" commit -q --allow-empty -m init
 echo '{"ticketPattern":"ABC-[0-9]+"}' >"$main/.orca/config.json"
