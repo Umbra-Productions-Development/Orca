@@ -37,4 +37,4 @@
 - [x] 7.1 `tests/peers.test.sh`: notify by name (`abc1-propose`) and by pane id (`p2`) each prompt `abc1-propose` (design.md "Tests" cases 6 and 7).
 - [x] 7.2 `tests/peers.test.sh`: the guard line is the first line that is neither blank nor a comment, and the temp dir comes from `temp_dir`, after rebasing onto `main`.
 - [x] 7.3 `bin/orca-lc` `agents_json`: read each worktree path as the whole rest of its `worktree ` line, so a path with spaces is one root.
-- [ ] 7.4 `bin/orca-lc` `agents_json`: `def root:` reads the global `$wts` instead of taking it as a parameter.
+- [x] 7.4 `bin/orca-lc` `agents_json`: `def root:` reads the global `$wts` instead of taking it as a parameter.
