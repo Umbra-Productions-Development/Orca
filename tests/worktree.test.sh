@@ -128,3 +128,78 @@ if ln -s "$r/x.env" "$d/probe-lit" 2>/dev/null && [ -L "$d/probe-lit" ]; then
   [ -f "$d/LIT-1/my app.env" ] || fail "down removed the copied env file: $out"
   [ -f "$d/LIT-1/*.env" ] || fail "down removed the copied '*.env' file: $out"
 else echo "  SKIP: ln -s copies here (no native symlinks); literal linkPaths link and down asserts skipped"; fi
+
+# down stops when git cannot remove the worktree (#138): a lock keeps it, so down says so and exits 1
+r=$(new_repo "$cfg"); d=$(dirname "$r")
+(cd "$r" && orca-lc worktree up K-1 >/dev/null 2>&1); git -C "$r" worktree lock "$d/K-1"
+out=$(cd "$r" && orca-lc worktree down K-1 --force 2>&1); assert_status $? 1 "down of a locked worktree: $out"
+assert_contains "$out" "cannot remove a locked working tree"; assert_contains "$out" "kept"
+assert_not_contains "$out" "torn down"
+[ -d "$d/K-1" ] || fail "locked worktree gone after down"
+git -C "$r" show-ref -q --verify refs/heads/k-1/work || fail "branch deleted though the worktree was kept"
+
+# A partial removal: git deletes what it can, drops the registration and fails (a file it cannot unlink in a
+# read-only directory). A rerun cannot work, so down says the leftovers are cleaned by hand, not "kept".
+if [ "$(id -u)" = 0 ]; then echo "  SKIP: root ignores the read-only directory; partial removal asserts skipped"
+else
+  r=$(new_repo "$cfg"); d=$(dirname "$r")
+  (cd "$r" && orca-lc worktree up P-1 >/dev/null 2>&1); mkdir "$d/P-1/ro"; echo x > "$d/P-1/ro/f"; chmod a-w "$d/P-1/ro"
+  out=$(cd "$r" && orca-lc worktree down P-1 --force 2>&1); assert_status $? 1 "down with a partial removal: $out"
+  chmod u+w "$d/P-1/ro"
+  assert_contains "$out" "partial"; assert_contains "$out" "$(native "$d")/P-1"; assert_contains "$out" "by hand"
+  assert_contains "$out" "p-1/work"
+  assert_not_contains "$out" "kept"; assert_not_contains "$out" "torn down"
+  git -C "$r" show-ref -q --verify refs/heads/p-1/work || fail "branch deleted after a partial removal"
+fi
+
+# down stops when stackDown fails (#197), before removing anything; --ignore-stack-failure tears down anyway
+# new_repo commits .orca, a real directory down never unlinks, so a linkPaths entry is the link that shows
+# whether down dropped links before stackDown.
+failcfg='{"project":"p","gate":"true","stackDown":"echo down-ran; exit 3","linkPaths":["shared.local"]}'
+r=$(new_repo "$failcfg"); d=$(dirname "$r"); echo shared > "$r/shared.local"
+(cd "$r" && orca-lc worktree up F-1 >/dev/null 2>&1)
+links=1; if [ -L "$d/F-1/shared.local" ]; then :
+elif ln -s "$r/README" "$d/probe-f" 2>/dev/null && [ -L "$d/probe-f" ]; then fail "up did not link shared.local"
+else links=0; echo "  SKIP: ln -s copies here (no native symlinks); stackDown-failure link assert skipped"; fi
+out=$(cd "$r" && orca-lc worktree down F-1 --force 2>&1); assert_status $? 1 "down with a failing stackDown: $out"
+assert_contains "$out" "down-ran"; assert_contains "$out" "stackDown failed"; assert_contains "$out" "--ignore-stack-failure"
+assert_contains "$out" "orca-lc worktree down F-1 --force --ignore-stack-failure"
+assert_not_contains "$out" "torn down"
+[ -d "$d/F-1" ] || fail "worktree removed though stackDown failed"
+[ -e "$d/F-1/.orca" ] || fail ".orca removed though stackDown failed"
+[ $links = 0 ] || [ -L "$d/F-1/shared.local" ] || fail "linkPaths link removed though stackDown failed: $out"
+git -C "$r" show-ref -q --verify refs/heads/f-1/work || fail "branch deleted though stackDown failed"
+for flags in "--force --ignore-stack-failure" "--ignore-stack-failure --force"; do
+  r=$(new_repo "$failcfg"); d=$(dirname "$r")
+  (cd "$r" && orca-lc worktree up F-2 >/dev/null 2>&1)
+  # shellcheck disable=SC2086
+  out=$(cd "$r" && orca-lc worktree down F-2 $flags 2>&1); assert_status $? 0 "down $flags: $out"
+  assert_contains "$out" "WARNING: stackDown failed"; assert_contains "$out" "echo down-ran; exit 3"
+  assert_contains "$out" "torn down F-2"
+  [ ! -e "$d/F-2" ] || fail "down $flags left $d/F-2"
+done
+
+# down refuses a detached HEAD without --force (#210), before asking gh; with --force it tears down, keeping branches
+export GH_STUB; temp_dir GH_STUB; PATH="$ORCA_SRC/tests/stub:$PATH"
+echo '[{"number":1,"headRefName":"other","baseRefName":"main","state":"MERGED"}]' > "$GH_STUB/prs.json"
+# detached <repo> <dir> <ticket>: brings up <ticket>'s worktree from <repo> and leaves it on a detached HEAD.
+detached() { (cd "$1" && orca-lc worktree up "$3" >/dev/null 2>&1)
+  git -C "$2/$3" commit -q --allow-empty -m only-here; echo x > "$2/$3/untracked"; git -C "$2/$3" checkout -q --detach; }
+r=$(new_repo "$cfg"); d=$(dirname "$r"); detached "$r" "$d" H-1
+out=$(cd "$r" && orca-lc worktree down H-1 2>&1); assert_status $? 1 "down on a detached HEAD: $out"
+assert_contains "$out" "detached HEAD"
+[ -f "$d/H-1/untracked" ] || fail "detached worktree removed without --force"
+# tests/stub/gh logs each call as `echo "$*"`, so an empty --head logs as "--head" followed by two spaces, or by one or none as the last argument.
+grep -qE 'pr list.*--head( ( |--)|$| $)' "$GH_STUB/calls" 2>/dev/null && fail "gh pr list called with an empty --head: $(cat "$GH_STUB/calls")"
+r=$(new_repo "$cfg"); d=$(dirname "$r"); detached "$r" "$d" H-2
+out=$(cd "$r" && orca-lc worktree down H-2 --force 2>&1); assert_status $? 0 "down --force on a detached HEAD: $out"
+assert_contains "$out" "torn down H-2"; assert_not_contains "$out" "local branch"
+[ ! -e "$d/H-2" ] || fail "down --force left $d/H-2"
+git -C "$r" show-ref -q --verify refs/heads/h-2/work || fail "down --force on a detached HEAD deleted the branch"
+
+# down rejects an unknown flag, touching nothing
+r=$(new_repo "$cfg"); d=$(dirname "$r")
+(cd "$r" && orca-lc worktree up X-1 >/dev/null 2>&1)
+out=$(cd "$r" && orca-lc worktree down X-1 --bogus 2>&1); assert_status $? 2 "down --bogus: $out"
+assert_contains "$out" "worktree down <ticket> [--force] [--ignore-stack-failure]"
+[ -d "$d/X-1" ] && [ -e "$d/X-1/.orca" ] || fail "down --bogus touched the worktree"
