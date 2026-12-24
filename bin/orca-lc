@@ -549,14 +549,15 @@ disc_each() {
 # value shows as `untagged`: nothing records what enforces the file.
 disc_row() { printf '%-9s %s%s\n' "${1:-untagged}" "$2" "$3"; }
 # Sets a discovery's enforced-by inside its frontmatter only: each `enforced-by:` line there is rewritten,
-# or one is added before the closing --- when there is none. A body line is never touched.
+# or one is added before the closing --- when there is none. A body line is never touched. The new text goes
+# to a temp file beside the file, then replaces it by rename as fm_set does, so a failed write leaves it whole.
 disc_set_by() {
   disc_hasfm "$1" || die "$1 has no frontmatter (a --- line, then --- after it); add one with rule: and enforced-by: lines"
-  local t; t=$(mktemp) || die "could not make a temporary file"
+  local t="$1.tmp.$$"
   awk -v v="$2" 'NR == 1 { print; next }
     !end && /^enforced-by:/ { print "enforced-by: " v; seen = 1; next }
     !end && /^---$/ { if (!seen) print "enforced-by: " v; end = 1 }
-    { print }' "$1" > "$t" && cat "$t" > "$1"; rm -f "$t"
+    { print }' "$1" > "$t" && mv "$t" "$1" || { rm -f "$t"; die "could not rewrite $1; it is unchanged"; }
 }
 cmd_discover() {
   # list only reads, through disc_each, and creates no directory; the arms that touch a file compute it.

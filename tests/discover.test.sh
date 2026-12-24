@@ -97,6 +97,15 @@ assert_contains "$(orca-lc discover list)" "skill     no-by  no tag"
 out=$(orca-lc discover set loose hook 2>&1); assert_status $? 1 "set of a file with no frontmatter"
 assert_contains "$out" "has no frontmatter"
 assert_eq "$(cat "$dd/loose.md")" "just text" "refused set changed the file"
+# a failed write leaves the file whole and fails: the new text goes to a temp file beside it, then a rename,
+# here a mv that fails
+temp_dir nm; printf '#!/bin/sh\nexit 1\n' >"$nm/mv"; chmod +x "$nm/mv"
+before=$(cat "$dd/no-by.md")
+out=$(PATH="$nm:$PATH" orca-lc discover set no-by hook 2>&1); assert_status $? 1 "set whose rename fails"
+assert_contains "$out" "could not rewrite"
+assert_eq "$(cat "$dd/no-by.md")" "$before" "a failed set changed the file"
+assert_eq "$(ls "$dd" | grep -c '\.tmp\.')" "0" "a failed set left its temp file"
+rm -rf "$nm"
 
 # an opening --- with no closing one is not frontmatter: a body `enforced-by:` line does not tag it, it lists
 # as untagged with no rule column, and discover set refuses it as it refuses any file without frontmatter
