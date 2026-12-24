@@ -13,7 +13,8 @@ printf 'MemAvailable:   8192000 kB\n' >"$H/meminfo"
 # Fake herdr: agents and tabs live in $H as JSON; every mutating call is logged. Each agent start and /clear gives a new
 # Claude session id (sidN). Switch files in $H: start-fails (agent start errors, no agent), starts-blocked (agent start
 # succeeds but the agent comes up blocked at a prompt), no-sid (agent get reports no id),
-# stale (N or never: polls of agent get that still report the id from before /clear), prompt-fails (a prompt other than /clear fails).
+# stale (N or never: polls of agent get that still report the id from before /clear), prompt-fails (a prompt other than /clear fails),
+# prompt-locks (with prompt-fails: the failing prompt first makes the directory it names unwritable).
 cat >"$tmp/bin/herdr" <<EOF
 #!/usr/bin/env bash
 H="$H"; wt="$wt"
@@ -40,7 +41,7 @@ case "$1 $2" in
                  [ "$st" = unknown ] && [ -f "$H/unknown-settles" ] && grep -qw idle <<<"$u" && { put agents --arg n "$3" 'map(if .name==$n then .agent_status="idle" else . end)'; exit 0; }
                  [ "$st" = working ] && grep -qw idle <<<"$u" && { put agents --arg n "$3" 'map(if .name==$n then .agent_status="idle" else . end)'; exit 0; }
                  grep -qw "$st" <<<"$u";;
-  "agent prompt") [ -f "$H/prompt-fails" ] && [ "$4" != /clear ] && exit 1
+  "agent prompt") [ -f "$H/prompt-fails" ] && [ "$4" != /clear ] && { [ -f "$H/prompt-locks" ] && chmod a-w "$(cat "$H/prompt-locks")"; exit 1; }
                   echo "prompt $3 $4" >>"$H/log"; [ "$4" = /exit ] && [ "$3" != abc1-stuck ] && put agents --arg n "$3" 'map(if .name==$n then .agent=null | .agent_status="idle" else . end)'
                   [ "$4" = /clear ] && put agents --arg n "$3" --arg s "$(newsid)" 'map(if .name==$n then .agent_status="done" | .pending=$s else . end)'; :;;
   "agent start") printf '%s\n' "${@:3}" >"$H/start.args"
@@ -337,6 +338,18 @@ rm "$H/starts-blocked"; set_status abc1-apply idle
 BODY="apply job J" run role start ABC-1 apply; p0=$(prompts); clears=$(grep -c /clear "$H/log")
 BODY="apply job K" HERDR_PANE_ID=other run role start ABC-1 apply --new; K=$(sent_path)
 check '--new from another session replaces a sent, unread handoff' '[ "$(cat "$H/rc")" = 0 ] && [ -n "$K" ] && [ "$(live_apply)" = "$K" ] && grep -qx "apply job K" "$K" && [ "$(fmv sent-to "$K")" = "$(apsid)" ] && [ "$(find "$hd/archive" -name "apply-*" -exec grep -lx "apply job J" {} + | wc -l)" = 1 ] && [ "$(prompts)" = $((p0+1)) ] && [ "$(grep -c /clear "$H/log")" = $((clears+1)) ]'
+
+# The first prompt fails and the handoff can no longer be rewritten: the rollback still removes the ledger file and
+# names --new, since the handoff still reads as sent; a plain rerun says already sent, the rerun with --new sends it.
+echo "$hd" >"$H/prompt-locks"; touch "$H/prompt-fails"; p0=$(prompts); BODY="apply job L" run role start ABC-1 apply --new
+chmod u+w "$hd"; rm "$H/prompt-fails" "$H/prompt-locks"; L=$(live_apply)
+check 'a failed first prompt whose clear fails exits 1, leaves no ledger file, and asks for --new' '[ "$(cat "$H/rc")" = 1 ] && grep -q "could not be cleared, so it still reads as sent; rerun this command with --new" "$H/out" && [ ! -e "$rd/$(apsid)" ] && [ "$(fmv sent-to "$L")" = "$(apsid)" ] && [ "$(prompts)" = "$p0" ]'
+BODY="apply job L" run role start ABC-1 apply
+check 'the rerun without --new still says already sent' '[ "$(cat "$H/rc")" = 0 ] && grep -qx "already sent: $L" "$H/out" && [ "$(prompts)" = "$p0" ]'
+BODY="apply job L" run role start ABC-1 apply --new
+check 'the same command rerun with --new resends the same handoff and the first prompt' '[ "$(cat "$H/rc")" = 0 ] && [ "$(sent_path)" = "$L" ] && [ "$(live_apply)" = "$L" ] && [ "$(fmv sent-to "$L")" = "$(apsid)" ] && grep -qxF "handoff: $L" "$rd/$(apsid)" && [ "$(prompts)" = $((p0+1)) ]'
+BODY="apply job L" run role start ABC-1 apply --new
+check 'once sent, the same body with --new says already sent' '[ "$(cat "$H/rc")" = 0 ] && grep -qx "already sent: $L" "$H/out" && [ "$(prompts)" = $((p0+1)) ]'
 
 # ---- claude.mcp.<role> (#104): a new session gets the role's whole MCP set after --, as --strict-mcp-config --mcp-config <json>.
 # A role without an entry gets nothing after --; a malformed entry refuses before the handoff is written or a session opens.

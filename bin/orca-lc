@@ -1020,7 +1020,9 @@ cmd_role() {
       # (its ledger file may be missing). Worked out once here; the same body is already sent, read or not.
       local sentL=""; [ -n "$L" ] && [ -n "$sid" ] && [ "$(fm sent-to "$L")" = "$sid" ] && sentL=1
       [ -f "$led" ] && [ "$(ledger_get body-sha1 "$led")" = "$H" ] && { echo "already sent: $(ledger_handoff "$led")"; return 0; }
-      [ -n "$sentL" ] && [ "$(fm body-sha1 "$L")" = "$H" ] && { echo "already sent: $L"; return 0; }
+      # With --new and no ledger file, the stamp alone is no record of sending: a rollback that could not clear it
+      # removed the ledger file, so the same body is resent below.
+      [ -n "$sentL" ] && [ "$(fm body-sha1 "$L")" = "$H" ] && { [ -z "$new" ] || [ -f "$led" ]; } && { echo "already sent: $L"; return 0; }
       # Same body, unsent or sent to a session that is gone: resend it as is.
       # A different body is replaced by the write below; nobody is left to read an orphaned one.
       [ -n "$L" ] && [ "$(fm body-sha1 "$L")" = "$H" ] && resume="$L"
@@ -1090,7 +1092,9 @@ cmd_role() {
       fm_set sent "$now" "$f"; fm_set sent-to "$sid" "$f"
       printf 'handoff: %s\nwritten: %s\nbody-sha1: %s\nsent: %s\n' "$f" "$(fm written "$f")" "$H" "$now" >"$rdir/$sid"
       if ! (cmd_notify "$name" "You are the $r session for $t. Run: orca-lc handoff read $t $r, then work it. Report commits and decisions to the orchestrator (orca-lc notify $t --role orchestrator)."); then
-        fm_set sent "" "$f"; fm_set sent-to "" "$f"; rm -f "$rdir/$sid"
+        # Every step runs even when a clear fails (fm_set dies on a failed write), so no ledger file says it was sent.
+        local kept=""; (fm_set sent "" "$f") || kept=1; (fm_set sent-to "" "$f") || kept=1; rm -f "$rdir/$sid"
+        [ -z "$kept" ] || die "the first prompt to $name failed and $f could not be cleared, so it still reads as sent; rerun this command with --new to send it"
         die "the first prompt to $name failed; $f is written but not sent, rerun this command to send it"
       fi
       echo "handoff $f";;
