@@ -1,11 +1,11 @@
 name: discord-pr
 
-# pull_request_target runs this file from the default branch, so stacked and conflicting pull requests post too.
-# That event holds secrets even for a fork: never give the checkout a ref, which would run the fork's code with them.
-# pull_request_review runs from the pull request's merge ref. A fork's run gets no secrets, so it posts nothing; a
-# branch of this repo runs its own copy of the script with the token, so anyone with write access can read it.
+# Not pull_request_target: GitHub blocks that event on public repositories unless an Actions policy allows it.
+# Both events run from the pull request's merge ref, so one with conflicts, or stacked on a branch without this file,
+# posts nothing. A fork's run gets no secrets, so it posts nothing either. A branch of this repo runs its own copy of
+# the script with the token, so anyone with write access can read it.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, review_requested, closed]
   pull_request_review:
     types: [submitted]

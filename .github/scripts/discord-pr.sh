@@ -7,7 +7,7 @@
 # Bash 3.2 has no inherit_errexit: inside $(...) set -e is off, so every step in find_thread ends in || return.
 set -euo pipefail
 
-# A review on a fork's pull request gets no secrets.
+# A fork's pull request gets no secrets.
 if [ -z "${DISCORD_BOT_TOKEN:-}" ] || [ -z "${DISCORD_PR_FORUM:-}" ]; then echo "Discord is not configured; skipped"; exit 0; fi
 users=${DISCORD_USERS:-}; users=${users:-"{}"}
 
