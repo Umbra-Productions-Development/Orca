@@ -111,4 +111,4 @@
 - [x] 15.4 Docs for 15.1: `README.md`, `docs/daily-use.md` and `skills/orca/SKILL.md` say `role start --new` resends a same-body handoff that has no ledger file, and name the rollback's `--new` message (done with 15.1's docs commit).
 - [x] 15.5 `tests/role-sessions.test.sh`: 15.1's rollback test forces the handoff write failure portably (a fake `mv` that fails into the handoff directory while a flag file exists), not with `chmod a-w`, which does not fail as root or on Git Bash (local review round 3; test lock).
 - [x] 15.6 `bin/orca-lc` `role start`: the comment above the already-sent checks states the `--new` / no-ledger-file exception, and the guard's condition is named (local review round 3 suggestion).
-- [ ] 15.7 applyChecks, then `orca-lc gate` passes.
+- [x] 15.7 applyChecks, then `orca-lc gate` passes.
