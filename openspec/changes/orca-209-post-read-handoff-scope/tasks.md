@@ -7,7 +7,7 @@
 
 ## 2. hooks/post-read.sh
 
-- [ ] 2.1 Run consume from the session `cwd` first, then from the read file's directory when that is refused, and make the comment above the loop say so; output and writer skip unchanged (design.md "Change"; the archive skip goes in 2.2).
+- [x] 2.1 Run consume from the session `cwd` first, then from the read file's directory when that is refused, and make the comment above the loop say so; output and writer skip unchanged (design.md "Change"; the archive skip goes in 2.2).
 - [x] 2.2 Drop the `*/handoffs/*/archive/*` skip: consume refuses archive/ paths, and the hook's output for them stays empty (design.md "Change").
 
 ## 3. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
