@@ -1,9 +1,8 @@
 # Claude reviews pull requests.
 # - Runs by itself on non-draft PRs opened by the maintainers listed in `if:` below.
-# - On any other PR from a branch in this repository, a maintainer comments "@claude review".
-# PRs from forks are never reviewed, not even on request: the action skips them (allow_fork_prs
-# defaults to false). It also refuses anyone without write access to the repo, so outside
-# contributors cannot start a run or reach the Claude credential.
+# - On any other PR from a branch in this repository, one of them comments "@claude review".
+# PRs from forks are never reviewed, not even on request, and their code is never checked out.
+# The action also refuses anyone without write access to the repo.
 #
 # Two jobs, so that text in a PR cannot make the reviewing agent leak a token:
 # - review: Claude reads the PR. Its GitHub token is read-only, it has no shell, and it can read
@@ -19,17 +18,16 @@ on:
 
 jobs:
   review:
-    # The maintainer list appears twice below, for pull_request and for issue_comment: change both.
+    # The login is the PR's author on pull_request, and the commenter on issue_comment.
     if: >
-      (github.event_name == 'pull_request' &&
-       !github.event.pull_request.draft &&
-       contains(fromJSON('["Excalimbito","LFPaiser"]'), github.event.pull_request.user.login))
-      ||
-      (github.event_name == 'issue_comment' &&
-       github.event.issue.pull_request &&
-       startsWith(github.event.comment.body, '@claude review') &&
-       (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) ||
-        contains(fromJSON('["Excalimbito","LFPaiser"]'), github.event.comment.user.login)))
+      contains(fromJSON('["Excalimbito","LFPaiser"]'),
+               github.event.pull_request.user.login || github.event.comment.user.login) &&
+      ((github.event_name == 'pull_request' &&
+        !github.event.pull_request.draft &&
+        github.event.pull_request.head.repo.full_name == github.repository) ||
+       (github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request &&
+        startsWith(github.event.comment.body, '@claude review')))
     # Job-level, so it applies only to runs that pass the if above: an ordinary comment
     # (or the review's own summary comment) cannot cancel a review in progress.
     concurrency:
@@ -48,6 +46,16 @@ jobs:
     env:
       PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
     steps:
+      # An issue_comment event does not say whether the PR comes from a fork. Keep this step first:
+      # the steps after it run with the PR's code in the workspace.
+      - name: Refuse a PR from a fork
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          fork=$(gh pr view "$PR_NUMBER" --json isCrossRepository --jq .isCrossRepository)
+          [ "$fork" = false ] || { echo "::error::PRs from forks are not reviewed"; exit 1; }
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: refs/pull/${{ env.PR_NUMBER }}/head
@@ -65,17 +73,21 @@ jobs:
           path: .orca-stable
           persist-credentials: false
 
-      # The agent has no shell, so everything it needs is written to files here.
-      - name: Install Orca review passes from stable and gather the PR
-        id: inputs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+      # The prompt below names these passes too: change both.
+      - name: Install Orca review passes from stable
         run: |
           mkdir -p "$HOME/.claude/agents"
           for a in orca-spec orca-complexity; do
             cp ".orca-stable/agents/$a.md" "$HOME/.claude/agents/$a.md"
           done
+
+      # The agent has no shell, so everything it needs is written to files here.
+      - name: Gather the PR
+        id: inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
           in=.orca-review
           rm -rf "$in"
           mkdir "$in"
@@ -153,7 +165,6 @@ jobs:
 
   post:
     needs: review
-    if: needs.review.outputs.review != '' # empty when the action skipped the PR
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -167,10 +178,15 @@ jobs:
           HEAD_SHA: ${{ needs.review.outputs.head }}
           REVIEW: ${{ needs.review.outputs.review }}
         run: |
+          # GitHub drops a job output that contains a masked secret, with only a warning.
+          [ -n "$REVIEW" ] || { echo "::error::The review job returned no review"; exit 1; }
           post() { gh api "repos/$GH_REPO/pulls/$PR_NUMBER/reviews" --input - --jq .html_url; }
           jq -n 'env.REVIEW | fromjson | {commit_id: env.HEAD_SHA, event: "COMMENT", body: .summary,
             comments: [.comments[] | {path, line, side: "RIGHT", body}]}' > review.json
           # GitHub refuses the whole review when one comment is on a line outside the diff.
           # Then every finding goes into the body instead.
-          post < review.json || jq '.body += ([.comments[] | "\n\n**`\(.path):\(.line)`** \(.body)"] | add // "")
-            | .comments = []' review.json | post
+          if ! post < review.json; then
+            jq '.body += ([.comments[] | "\n\n**`\(.path):\(.line)`** \(.body)"] | add // "")
+              | .comments = []' review.json > fallback.json
+            post < fallback.json
+          fi
