@@ -107,4 +107,4 @@
 
 - [x] 15.1 `bin/orca-lc` `role start`: the rollback after a failed first prompt runs every step even when `fm_set sent ""` or `fm_set sent-to ""` dies (each in a subshell or the like), removes `$rdir/$sid`, and dies with the rerun message; when a clear failed, the message says to rerun with `--new` (design.md Decisions). `--new` skips the same-body `already sent` check on the handoff's `sent-to` (`sentL`) when `$led` does not exist, so the rerun resends the handoff as is (`resume`); the ledger-file check stays first and unchanged. Tests (test lock): a failed first prompt with an unwritable handoff exits 1, leaves no ledger file, and prints the `--new` message; the same command rerun with `--new` then sends the handoff and first prompt; a rerun without `--new` still prints `already sent`.
 - [x] 15.2 `bin/orca-lc` FM_ZONE comment: name the readers and writers that use it (`fm()`, `disc_hasfm`, `disc_set_by`, `fm_set`), and say `handoff consume` and `discover archive` keep their own sed boundary (follow-up issue).
-- [ ] 15.3 applyChecks, then `orca-lc gate` passes.
+- [x] 15.3 applyChecks, then `orca-lc gate` passes.
