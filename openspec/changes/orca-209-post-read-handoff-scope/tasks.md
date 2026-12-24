@@ -7,7 +7,7 @@
 
 ## 2. hooks/post-read.sh
 
-- [x] 2.1 Run consume from the read file's directory first, then from `cwd` when that fails; output and writer skip unchanged (the archive skip goes in 2.2).
+- [ ] 2.1 Run consume from the session `cwd` first, then from the read file's directory when that is refused, and make the comment above the loop say so; output and writer skip unchanged (design.md "Change"; the archive skip goes in 2.2).
 - [x] 2.2 Drop the `*/handoffs/*/archive/*` skip: consume refuses archive/ paths, and the hook's output for them stays empty (design.md "Change").
 
 ## 3. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
@@ -16,4 +16,7 @@
 - [x] 3.2 `tests/hook-post-read.test.sh`: the hook cases in design.md "Tests".
 - [x] 3.3 Run the affected tests (`orca-lc test-affected`) and the gate (`orca-lc gate`); all pass on Linux.
 - [x] 3.4 `tests/handoff.test.sh`: tidy past a refused file still archives the other consumed handoffs.
-- [x] 3.5 `tests/hook-post-read.test.sh`: a handoff under a sharedDir outside any repo is consumed through the fallback to the session `cwd`, and left in place when that `cwd` is not its repo.
+- [x] 3.5 `tests/hook-post-read.test.sh`: a handoff under a sharedDir outside any repo is consumed from the session `cwd`, and left in place when that `cwd` is not its repo.
+- [ ] 3.6 `tests/hook-post-read.test.sh`: a reader session in a linked worktree, `sharedDir` at the main checkout's `.orca`, reads a handoff; it is consumed and `consumed-by:` carries the reader's id (design.md "Tests").
+- [ ] 3.7 `tests/hook-post-read.test.sh`: every temp dir comes from `temp_dir` in `tests/lib.sh`, no bare `$(mktemp` (the #350 rule, `tests/temp-safety.test.sh` case 7).
+- [ ] 3.8 Rerun the affected tests and the gate after 2.1, 3.6 and 3.7; all pass on Linux.

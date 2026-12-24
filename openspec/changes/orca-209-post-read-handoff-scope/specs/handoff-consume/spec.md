@@ -21,7 +21,7 @@
 
 ### Requirement: The post-read hook archives only real handoffs
 
-The post-read hook SHALL archive a read file only when `handoff consume` accepts it from the file's own directory or, failing that, from the session `cwd`. Any other read SHALL leave the file untouched and print nothing.
+The post-read hook SHALL archive a read file only when `handoff consume` accepts it from the session `cwd` or, failing that, from the file's own directory. Any other read SHALL leave the file untouched and print nothing. When the `cwd` attempt succeeds, `consumed-by:` SHALL carry the reading session's id.
 
 #### Scenario: Non-Orca repo
 
@@ -37,3 +37,8 @@ The post-read hook SHALL archive a read file only when `handoff consume` accepts
 
 - **WHEN** a live handoff is read by a session whose `cwd` is outside the handoff's repo
 - **THEN** it is consumed and archived, and the hook names the archive path
+
+#### Scenario: Reader in a linked worktree
+
+- **WHEN** a session in a linked worktree, with `sharedDir` at the main checkout's `.orca`, reads a live handoff
+- **THEN** it is consumed and archived, and its `consumed-by:` carries that session's id

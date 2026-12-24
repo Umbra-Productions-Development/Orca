@@ -5,8 +5,8 @@ The post-read hook is installed globally and archives any file whose path matche
 ## What Changes
 
 - `orca-lc handoff consume <file>` refuses, with exit 1 and nothing moved, a file that is not a direct child of `<sharedDir>/handoffs/<ticket>/` (compared as physical paths) or whose front matter has no `role:`. Every caller gets the check, not only the hook.
-- `hooks/post-read.sh` runs `consume` first from the read file's own directory, so the file's own repo decides its `sharedDir`; when that is refused, once more from the session `cwd`, for a `sharedDir` that lives outside any repo. A refusal stays silent, as a failed consume is today.
-- Tests: `tests/hook-post-read.test.sh` and `tests/handoff.test.sh` cover the refused and the still-consumed cases.
+- `hooks/post-read.sh` runs `consume` first from the session `cwd`, so `consumed-by:` carries the reader's own id (`me` reads the identity from the current directory's git dir, which for a linked worktree is the worktree's, not the main checkout's that holds `.orca`); when that is refused, once more from the read file's own directory, so a handoff read from a non-Orca or unrelated `cwd` is still consumed under its own repo's `sharedDir`. Since `consume` checks the location itself, the `cwd` attempt cannot archive a file outside that repo's `sharedDir`. A refusal stays silent, as a failed consume is today.
+- Tests: `tests/hook-post-read.test.sh` and `tests/handoff.test.sh` cover the refused and the still-consumed cases, and a reader in a linked worktree whose id lands in `consumed-by:`. The hook test's temp dirs come from `temp_dir` in `tests/lib.sh` (the rule from #350).
 
 ## Impact
 
