@@ -316,3 +316,8 @@ files=("$ORCA_SRC"/.github/workflows/*.yml "$ORCA_SRC"/.github/workflows/*.yaml)
 for f in "${files[@]}"; do
   while IFS= read -r m; do fail "$m"; done < <(scan "$f")
 done
+
+# 4. no workflow is triggered by pull_request_target: GitHub blocks that event on public repositories by default, so
+#    its runs fail at startup. Comments may name it.
+hits=$(grep -nE '^[^#]*pull_request_target' "${files[@]}")
+assert_eq "$hits" "" "pull_request_target is blocked on public repositories; use pull_request: $hits"
