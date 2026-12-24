@@ -5,8 +5,8 @@
 
 ## 2. Tests
 
-- [x] 2.1 New `tests/peers.test.sh` with the fixture and six cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
-- [x] 2.2 Confirm cases 1, 3, 4 and 5 fail before 1.x and pass after.
+- [x] 2.1 New `tests/peers.test.sh` with the fixture and the cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [x] 2.2 Confirm the cases design.md "Tests" names as failing before the fix fail before 1.x and pass after.
 
 ## 3. Docs
 
@@ -31,3 +31,10 @@
 - [x] 6.2 `proposal.md` Impact: name the `peers` help line in `bin/orca-lc`.
 - [x] 6.3 `bin/orca-lc` `agents_json`: drop the `$c != ""` guard in `root`; no root is "" and "" starts with no `root + "/"`.
 - [x] 6.4 `tests/peers.test.sh`: say where `$o` is set and read, so the notify_case output hand-back is easy to follow.
+
+## 7. Fourth review follow-ups
+
+- [ ] 7.1 `tests/peers.test.sh`: notify by name (`abc1-propose`) and by pane id (`p2`) each prompt `abc1-propose` (design.md "Tests" cases 6 and 7).
+- [ ] 7.2 `tests/peers.test.sh`: the guard line is the first line that is neither blank nor a comment, and the temp dir comes from `temp_dir`, after rebasing onto `main`.
+- [ ] 7.3 `bin/orca-lc` `agents_json`: read each worktree path as the whole rest of its `worktree ` line, so a path with spaces is one root.
+- [ ] 7.4 `bin/orca-lc` `agents_json`: `def root:` reads the global `$wts` instead of taking it as a parameter.
