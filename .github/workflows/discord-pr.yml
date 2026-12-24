@@ -6,7 +6,7 @@ name: discord-pr
 # the script with the token, so anyone with write access can read it.
 on:
   pull_request:
-    types: [opened, reopened, review_requested, closed]
+    types: [opened, reopened, ready_for_review, review_requested, closed]
   pull_request_review:
     types: [submitted]
 
