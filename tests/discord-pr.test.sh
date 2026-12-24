@@ -2,14 +2,14 @@
 [ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 
 temp_dir d
-# curl: logs "<path> <body>" for a POST and answers a GET from $d/active and $d/archived; the network is never
+# curl: logs "<path> <body>" for a POST, after "PATCH " for a PATCH, and answers a GET from $d/active and $d/archived; the network is never
 # reached. It fails, as curl does, on a path that matches $d/fail, and on a call without the token or --fail.
 cat > "$TMPDIR/bin/curl" <<'STUB'
 #!/usr/bin/env bash
-body= retry= fail= auth=
+body= retry= fail= auth= method=
 while [ $# -gt 1 ]; do
   case $1 in
-    --data-binary) body=$2;; --retry) retry=1;; --fail) fail=1;;
+    --data-binary) body=$2;; --retry) retry=1;; --fail) fail=1;; -X) [ "$2" = POST ] || method="$2 ";;
     -H) case $2 in @*) auth=$(cat "${2#@}");; esac;;
   esac; shift
 done
@@ -18,7 +18,7 @@ path=${1#https://discord.com/api/v10}
 [ ! -e "$D/fail" ] || case $path in *"$(cat "$D/fail")"*) exit 22;; esac
 if [ -n "$body" ]; then
   [ -z "$retry" ] || echo RETRIED >> "$D/posts"
-  printf '%s %s\n' "$path" "$body" >> "$D/posts"; echo '{"id":"new"}'; exit
+  printf '%s%s %s\n' "$method" "$path" "$body" >> "$D/posts"; echo '{"id":"new"}'; exit
 fi
 case $path in
   */threads/active) cat "$D/active";;
@@ -40,7 +40,7 @@ thread() { printf '{"threads":[{"id":"%s","parent_id":"%s","name":"%s","thread_m
 
 # run <jq filter over the base event>: runs the script on it; sets out, st and posts
 run() {
-  jq -n '{action:"opened", sender:{login:"ann"}, pull_request:{number:7, title:"Fix @everyone", html_url:"https://x/7",
+  jq -n '{action:"opened", sender:{login:"ann"}, pull_request:{number:7, title:"Fix @everyone", html_url:"https://x/7", state:"open",
     merged:false, user:{login:"ann"}}}' | jq "$1" > "$d/event"
   : > "$d/posts"; out=$(bash "$ORCA_SRC/.github/scripts/discord-pr.sh" 2>&1); st=$?; posts=$(cat "$d/posts")
   assert_status "$st" 0 "script failed on $1: $out"
@@ -81,8 +81,13 @@ assert_contains "$posts" '**Reviewed** by `bob`'; assert_contains "$posts" '"use
 run "$(review commented 'note' ann)"; assert_eq "$posts" ''
 
 # merged and closed differ; a reviewer with no Discord id is named, not pinged
-run '.action="closed" | .pull_request.merged=true'; assert_contains "$posts" '**Merged** by `ann`'
-run '.action="closed"'; assert_contains "$posts" '**Closed without merging** by `ann`'
+archive='PATCH /channels/older {"archived":true}'
+run '.action="closed" | .pull_request.state="closed" | .pull_request.merged=true'; assert_contains "$posts" '**Merged** by `ann`'
+assert_eq "$(tail -1 "$d/posts")" "$archive" "a merged pull request's thread is archived, after its post"
+run "$(review approved '' bob) | .pull_request.state=\"closed\""
+assert_eq "$(tail -1 "$d/posts")" "$archive" "a review after the merge leaves the thread archived"
+run '.action="reopened"'; assert_not_contains "$posts" archived\":true
+run '.action="closed" | .pull_request.state="closed"'; assert_eq "$(tail -1 "$d/posts")" "$archive"; assert_contains "$posts" '**Closed without merging** by `ann`'
 run '.action="review_requested" | .requested_reviewer={login:"eve"}'
 assert_contains "$posts" 'from `eve`","allowed_mentions":{"parse":[],"users":[]}'
 # a team is named, and never pings a person of the same name

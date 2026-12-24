@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Posts a GitHub pull request event to Discord: one forum thread per pull request, titled "#<number> <title>".
-# Pings the reviewer when a review is requested and the author when one arrives.
+# Pings the reviewer when a review is requested and the author when one arrives. Archives the thread of a merged or
+# closed pull request; Discord reopens it on the next message, such as the one for a reopened pull request.
 # Env: DISCORD_BOT_TOKEN; DISCORD_PR_FORUM, the forum channel's id; DISCORD_USERS, a JSON object of GitHub login to
 # Discord user id; GH_TOKEN; GITHUB_EVENT_PATH and GITHUB_REPOSITORY, set by Actions. The log is public: print no id
 # and no response body. The workflow runs one of these at a time per pull request, so nothing here guards a race.
@@ -11,11 +12,11 @@ set -euo pipefail
 if [ -z "${DISCORD_BOT_TOKEN:-}" ] || [ -z "${DISCORD_PR_FORUM:-}" ]; then echo "Discord is not configured; skipped"; exit 0; fi
 users=${DISCORD_USERS:-}; users=${users:-"{}"}
 
-# api <path> [<json>]: GET, or POST when a body is given. Only a GET is retried: a POST whose answer was lost may
-# have worked, and sending it again would open a second thread or ping twice.
+# api <path> [<json> [<method>]]: GET, or POST (or <method>) when a body is given. Only a GET is retried: a POST whose
+# answer was lost may have worked, and sending it again would open a second thread or ping twice.
 api() {
   local opts=(--retry 3)
-  [ $# = 1 ] || opts=(-H 'Content-Type: application/json' --data-binary "$2")
+  [ $# = 1 ] || opts=(-X "${3:-POST}" -H 'Content-Type: application/json' --data-binary "$2")
   curl -sS --fail --max-time 20 -H @<(printf 'Authorization: Bot %s\n' "$DISCORD_BOT_TOKEN") \
     -A 'DiscordBot (https://github.com, 1.0)' "${opts[@]}" "https://discord.com/api/v10$1"
 }
@@ -62,7 +63,8 @@ message=$(jq -c --argjson users "$users" '
 [ -n "$message" ] || { echo "nothing to post"; exit 0; }
 
 # bare: the id of a review with state commented and no body, or -
-{ read -r number; read -r action; read -r bare; } < <(jq -r '.pull_request.number, .action,
+{ read -r number; read -r action; read -r state; read -r bare; } < <(jq -r '
+  .pull_request.number, .action, .pull_request.state,
   (.review // {} | if .state == "commented" and (.body // "") == "" then .id else "-" end)' "$GITHUB_EVENT_PATH")
 
 # GitHub sends an inline reply as a bare review. A real review can be bare too, but holds a comment that starts a thread.
@@ -80,4 +82,6 @@ if [ -z "$thread" ]; then
        message: {content: .html_url, allowed_mentions: {parse: []}}}' "$GITHUB_EVENT_PATH")" | jq -r .id)
 fi
 api "/channels/$thread/messages" "$message" >/dev/null
+# After every post, not only the closing one: a review that arrives after the merge has just reopened the thread.
+if [ "$state" = closed ]; then api "/channels/$thread" '{"archived":true}' PATCH >/dev/null; fi
 echo "posted $action for #$number"
