@@ -89,3 +89,10 @@
 - [x] 12.2 `proposal.md` Impact and What Changes: the cmd_triage line matches What Changes, the SessionStart count can drop as well as rise, and the `fm_set` fix is recorded with `fm()`'s no-space read in What Changes and design.md Decisions.
 - [x] 12.3 Test (test lock): triage and the SessionStart count skip a file with frontmatter `enforced-by: hook` and a body line `enforced-by: none`.
 - [x] 12.4 applyChecks, then `orca-lc gate` passes.
+
+## 13. Review fixes (round 10, PR review)
+
+- [x] 13.1 Rebase onto main: `tests/discover.test.sh` keeps this change's header (with `list`), main's guard line as its first command line above `r=$(new_repo)`, and every `discover list`, `triage` and `set` case; `tests/handoff.test.sh` and `tests/role-sessions.test.sh` keep main's guard line and `temp_dir` calls.
+- [ ] 13.2 `bin/orca-lc` `disc_set_by`: write to a temp file beside the discovery, then `mv`, as `fm_set` does, and `die` when either step fails, so a failed write exits non-zero and leaves the file whole. Test (test lock): a `set` whose rename fails exits 1, prints the error, and leaves the file and no temp file.
+- [ ] 13.3 `discover archive` keeps archiving a file with no `enforced-by:` value in its frontmatter (design.md Decisions), a body-only `enforced-by: none` included; proposal.md What Changes says so. Test (test lock): such a file is archived.
+- [ ] 13.4 applyChecks, then `orca-lc gate` passes.
