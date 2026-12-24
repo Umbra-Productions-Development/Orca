@@ -416,7 +416,7 @@ cmd_evidence() {
   } > "$out"; echo "$out"
 }
 
-repo_wts() { git worktree list --porcelain | awk '/^worktree /{print $2}' | jq -R . | jq -s .; }
+repo_wts() { git worktree list --porcelain | awk 'sub(/^worktree /, "")' | jq -R . | jq -s .; }
 # A peer's cwd is a worktree root or a directory under one, on a "/" boundary; the longest matching root wins.
 agents_json() { herdr agent list 2>/dev/null | jq -c --argjson wts "$(repo_wts)" '
   def root($wts): (.cwd // "") as $c | [$wts[] as $r | select($c == $r or ($c | startswith($r + "/"))) | $r] | max_by(length);
