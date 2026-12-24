@@ -7,3 +7,9 @@
 - [x] 2.1 Add `tests/worktree-path-space.test.sh` with the cases in design.md "Tests": main checkout and worktree under a directory with a space; `peers` lists both fake agents; `notify abc1-propose` and `notify ABC-1 --role propose` reach `abc1-propose`.
 - [x] 2.2 Confirm the new test fails without task 1.1 and passes with it.
 - [x] 2.3 Run `orca-lc test-affected` and the gate (`orca-lc gate`); all pass on Linux.
+
+## 3. Review fixes (PR #292 review)
+
+- [x] 3.1 `tests/worktree-path-space.test.sh`: the run.sh guard line as first non-comment line, and `temp_dir tmp` for `$(mktemp -d)`, so `tests/temp-safety.test.sh` case 7 passes for it (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [ ] 3.2 design.md and proposal.md: correct the reason newline paths stay out of scope (`git worktree list --porcelain` prints paths raw; a newline splits the record). The decision stays.
+- [ ] 3.3 Run `orca-lc gate` on the head rebased onto main.

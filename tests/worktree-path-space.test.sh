@@ -1,7 +1,8 @@
 # peers and notify find sessions when the repo path has a space (#238): a main checkout and a worktree
 # under "my projects", against a fake herdr whose agents sit in each.
+[ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 lc="$ORCA_SRC/bin/orca-lc"
-tmp=$(mktemp -d); mkdir -p "$tmp/my projects"; base=$(cd "$tmp/my projects" && pwd -P)
+temp_dir tmp; mkdir -p "$tmp/my projects"; base=$(cd "$tmp/my projects" && pwd -P)
 main="$base/main"; wt="$base/ABC-1"; H="$tmp/h"; mkdir -p "$main/.orca" "$H" "$tmp/bin"
 git -C "$main" init -q && git -C "$main" commit -q --allow-empty -m init
 git -C "$main" worktree add -q -b abc-1 "$wt"
