@@ -10,6 +10,6 @@
 ## Impact
 
 - Code: `bin/orca-lc` (`repo_wts`, one line). Tests: one new test file. No docs change: the README never said spaces were unsupported.
-- `repo_wts` is the only place in `bin/orca-lc` or `hooks/` that parses `git worktree list` output; every other path comes from `git rev-parse`, which returns the whole path.
+- `repo_wts` is the only place in `bin/orca-lc` that parses `git worktree list` output; `hooks/stop.sh` parses it too, with `${line#worktree }`, which already keeps the whole path (per the PR #292 review). Every other path comes from `git rev-parse`, which returns the whole path.
 - `peers`, `notify`, and every `resolve_target` caller (notify by session id, name, pane, or ticket with `--role`) work again for such repos; nothing changes for paths without a space.
 - Out of scope: paths containing a newline (porcelain prints the path raw, so the newline splits the record; `-z` would be needed); a wider audit of word splitting on the repo path elsewhere.
