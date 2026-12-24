@@ -100,5 +100,5 @@
 ## 14. Review fixes (round 11, local review of e301dfb)
 
 - [x] 14.1 `bin/orca-lc`: the frontmatter boundary written once, an awk prelude `fm()`, `disc_hasfm`, `disc_set_by` and `fm_set` all start with, so line 1 is checked in every one; one rewrite helper for `disc_set_by` and `fm_set` (temp file beside the file, rename, temp removed and a `die` on failure); comments no longer say the copies agree.
-- [ ] 14.2 Test (test lock): `tidy` leaves a handoff whose `consumed-by:` holds only whitespace.
+- [x] 14.2 Test (test lock): `tidy` leaves a handoff whose `consumed-by:` holds only whitespace.
 - [ ] 14.3 applyChecks, then `orca-lc gate` passes.

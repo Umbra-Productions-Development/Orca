@@ -112,6 +112,8 @@ check "consume stamps the front matter, not the body" '[ "$(grep -c "^consumed-b
 mkdir -p "$h/abc-16"
 printf -- '---\nticket: abc-16\nrole:apply  \nwritten:   2026-02-03T04:05:06  \nby:s1\nconsumed-by:  \n---\n\ntrimmed\n' >"$h/abc-16/apply-2026-02-03.md"
 check "a trimmed role still holds the role for its writer" '! as s2 handoff write ABC-16 apply 2>/dev/null'
+as s1 tidy >/dev/null
+check "tidy leaves a handoff whose consumed-by holds only whitespace" '[ -f "$h/abc-16/apply-2026-02-03.md" ]'
 as s2 handoff read ABC-16 apply >/dev/null
 check "trimmed role and written name the archive" '[ -f "$h/abc-16/archive/apply-2026-02-03-040506.md" ]'
 
