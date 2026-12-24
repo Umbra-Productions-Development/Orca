@@ -17,6 +17,6 @@
 - [x] 3.3 Run the affected tests (`orca-lc test-affected`) and the gate (`orca-lc gate`); all pass on Linux.
 - [x] 3.4 `tests/handoff.test.sh`: tidy past a refused file still archives the other consumed handoffs.
 - [x] 3.5 `tests/hook-post-read.test.sh`: a handoff under a sharedDir outside any repo is consumed from the session `cwd`, and left in place when that `cwd` is not its repo.
-- [ ] 3.6 `tests/hook-post-read.test.sh`: a reader session in a linked worktree, `sharedDir` at the main checkout's `.orca`, reads a handoff; it is consumed and `consumed-by:` carries the reader's id (design.md "Tests").
+- [x] 3.6 `tests/hook-post-read.test.sh`: a reader session in a linked worktree, `sharedDir` at the main checkout's `.orca`, reads a handoff; it is consumed and `consumed-by:` carries the reader's id (design.md "Tests").
 - [ ] 3.7 `tests/hook-post-read.test.sh`: every temp dir comes from `temp_dir` in `tests/lib.sh`, no bare `$(mktemp` (the #350 rule, `tests/temp-safety.test.sh` case 7).
 - [ ] 3.8 Rerun the affected tests and the gate after 2.1, 3.6 and 3.7; all pass on Linux.
