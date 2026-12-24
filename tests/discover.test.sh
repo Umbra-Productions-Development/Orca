@@ -143,3 +143,10 @@ assert_eq "$out" "enforced-by: skill"
 assert_eq "$(sed -n 2p "$dd/emptyfm.md")" "enforced-by: skill" "set did not insert into the empty frontmatter"
 grep -qx 'enforced-by: hook' "$dd/emptyfm.md" || fail "set changed the body line"
 assert_contains "$(orca-lc discover list)" "skill     emptyfm  "
+
+# discover archive reads the same frontmatter: a file with no enforced-by: value there is archived, as design.md
+# Decisions accepts for untagged files, even when its body has an `enforced-by: none` line main's grep refused
+printf -- 'body only\n\nenforced-by: none\n' > "$dd/body-only-none.md"
+assert_contains "$(orca-lc triage)" "untagged  body-only-none.md"
+out=$(orca-lc discover archive body-only-none 2>&1); assert_status $? 0 "archive of an untagged file with a body enforced-by: none"
+[ -f "$dd/archive/body-only-none.md" ] || fail "archive did not move the untagged file"
