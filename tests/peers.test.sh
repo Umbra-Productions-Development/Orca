@@ -75,6 +75,12 @@ echo "-- notify by session-id prefix"
 notify_case 0 "prompt abc1-propose" sidsub "x"
 assert_eq "$o" "sent to sidsub abc1-propose $w1/docs" "notify by session id did not report the subdirectory cwd: $o"
 
+echo "-- notify by name"
+notify_case 0 "prompt abc1-propose" abc1-propose "x"
+
+echo "-- notify by pane id"
+notify_case 0 "prompt abc1-propose" p2 "x"
+
 echo "-- notify by ticket, several sessions"
 notify_case 2 "" ABC-1 "x"
 assert_contains "$o" "abc1-orchestrator"
