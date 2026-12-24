@@ -9,7 +9,7 @@ Established facts (main at b407e0e):
 - `cmd_peers` and `resolve_target` read only `agents_json`; `cmd_notify` and every other targeting command go through `resolve_target`.
 - A search of `bin/` and `hooks/` for `worktree list` and `^worktree` finds only `repo_wts`. `wt_ws` (`bin/orca-lc:548`) reads `herdr workspace list` JSON, not git output, and `root`, `main_root`, `gitdir` use `git rev-parse`, which prints the whole path.
 - Checked in a scratch repo `.../my repo.XXXX` with a worktree `.../my wt` on git 2.56.1: `sed -n 's/^worktree //p'` yields both full paths; the current awk yields `.../my`.
-- `git worktree list --porcelain` does not quote spaces. It C-quotes only paths with a newline or other special characters; `-z` avoids that but needs git 2.36.
+- `git worktree list --porcelain` quotes nothing: it prints every path raw, spaces, quotes and backslashes included. A path with a newline therefore splits its record (`worktree .../a` followed by a line `b`, checked on git 2.56.1, per the PR #292 review); `-z` avoids that but needs git 2.36.
 
 ## Change
 

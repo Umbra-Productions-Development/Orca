@@ -11,5 +11,5 @@
 ## 3. Review fixes (PR #292 review)
 
 - [x] 3.1 `tests/worktree-path-space.test.sh`: the run.sh guard line as first non-comment line, and `temp_dir tmp` for `$(mktemp -d)`, so `tests/temp-safety.test.sh` case 7 passes for it (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
-- [ ] 3.2 design.md and proposal.md: correct the reason newline paths stay out of scope (`git worktree list --porcelain` prints paths raw; a newline splits the record). The decision stays.
+- [x] 3.2 design.md and proposal.md: correct the reason newline paths stay out of scope (`git worktree list --porcelain` prints paths raw; a newline splits the record). The decision stays.
 - [ ] 3.3 Run `orca-lc gate` on the head rebased onto main.
