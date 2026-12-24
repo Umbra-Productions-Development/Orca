@@ -1017,12 +1017,15 @@ cmd_role() {
       for o in "$(tdir "$(shared)/handoffs" "$t")"/"$r"-[0-9]*.md; do
         [ -f "$o" ] && [ -z "$(fm consumed-by "$o")" ] && { L="$o"; break; }; done
       # This session received a job when it has a ledger file, or when the live handoff is stamped sent-to it
-      # (its ledger file may be missing). Worked out once here; the same body is already sent, read or not.
+      # (its ledger file may be missing). Worked out once here. The same body, read or not, is already sent when
+      # the ledger file says so, or when the stamp does and the stamp counts.
       local sentL=""; [ -n "$L" ] && [ -n "$sid" ] && [ "$(fm sent-to "$L")" = "$sid" ] && sentL=1
       [ -f "$led" ] && [ "$(ledger_get body-sha1 "$led")" = "$H" ] && { echo "already sent: $(ledger_handoff "$led")"; return 0; }
-      # With --new and no ledger file, the stamp alone is no record of sending: a rollback that could not clear it
-      # removed the ledger file, so the same body is resent below.
-      [ -n "$sentL" ] && [ "$(fm body-sha1 "$L")" = "$H" ] && { [ -z "$new" ] || [ -f "$led" ]; } && { echo "already sent: $L"; return 0; }
+      # The stamp counts except with --new and no ledger file: a rollback that could not clear the stamp removed the
+      # ledger file, so that stamp is no record of sending and the same body is resent below. A ledger file that is
+      # still here at this point carries another body, so the stamp decides.
+      local stamp_counts=1; [ -n "$new" ] && [ ! -f "$led" ] && stamp_counts=""
+      [ -n "$sentL" ] && [ -n "$stamp_counts" ] && [ "$(fm body-sha1 "$L")" = "$H" ] && { echo "already sent: $L"; return 0; }
       # Same body, unsent or sent to a session that is gone: resend it as is.
       # A different body is replaced by the write below; nobody is left to read an orphaned one.
       [ -n "$L" ] && [ "$(fm body-sha1 "$L")" = "$H" ] && resume="$L"
