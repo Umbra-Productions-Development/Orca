@@ -112,3 +112,5 @@
 - [x] 15.5 `tests/role-sessions.test.sh`: 15.1's rollback test forces the handoff write failure portably (a fake `mv` that fails into the handoff directory while a flag file exists), not with `chmod a-w`, which does not fail as root or on Git Bash (local review round 3; test lock).
 - [x] 15.6 `bin/orca-lc` `role start`: the comment above the already-sent checks states the `--new` / no-ledger-file exception, and the guard's condition is named (local review round 3 suggestion).
 - [x] 15.7 applyChecks, then `orca-lc gate` passes.
+- [x] 15.8 `README.md` role start sentence: `--new` resends as after a rollback that could not clear the sent stamp (its message names `--new`), not after any failed first prompt, matching `docs/daily-use.md` and the code (local review round 4).
+- [ ] 15.9 applyChecks, then `orca-lc gate` passes.
