@@ -6,7 +6,7 @@
 ## 2. Tests
 
 - [x] 2.1 New `tests/peers.test.sh` with the fixture and the cases in design.md "Tests" (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
-- [x] 2.2 Confirm the cases design.md "Tests" names as failing before the fix fail before 1.x and pass after.
+- [x] 2.2 Confirm cases 1 and 3 to 12 of design.md "Tests" fail before 1.x and pass after; case 2 passes before and after.
 
 ## 3. Docs
 
@@ -14,7 +14,7 @@
 
 ## 4. Review follow-ups
 
-- [x] 4.1 `bin/orca-lc` `agents_json`: move the root match into a named jq `def root($wts)`; same records, `dir` and `cwd`.
+- [x] 4.1 `bin/orca-lc` `agents_json`: move the root match into a named jq `def root:` (reading the global `$wts`, task 7.4); same records, `dir` and `cwd`.
 - [x] 4.2 `tests/peers.test.sh`: one helper for the three notify cases (clear log, notify from `$main`, check rc and log); every assertion kept.
 
 ## 5. Second review follow-ups
@@ -38,3 +38,4 @@
 - [x] 7.2 `tests/peers.test.sh`: the guard line is the first line that is neither blank nor a comment, and the temp dir comes from `temp_dir`, after rebasing onto `main`.
 - [x] 7.3 `bin/orca-lc` `agents_json`: read each worktree path as the whole rest of its `worktree ` line, so a path with spaces is one root.
 - [x] 7.4 `bin/orca-lc` `agents_json`: `def root:` reads the global `$wts` instead of taking it as a parameter.
+- [ ] 7.5 `tests/peers.test.sh`: a worktree whose path contains a space (`$tmp/ABC-3 wip`, session `abc3-apply`) is listed with dir `ABC-3 wip` (design.md "Tests" case 13); it fails with the `awk '{print $2}'` read and passes after 7.3.

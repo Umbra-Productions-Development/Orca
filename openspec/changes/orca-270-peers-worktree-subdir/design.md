@@ -22,7 +22,7 @@ For a session at a worktree root, `dir` is the same as before.
 
 ## Tests
 
-New file `tests/peers.test.sh` (a test edit: `orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`). Fixture: a main checkout `$tmp/main` with `.orca/config.json` (`ticketPattern` `ABC-[0-9]+`), worktrees `$tmp/ABC-1` and `$tmp/ABC-10` (a sibling whose path has `ABC-1` as a string prefix), and a worktree `$tmp/main/nested/ABC-2` inside the main checkout. A fake `herdr` first on `PATH` answers `agent list` from a JSON file and logs `agent prompt` calls. `HERDR_ENV=1`.
+New file `tests/peers.test.sh` (a test edit: `orca-lc test-lock on`, reason in the commit body, `orca-lc test-lock off`). Fixture: a main checkout `$tmp/main` with `.orca/config.json` (`ticketPattern` `ABC-[0-9]+`), worktrees `$tmp/ABC-1` and `$tmp/ABC-10` (a sibling whose path has `ABC-1` as a string prefix), a worktree `$tmp/main/nested/ABC-2` inside the main checkout, and a worktree `$tmp/ABC-3 wip` whose path contains a space. A fake `herdr` first on `PATH` answers `agent list` from a JSON file and logs `agent prompt` calls. `HERDR_ENV=1`.
 
 Agents:
 
@@ -34,6 +34,7 @@ Agents:
 | abc10-propose | blocked | `$tmp/ABC-10/docs` | sidblock |
 | abc2-review | idle | `$tmp/main/nested/ABC-2/src` | sidnest |
 | other | idle | `$tmp/ABC-1x` (not a worktree) | sidother |
+| abc3-apply | idle | `$tmp/ABC-3 wip` | sidspace |
 
 1. **peers lists subdirectory sessions**: `orca-lc peers` lists `abc1-propose` with dir `ABC-1`, and `abc1-orchestrator`.
 2. **directory boundary**: `abc10-apply` is listed with dir `ABC-10`, never `ABC-1`; `other` is not listed.
@@ -47,8 +48,11 @@ Agents:
 10. **context**: `orca-lc context`'s peers section lists `abc1-propose` with dir `ABC-1` and `abc2-review` with dir `ABC-2`.
 11. **notify by ticket, owner recorded**: after case 9, `orca-lc notify ABC-1 "x"` exits 0 and prompts `abc1-propose`.
 12. **blocked peer**: `orca-lc notify ABC-10 --role propose "x"` exits 1, prompts nobody, and names `abc10-propose ABC-10`.
+13. **worktree path with a space**: `orca-lc peers` lists `abc3-apply` with dir `ABC-3 wip`: the path is read and matched as one root.
 
-Cases 1 and 3 to 8 fail before the fix and pass after it: before it, a subdirectory session is dropped, so cases 4 to 7 find no live session for `abc1-propose`, and case 8 finds only `abc1-orchestrator` and sends to it. Case 2 guards the boundary. Cases 9 to 12 cover the other callers of `dir` and `resolve_target`. Cases 6 and 7 come from the PR #289 review (name and pane id are targets the proposal names as unreachable, so each gets a case).
+Cases 1 and 3 to 12 fail against base `bin/orca-lc` and pass after the fix; only case 2 passes before it, as the boundary guard. Before the fix a subdirectory session is dropped, so cases 4 to 7 find no live session for `abc1-propose`; case 8 finds only `abc1-orchestrator` and sends to it; case 9 prints `propose` with no session; case 10 lists only `abc1-orchestrator` and `abc10-apply`; case 11 prompts `abc1-orchestrator`; case 12 finds no live `abc10-propose`, so it exits 0 and queues the message (local review findings, orca-spec's run against base). Cases 6 and 7 come from the PR #289 review (name and pane id are targets the proposal names as unreachable, so each gets a case).
+
+Case 13 comes from the local review findings (orca-verifier: no test covers task 7.3). It tests how `repo_wts` reads `git worktree list --porcelain`, not the subdirectory match: it fails wherever a worktree path is read with `awk '{print $2}'`, which cuts `$tmp/ABC-3 wip` to `$tmp/ABC-3` so `abc3-apply` matches no root, and passes once task 7.3 reads the whole rest of the `worktree ` line. Base reads paths the same way, so it fails there too, but tasks 1.x alone do not make it pass; it is outside task 2.2's fail-before list, which is cases 1 and 3 to 12.
 
 ## Decisions
 
