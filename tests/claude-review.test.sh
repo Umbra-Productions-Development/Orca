@@ -14,6 +14,7 @@ assert_not_contains "$wf" "write-all"
 
 # 2. no shell, no write tools, nothing outside the checkout, no .git
 assert_eq "$(grep -E '^ *--permission-mode' <<<"$review" | xargs)" "--permission-mode dontAsk"
+assert_eq "$(grep -E '^ *--tools' <<<"$review" | xargs)" "--tools Read,Grep,Glob,Agent" "the agent has a tool the review does not need"
 assert_eq "$(grep -E '^ *--allowedTools' <<<"$review" | xargs)" "--allowedTools Agent,Task" "the agent is allowed more than its subagents"
 # the quotes around the list become commas, so that ",$t," matches its first and last tools too
 denied=$(grep -E '^ *--disallowedTools' <<<"$review")
@@ -23,6 +24,9 @@ done
 
 # 3. neither checkout leaves its token behind
 assert_eq "$(grep -c 'uses: actions/checkout@' <<<"$review")" "$(grep -c 'persist-credentials: false' <<<"$review")" "a checkout persists its token"
+
+# the action stops at the first answer, so a pass in the background would be lost
+assert_contains "$review" 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"'
 
 # The steps below run as GitHub runs them (bash -e), with a stub gh.
 temp_dir d

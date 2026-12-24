@@ -92,23 +92,28 @@ jobs:
           rm -rf "$in"
           mkdir "$in"
           # Looked up, because an issue_comment event does not carry the PR's base.
-          # Assigned first: a failure inside echo "$(...)" would not stop the step.
-          base=origin/$(gh pr view "$PR_NUMBER" --json baseRefName --jq .baseRefName)
+          gh pr view "$PR_NUMBER" \
+            --json title,body,author,baseRefName,headRefName,comments,reviews,closingIssuesReferences > "$in/pr.json"
+          base=origin/$(jq -r .baseRefName "$in/pr.json")
           mb=$(git merge-base HEAD "$base")
           evidence=$(.orca-stable/bin/orca-lc evidence "$base")
           cp "$evidence" "$in/evidence.md"
           git diff "$mb" HEAD > "$in/diff.patch"
           git diff --name-only "$mb" HEAD > "$in/paths.txt"
-          gh pr view "$PR_NUMBER" --json title,body,author,baseRefName,headRefName,comments,reviews > "$in/pr.json"
           gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/comments" \
             --jq '.[] | {path, line, user: .user.login, body}' > "$in/inline-comments.json"
-          issues=$(gh pr view "$PR_NUMBER" --json closingIssuesReferences --jq '.closingIssuesReferences[].url')
+          issues=$(jq -r '.closingIssuesReferences[].url' "$in/pr.json")
           for i in $issues; do gh issue view "$i" --json number,title,body,comments; done > "$in/issues.json"
+          # Assigned first: a failure inside echo "$(...)" would not stop the step.
           head=$(git rev-parse HEAD)
           echo "head=$head" >> "$GITHUB_OUTPUT"
 
       - id: claude
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        env:
+          # The action stops at Claude's first answer. A pass running in the background would
+          # report after it, and its findings would be lost.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
           # Workload identity federation: the job's GitHub OIDC token is exchanged for a
           # short-lived Claude API token. No API key is stored. The IDs are not secrets.
@@ -159,6 +164,7 @@ jobs:
             --model claude-opus-5-6
             --max-turns 40
             --permission-mode dontAsk
+            --tools "Read,Grep,Glob,Agent"
             --allowedTools "Agent,Task"
             --disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(./.git/**)"
             --json-schema '{"type":"object","properties":{"summary":{"type":"string"},"comments":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"line":{"type":"integer"},"body":{"type":"string"}},"required":["path","line","body"],"additionalProperties":false}}},"required":["summary","comments"],"additionalProperties":false}'
