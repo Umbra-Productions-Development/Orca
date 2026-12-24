@@ -38,7 +38,7 @@ assert_eq "$out" "" "non-handoff file: nothing printed"
 # Only handoffs under the file's own repo's sharedDir are consumed (#209)
 # read_in <file> <cwd>: a Read by another session with that cwd
 read_in() { F=$1 payload PostToolUse "$2" '{tool_input: {file_path: $ENV.F}}' '{session_id: "reader"}' | HERDR_PANE_ID=pane-r bash "$hook"; }
-n=$(mktemp -d); git init -q "$n"; mkdir -p "$n/docs/handoffs"; echo guide >"$n/docs/handoffs/guide.md"
+temp_dir n; git init -q "$n"; mkdir -p "$n/docs/handoffs"; echo guide >"$n/docs/handoffs/guide.md"
 out=$(read_in "$n/docs/handoffs/guide.md" "$n")
 assert_eq "$out" "" "non-Orca repo docs/handoffs file: nothing printed"
 [ -f "$n/docs/handoffs/guide.md" ] && [ ! -e "$n/docs/handoffs/archive" ] || fail "non-Orca repo docs/handoffs file: untouched"
@@ -58,7 +58,7 @@ assert_contains "$(jq -r .hookSpecificOutput.additionalContext <<<"$out" 2>/dev/
   "handoff read from another cwd: additionalContext printed"
 # A sharedDir outside any repo: consume from the file's own directory finds no repo and is refused,
 # so only a session cwd whose repo names that sharedDir consumes it (#209)
-sd=$(mktemp -d); so=$(new_repo "{\"project\":\"proj\",\"gate\":\"true\",\"sharedDir\":\"$sd\"}")
+temp_dir sd; so=$(new_repo "{\"project\":\"proj\",\"gate\":\"true\",\"sharedDir\":\"$sd\"}")
 f=$(cd "$so" && HERDR_PANE_ID=pane-w orca-lc handoff write ABC-6 apply)
 [ "$(dirname "$(dirname "$f")")" = "$sd/handoffs" ] || fail "outside sharedDir: handoff written under it: $f"
 out=$(read_in "$f" "$n")
