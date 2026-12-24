@@ -96,3 +96,9 @@
 - [x] 13.2 `bin/orca-lc` `disc_set_by`: write to a temp file beside the discovery, then `mv`, as `fm_set` does, and `die` when either step fails, so a failed write exits non-zero and leaves the file whole. Test (test lock): a `set` whose rename fails exits 1, prints the error, and leaves the file and no temp file.
 - [x] 13.3 `discover archive` keeps archiving a file with no `enforced-by:` value in its frontmatter (design.md Decisions), a body-only `enforced-by: none` included; proposal.md What Changes says so. Test (test lock): such a file is archived.
 - [x] 13.4 applyChecks, then `orca-lc gate` passes.
+
+## 14. Review fixes (round 11, local review of e301dfb)
+
+- [ ] 14.1 `bin/orca-lc`: the frontmatter boundary written once, an awk prelude `fm()`, `disc_hasfm`, `disc_set_by` and `fm_set` all start with, so line 1 is checked in every one; one rewrite helper for `disc_set_by` and `fm_set` (temp file beside the file, rename, temp removed and a `die` on failure); comments no longer say the copies agree.
+- [ ] 14.2 Test (test lock): `tidy` leaves a handoff whose `consumed-by:` holds only whitespace.
+- [ ] 14.3 applyChecks, then `orca-lc gate` passes.
