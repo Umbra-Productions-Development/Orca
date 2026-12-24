@@ -156,21 +156,21 @@ assert_eq "$(git config branch.abc-5/one.orcaParent)" main "prefixed baseBranch:
 assert_eq "$(git config branch.abc-5/one.orcaParentTip)" "$(git rev-parse origin/main)" "prefixed baseBranch: orcaParentTip"
 # stack rebase onto a grown main: onto origin/main, not origin/origin/main
 commit two
-c=$(mktemp -d); git clone -q "$(git remote get-url origin)" "$c"
+temp_dir c; git clone -q "$(git remote get-url origin)" "$c"
 echo up > "$c/upstream"; git -C "$c" add upstream; git -C "$c" commit -qm upstream; git -C "$c" push -q origin main
 out=$(orca-lc stack rebase 2>&1); assert_status $? 0 "prefixed baseBranch: stack rebase failed: $out"
 git merge-base --is-ancestor origin/main abc-5/one || fail "prefixed baseBranch: one not rebased onto origin/main"
 assert_eq "$(git log --format=%s origin/main..abc-5/two | tr '\n' ' ')" "two one " "prefixed baseBranch: two holds its own commits on origin/main"
 
 # ---- gh stack with a prefixed baseBranch: init gets the bare branch (#275)
-GH_STUB=$(mktemp -d); echo "gh stack  github/gh-stack  v1.0.0" > "$GH_STUB/extensions"
+temp_dir GH_STUB; echo "gh stack  github/gh-stack  v1.0.0" > "$GH_STUB/extensions"
 r=$(new_repo '{"project":"p","gate":"true","baseBranch":"origin/main"}'); cd "$r" || exit 1
 git checkout -q -b abc-6/one; commit one
 orca-lc stack add two >/dev/null || fail "prefixed baseBranch: native stack add failed"
 assert_contains "$(cat "$GH_STUB/calls")" "stack init --base main abc-6/one abc-6/two"
 
 # ---- every branch of the stack merged, prefixed baseBranch: rebase returns to main, not a detached origin/main (#275)
-GH_STUB=$(mktemp -d)
+temp_dir GH_STUB
 r=$(new_repo '{"project":"p","gate":"true","stackTool":"git","baseBranch":"origin/main"}'); cd "$r" || exit 1
 git checkout -q -b abc-7/one; commit one; orca-lc stack add two >/dev/null; commit two
 echo '[{"number":1,"headRefName":"abc-7/one","baseRefName":"main","state":"MERGED"},
