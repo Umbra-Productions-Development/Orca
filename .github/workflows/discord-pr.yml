@@ -1,0 +1,37 @@
+name: discord-pr
+
+# pull_request_target runs this file from the default branch, so stacked and conflicting pull requests post too.
+# That event holds secrets even for a fork: never give the checkout a ref, which would run the fork's code with them.
+# pull_request_review runs from the pull request's merge ref. A fork's run gets no secrets, so it posts nothing; a
+# branch of this repo runs its own copy of the script with the token, so anyone with write access can read it.
+on:
+  pull_request_target:
+    types: [opened, reopened, review_requested, closed]
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# One run at a time per pull request, so two events never both open its thread. queue: max keeps every waiting run;
+# the default cancels all but the newest.
+concurrency:
+  group: discord-pr-${{ github.event.pull_request.number }}
+  queue: max
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Post to the pull request's Discord thread
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_USERS: ${{ secrets.DISCORD_USERS }}
+          DISCORD_PR_FORUM: ${{ vars.DISCORD_PR_FORUM }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/discord-pr.sh
