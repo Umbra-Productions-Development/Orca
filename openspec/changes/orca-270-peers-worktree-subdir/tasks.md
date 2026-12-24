@@ -38,4 +38,4 @@
 - [x] 7.2 `tests/peers.test.sh`: the guard line is the first line that is neither blank nor a comment, and the temp dir comes from `temp_dir`, after rebasing onto `main`.
 - [x] 7.3 `bin/orca-lc` `agents_json`: read each worktree path as the whole rest of its `worktree ` line, so a path with spaces is one root.
 - [x] 7.4 `bin/orca-lc` `agents_json`: `def root:` reads the global `$wts` instead of taking it as a parameter.
-- [ ] 7.5 `tests/peers.test.sh`: a worktree whose path contains a space (`$tmp/ABC-3 wip`, session `abc3-apply`) is listed with dir `ABC-3 wip` (design.md "Tests" case 13); it fails with the `awk '{print $2}'` read and passes after 7.3.
+- [x] 7.5 `tests/peers.test.sh`: a worktree whose path contains a space (`$tmp/ABC-3 wip`, session `abc3-apply`) is listed with dir `ABC-3 wip` (design.md "Tests" case 13); it fails with the `awk '{print $2}'` read and passes after 7.3.

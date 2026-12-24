@@ -10,16 +10,18 @@ echo '{"ticketPattern":"ABC-[0-9]+"}' >"$main/.orca/config.json"
 git -C "$main" worktree add -q -b abc-1 "$tmp/ABC-1"
 git -C "$main" worktree add -q -b abc-10 "$tmp/ABC-10"
 git -C "$main" worktree add -q -b abc-2 "$main/nested/ABC-2"
+git -C "$main" worktree add -q -b abc-3 "$tmp/ABC-3 wip"
 # Paths as git prints them, so they compare equal to repo_wts on Git Bash too.
-w1=$(native "$tmp/ABC-1"); w10=$(native "$tmp/ABC-10"); w2=$(native "$main/nested/ABC-2")
+w1=$(native "$tmp/ABC-1"); w10=$(native "$tmp/ABC-10"); w2=$(native "$main/nested/ABC-2"); w3=$(native "$tmp/ABC-3 wip")
 mkdir -p "$tmp/ABC-1/docs" "$tmp/ABC-10/docs" "$main/nested/ABC-2/src" "$tmp/ABC-1x"
 
-jq -n --arg w1 "$w1" --arg w10 "$w10" --arg w2 "$w2" '[
+jq -n --arg w1 "$w1" --arg w10 "$w10" --arg w2 "$w2" --arg w3 "$w3" '[
   {name:"abc1-orchestrator", agent_status:"idle", cwd:$w1,                pane_id:"p1", tab_id:"t1", agent_session:{value:"sidroot"}},
   {name:"abc1-propose",      agent_status:"idle", cwd:($w1+"/docs"),      pane_id:"p2", tab_id:"t2", agent_session:{value:"sidsub"}},
   {name:"abc10-apply",       agent_status:"idle", cwd:$w10,               pane_id:"p3", tab_id:"t3", agent_session:{value:"sidten"}},
   {name:"abc10-propose",     agent_status:"blocked", cwd:($w10+"/docs"), pane_id:"p6", tab_id:"t6", agent_session:{value:"sidblock"}},
   {name:"abc2-review",       agent_status:"idle", cwd:($w2+"/src"),       pane_id:"p4", tab_id:"t4", agent_session:{value:"sidnest"}},
+  {name:"abc3-apply",        agent_status:"idle", cwd:$w3,                pane_id:"p7", tab_id:"t7", agent_session:{value:"sidspace"}},
   {name:"other",             agent_status:"idle", cwd:($w1+"x"),          pane_id:"p5", tab_id:"t5", agent_session:{value:"sidother"}}
 ]' >"$H/agents"
 : >"$H/log"
@@ -53,6 +55,9 @@ assert_not_contains "$out" "other" "a session outside every worktree is listed: 
 
 echo "-- nested worktree"
 assert_eq "$(line abc2-review)" "  sidnest  abc2-review  idle  ABC-2  " "abc2-review not listed with dir ABC-2: $out"
+
+echo "-- worktree path with a space"
+assert_eq "$(line abc3-apply)" "  sidspace  abc3-apply  idle  ABC-3 wip  " "abc3-apply not listed with dir 'ABC-3 wip': $out"
 
 # $o is the output of the last command under test: notify_case sets it, and so do the role owner and
 # context sections, which call orca-lc directly. Each section's asserts read the $o it just set.
