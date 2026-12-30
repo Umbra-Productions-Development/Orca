@@ -11,3 +11,12 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | `wontfix`          | closed as not planned                                   | Will not be worked on                        |
 
 The labels `ready-for-agent`, `ready-for-human` and `wontfix` don't exist here; don't create them.
+
+The category roles are issue Types, not labels: `bug` is `Bug` and `enhancement` is `Feature` (`gh issue edit <number> --type Bug`).
+
+To make an issue ready, for an agent or a human:
+
+1. `gh issue edit <number> --remove-label needs-triage,needs-info,explore --milestone "<milestone>"`, and set the Priority as in `docs/agents/issue-tracker.md`.
+2. `gh project item-edit 2 --owner Umbra-Productions-Development --url <issue-url> --field Status --value Ready` (project 2 is the "Orca Ticket Tracker" board).
+
+The board can't tell `ready-for-agent` from `ready-for-human`: only the comment does, so read the comments before picking up a `Ready` issue.

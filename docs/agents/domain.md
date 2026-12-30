@@ -11,7 +11,7 @@ If any of these files don't exist, **proceed silently**. Don't flag their absenc
 
 ## Decisions
 
-This repo has no `docs/adr/`. When a skill says to read or write an ADR, use the `## Decisions` section of the change's `design.md`, one line per decision with who decided. Don't create `docs/adr/`.
+This repo has no `docs/adr/`. When a skill says to read or write an ADR, use the `## Decisions` section of the change's `design.md`, one line per decision with who decided. If no change is open for it, record the decision as a comment on the issue, or ask the user where it goes when there is no issue. Don't create `docs/adr/`.
 
 If your output contradicts a recorded decision, surface it explicitly rather than silently overriding:
 
