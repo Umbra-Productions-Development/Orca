@@ -158,6 +158,16 @@ if [ ! -w "$q" ]; then
   assert_contains "$out" "nothing queued"; assert_not_contains "$out" "queued for"
 fi
 chmod 755 "$q"
+# a queue folder that cannot be created: the same message, naming the file it would have written
+rm -rf "$q"; chmod 555 "$(dirname "$q")"
+if [ ! -w "$(dirname "$q")" ]; then
+  screen draft; out=$(orca-lc notify abc1-orchestrator "uncreatable" 2>&1); st=$?
+  [ "$st" != 0 ] || fail "an uncreatable queue exited 0: $out"
+  assert_contains "$out" "orca-lc: could not write "; assert_contains "$out" "inbox/session/aaaabbbb/"
+  assert_contains "$out" ".md, nothing queued"
+  assert_not_contains "$out" "queued for"
+fi
+chmod 755 "$(dirname "$q")"
 
 # passing failures keep the deliverer going: a failed agent list once, then herdr refusing the prompt once (the message
 # goes back to the queue), and the message still goes out on a later try, once

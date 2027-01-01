@@ -33,3 +33,4 @@
 - [x] 6.3 `inbox_write`: an unwritable queue folder fails with a message and a non-zero exit (design.md "Session queue").
 - [x] 6.4 `notify_deliver`: the send/wait/orphan rule reads in one place (`deliver_step`), and the recorded `to-pane:` stays the fallback lookup while the current pane is read and sent to (design.md "Deliverer" step 4).
 - [x] 6.5 Deliverer: a queue keyed by session id whose session exited (no agent reports the sid, none in the recorded pane) moves to its `to-ticket:` inbox (design.md "Deliverer" steps 4-5, test 11).
+- [x] 6.6 `inbox_write`: a queue folder that cannot be created fails with `could not write <file>, nothing queued` and a non-zero exit (design.md "Session queue").

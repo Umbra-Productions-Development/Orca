@@ -507,8 +507,9 @@ notify_queue() {
 # extra header lines, a blank line, the text. The one writer of the format inbox read and the deliverer read back.
 # A folder it cannot create or a file it cannot write fails with a message, and nothing is reported as queued.
 inbox_write() {
-  local d="$1" t="$2" i f; shift 2; mkdir -p "$d" || return 1; i=$(me id | cut -c1-8)
-  f=$(free_path "$d" "$(date +%s)-${i:-anon}.md")
+  local d="$1" t="$2" i f; shift 2; i=$(me id | cut -c1-8); f="$(date +%s)-${i:-anon}.md"
+  mkdir -p "$d" 2>/dev/null || { echo "orca-lc: could not write $d/$f, nothing queued" >&2; return 1; }
+  f=$(free_path "$d" "$f")
   { printf 'from: %s\nat: %s\n' "$(me_tag)" "$(date -Is)"; [ $# -gt 0 ] && printf '%s\n' "$@"; printf '\n%s\n' "$t"; } > "$f" \
     || { rm -f "$f" 2>/dev/null; echo "orca-lc: could not write $f, nothing queued" >&2; return 1; }
   echo "$f"
