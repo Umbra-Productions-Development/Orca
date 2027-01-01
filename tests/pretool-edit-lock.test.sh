@@ -40,6 +40,11 @@ if [ -e "$base/src/A.TEST.SH" ]; then
     edit "$dir" "$t" "$dir/TESTS/a.sh"
     assert_status $st 2 "$t on a case-variant test dir: blocked"
     assert_contains "$err" "test file edit blocked" "$t on a case-variant test dir: reason on stderr"
+    # The repo root typed in another case than git spells it: the part below the root is still found.
+    edit "$base" "$t" "${base%/*}/REPO/src/a.TEST.sh"
+    assert_status $st 2 "$t on a case-variant basename under a case-variant root: blocked"
+    edit "$dir" "$t" "${dir%/*}/REPO/TESTS/a.sh"
+    assert_status $st 2 "$t on a case-variant test dir under a case-variant root: blocked"
   done
   for r2 in "$up" "$span"; do
     edit "$r2" Edit "$r2/TESTS/a.sh"; assert_status $st 2 "repo under a Tests dir (${r2##*/}), case-variant test dir: blocked"
