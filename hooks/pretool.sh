@@ -482,16 +482,17 @@ new_targets() {
 # "<verb>? <arg>US<dir>" for each instead, <arg> the argument that left them. `bash|sh -c "<cmd>"` is read as
 # a command too, from the dir and candidates it is reached with.
 # State, read and moved by git_seg: dir, the resolved dir; CA, the candidates (newline-joined, empty while dir
-# is certain); UA, the argument that left them. Frames for ( and { (lv the innermost, 0 the top): FT P or G;
-# FC a group's place in its parent's list (_gt_ctx); FI an id; SD/SC/SU the state a subshell restores at its
-# ); PD/PA the dirs and argument a cd after && left at that level, added to CA when the level's && chain ends.
+# is certain); UA, the argument that left them. The scopes are walked twice by _gt_walk, first by _gt_bg (BG,
+# GBG, GNX, which need the end of a list), then by _gt_step. Frames (see _gt_walk) also hold FC, a group's
+# place in its parent's list (_gt_ctx); FI an id; SD/SC/SU the state a subshell restores at its ); PD/PA the
+# dirs and argument a cd after && left at that level, added to CA when the level's && chain ends.
 git_targets() {
-  local verbs=$1 dir=${2:-$cwd} k seg=() n=${#S_W[@]} CA=${CA:-} UA=${UA:-} lv=0 fid=0 NB NC HC CTX \
-    FT=(T) FC=(C) FI=(0) SD=() SC=() SU=() PD=("") PA=("") BG=() GBG=() GNX=() \
+  local verbs=$1 dir=${2:-$cwd} seg=() n=${#S_W[@]} CA=${CA:-} UA=${UA:-} lv=0 fid=0 NB NC HC CTX \
+    FT=(T) FG=("") FC=(C) FI=(0) SD=() SC=() SU=() PD=("") PA=("") LP=("") BG=() GBG=() GNX=() \
     TV_HOME=${TV_HOME:+u} TV_PWD=${TV_PWD:+u} TV_CDPATH=${TV_CDPATH:+u} TV_GIT_DIR=${TV_GIT_DIR:+u} \
     TV_GIT_WORK_TREE=${TV_GIT_WORK_TREE:+u}
-  _gt_scan
-  for ((k=0; k<n; k++)); do _gt_ops "${S_O[k]:-}"; _split "${S_W[k]}"; git_seg; done
+  _gt_walk _gt_bg
+  _gt_walk _gt_step
 }
 # _braces <k>: NC the } and then NB the { that open segment k as words of their own (group delimiters, at
 # most 8 { read), HC 1 when a command follows them.
@@ -499,45 +500,60 @@ _braces() { local x=${S_W[$1]}$US; NB=0 NC=0 HC=0
   while [ "${x:0:2}" = "}$US" ]; do NC=$((NC+1)); x=${x:2}; done
   while [ "${x:0:2}" = "{$US" ]; do NB=$((NB+1)); x=${x:2}; done
   [ -z "$x" ] || HC=1; }
-# _gt_scan: BG[k]=1 when the list segment k is in ends with a single &; for the i-th { opening segment k
-# (g=k*8+i), GBG[g] the same for the group, and GNX[g] the operator right after its }, when that } ends its
-# segment. One pass: each level (the top, a subshell, a group) holds the segments and groups of its current
-# list (LP) until a ; & ), its } or the end closes it. A ) with no open ( (a case pattern) is ignored.
-_gt_scan() { local k i t o g LP=("") LT=(T) l=0 np=0
+# _gt_walk <handler>: the one walk over the segments' scopes, with one frame stack: lv the innermost frame, 0
+# the top; FT[lv] T (the top), P (a subshell) or G (a group); FG[lv] a group's id g=k*8+i, for the i-th { that
+# opens segment k (at most 8 read). For segment k (and the operators after the last one), it tells <handler>:
+# "op <t>" for each list operator before it (; & o for ||, a for &&, |), "open [<i>]" once a ( or the i-th {
+# is pushed, "close <i>|)" before the i-th } or a ) pops a frame, "seg" once its { and } are read (NB NC HC,
+# see _braces), and "end" at the end. A ) with no open ( (a case pattern) is ignored; a ) also pops the
+# groups inside its subshell.
+_gt_walk() { local h=$1 k i t o
+  lv=0 FT=(T) FG=("")
   for ((k=0; k<=n; k++)); do o=${S_O[k]:-}
     for ((i=0; i<${#o}; i++)); do t=${o:i:1}
       case $t in
-        ';'|'&') _gt_end "$t";;
-        '(') l=$((l+1)); LP[l]=""; LT[l]=P; np=$((np+1));;
-        ')') [ "$np" -gt 0 ] || continue
-          while :; do _gt_end ")"; t=${LT[l]}; l=$((l-1)); [ "$t" = P ] && break; done; np=$((np-1));;
+        '(') lv=$((lv+1)); FT[lv]=P; "$h" open;;
+        ')') _gt_hasp || continue
+          while :; do t=${FT[lv]}; "$h" close ")"; lv=$((lv-1)); [ "$t" = P ] && break; done;;
+        *) "$h" op "$t";;
       esac
     done
     [ "$k" -lt "$n" ] || break
     _braces "$k"
-    for ((i=0; i<NC; i++)); do [[ ${LT[l]} == G* ]] || break
-      _gt_end "}"; g=${LT[l]#G}; l=$((l-1))
-      if [ "$i" -eq $((NC-1)) ]; then t=${S_O[k+1]:-}; GNX[g]=${t:0:1}; else GNX[g]=""; fi
-    done
-    for ((i=0; i<NB && i<8; i++)); do g=$((k*8+i)); LP[l]+=" g$g"; l=$((l+1)); LP[l]=""; LT[l]=G$g; done
-    [ "$HC" = 0 ] || LP[l]+=" $k"
+    for ((i=0; i<NC; i++)); do [ "${FT[lv]}" = G ] || break; "$h" close "$i"; lv=$((lv-1)); done
+    for ((i=0; i<NB && i<8; i++)); do lv=$((lv+1)); FT[lv]=G FG[lv]=$((k*8+i)); "$h" open "$i"; done
+    "$h" seg
   done
-  while [ "$l" -ge 0 ]; do _gt_end E; l=$((l-1)); done
+  "$h" end
 }
+# _gt_bg: _gt_walk's first handler. BG[k]=1 when the list segment k is in ends with a single &; for a group g,
+# GBG[g] the same, and GNX[g] the operator right after its }, when that } ends its segment. Each frame holds
+# the segments and groups of its current list (LP) until a ; & ), its } or the end closes it.
+_gt_bg() { local g t
+  case $1 in
+    op) case $2 in ';'|'&') _gt_end "$2";; esac;;
+    open) LP[lv]=""; [ "${FT[lv]}" = P ] || LP[lv-1]+=" g${FG[lv]}";;
+    close) _gt_end "$2"; [ "$2" != ")" ] || return 0; g=${FG[lv]}
+      if [ "$2" -eq $((NC-1)) ]; then t=${S_O[k+1]:-}; GNX[g]=${t:0:1}; else GNX[g]=""; fi;;
+    seg) [ "$HC" = 0 ] || LP[lv]+=" $k";;
+    end) while [ "$lv" -ge 0 ]; do _gt_end E; lv=$((lv-1)); done;;
+  esac; }
 _gt_end() { local e b=0; [ "$1" = '&' ] && b=1
-  for e in ${LP[l]}; do case $e in g*) GBG[${e#g}]=$b;; *) BG[e]=$b;; esac; done; LP[l]=""; }
-# _gt_ops <ops>: the operators before a segment, applied to git_targets' state: ; & and || end the current
-# level's && chain, ( opens a subshell frame, ) restores the state from before its (.
-_gt_ops() { local o=$1 i t
-  for ((i=0; i<${#o}; i++)); do t=${o:i:1}
-    case $t in
-      ';'|'&'|o) _gt_chain;;
-      '(') _gt_push P C; SD[lv]=$dir SC[lv]=$CA SU[lv]=$UA;;
-      ')') _gt_hasp || continue
-        while :; do t=${FT[lv]}; [ "$t" = P ] && { dir=${SD[lv]} CA=${SC[lv]} UA=${SU[lv]}; }; lv=$((lv-1)); [ "$t" = P ] && break; done;;
-    esac
-  done; }
-_gt_push() { lv=$((lv+1)); fid=$((fid+1)); FT[lv]=$1 FC[lv]=$2 FI[lv]=$fid PD[lv]="" PA[lv]=""; }
+  for e in ${LP[lv]}; do case $e in g*) GBG[${e#g}]=$b;; *) BG[e]=$b;; esac; done; LP[lv]=""; }
+# _gt_step: _gt_walk's second handler, on git_targets' state: ; & and || end the current frame's && chain, as
+# a } does; a ( saves the state its ) restores; a { takes its place in its parent's list (_gt_ctx, as git_seg
+# reads a command's); each segment goes to git_seg.
+_gt_step() { local g t
+  case $1 in
+    op) case $2 in ';'|'&'|o) _gt_chain;; esac;;
+    open) if [ "${FT[lv]}" = P ]; then _gt_frame C; SD[lv]=$dir SC[lv]=$CA SU[lv]=$UA; return; fi
+      g=${FG[lv]} t=""; [ "$2" = 0 ] && t=${S_O[k]: -1}
+      _gt_ctx "$t" "${GNX[g]:-}" "${GBG[g]:-0}"; _gt_frame "$CTX";;
+    close) if [ "$2" != ")" ]; then _gt_chain
+      elif [ "${FT[lv]}" = P ]; then dir=${SD[lv]} CA=${SC[lv]} UA=${SU[lv]}; fi;;
+    seg) _split "${S_W[k]}"; git_seg;;
+  esac; }
+_gt_frame() { fid=$((fid+1)); FC[lv]=$1 FI[lv]=$fid PD[lv]="" PA[lv]=""; }
 _gt_hasp() { local x; for ((x=lv; x>0; x--)); do [ "${FT[x]}" = P ] && return 0; done; return 1; }
 # _gt_chain: the && chain of level lv has ended: the dirs its cds left join the candidates.
 _gt_chain() { [ -n "${PD[lv]}" ] || return 0; _sadd CA "${PD[lv]}"$'\n'"$dir"; [ -n "$UA" ] || UA=${PA[lv]}; PD[lv]="" PA[lv]=""; }
@@ -558,11 +574,7 @@ _gt_cd() { local x
   dir=$1; }
 # One segment of git_targets: reads and moves the caller's state, prints the target lines for git <verb>.
 git_seg() {
-  local j a d gd="" wt="" v i g o=${S_O[k]:-} nx=${S_O[k+1]:-} pre x ctx alv="" dc da
-  _braces "$k"
-  for ((i=0; i<NC; i++)); do [ "${FT[lv]}" = G ] || break; _gt_chain; lv=$((lv-1)); done
-  for ((i=0; i<NB && i<8; i++)); do g=$((k*8+i)); pre=""; [ "$i" = 0 ] && pre=${o: -1}
-    _gt_ctx "$pre" "${GNX[g]:-}" "${GBG[g]:-0}"; _gt_push G "$CTX"; done
+  local j a d gd="" wt="" v o=${S_O[k]:-} nx=${S_O[k+1]:-} pre x ctx alv="" dc da
   j=$((NC+NB)); pre=""; [ "$NB" = 0 ] && pre=${o: -1}
   _gt_ctx "$pre" "${nx:0:1}" "${BG[k]:-0}"
   # U when the command or a group it is in (up to its subshell) is; each A level keeps the state before a cd
