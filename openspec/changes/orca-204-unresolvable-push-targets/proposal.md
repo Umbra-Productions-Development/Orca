@@ -28,16 +28,16 @@ Reproduced on main at f652654. In a worktree whose gate is stale, a plain `git p
 - `GIT_DIR=`/`GIT_WORK_TREE=` (as a prefix, as an earlier statement, or exported) are read like `--git-dir`/`--work-tree`.
 - A cd that bash does not carry forward no longer moves the new reading's dir:
   - A cd inside `( … )` ends at the `)`.
-  - A cd that may not have run carries both dirs as candidates: one in a pipeline, one ended by a single `&`, one after `||`, or one after `&&` once its list has ended.
-  - `{ … }` is read as a group, so a cd inside it is seen.
-  - `tokenize` records per-segment depth for this.
+  - A cd that may not have run carries both dirs as candidates: one in a pipeline, one in a list ended by a single `&`, one after `||` or an `&&` after a `||`, or one after `&&` once its chain has ended.
+  - `{ … }` is read as a group, so a cd inside it is seen. In a piped or backgrounded group it may not have run.
+  - `tokenize` records the operators between segments for this.
 - For Bash, a payload cwd that does not exist no longer exits the hook: absolute targets are still judged.
 - `main_seg`, `main_targets` and `absdir` stay exactly as on main, so main's refusals are all kept (PR #144 union rule).
 - `tests/hook-push.test.sh` gets a case for every form above, plus the allowed cases.
 
 ## Impact
 
-- Code: `hooks/pretool.sh` only: the new helper, `git_seg`/`git_targets`, a per-segment depth array from `tokenize`, `gate_push`'s message, and the start-of-hook cwd handling.
+- Code: `hooks/pretool.sh` only: the new helper, `git_seg`/`git_targets`, a per-segment operator array from `tokenize`, `gate_push`'s message, and the start-of-hook cwd handling.
 - Tests: `tests/hook-push.test.sh` (test lock).
 - The gate refuses more: a push from a stale Orca cwd whose target the hook cannot read is refused, even when that target is a plain repo. The ways out are running the gate or naming the directory literally.
 - ORCA-230 (Windows path forms) waits for this change and adds its forms inside `read_target`, not `absdir`.

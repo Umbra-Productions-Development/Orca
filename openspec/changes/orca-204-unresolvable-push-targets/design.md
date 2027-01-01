@@ -31,8 +31,8 @@ In order:
    - it still holds `$` or a backtick
    - it holds `*`, `?`, `[` or `{`
    - it starts with `~` in any other form (`~user`, `~-`, `~N`, `~+N`, `~-N`)
-   - kind is `cd`, the path is relative and does not start with `./`, `../` or `.`, and CDPATH is set, either in the hook's environment or by a `CDPATH=`/`export CDPATH=` earlier in the command
-4. **Joining**: a relative path is joined to the current dir.
+   - kind is `cd`, the path is relative, is not `.` or `..` and does not start with `./` or `../` (`.hidden` still searches CDPATH), and CDPATH is set, either in the hook's environment or by a `CDPATH=`/`export CDPATH=` earlier in the command
+4. **Joining**: a relative path is joined to the current dir. When the current dir is not known for certain (an earlier target was unresolvable, or an earlier cd uncertain), see Open questions, 1.
    - For `cd` without `-P`, `..` is collapsed logically with `textpath`.
    - For `cd -P`, `-C`, `gitdir` and `worktree`, the path goes through `abspath`, which is physical.
 5. **Existence**: a `cd` or `-C` target that does not exist at hook time is unresolvable, whatever the separator (`;`, `&&`, `||`). A `--git-dir`/`--work-tree` target keeps today's reading when it is literal, and is unresolvable when it is not.
@@ -55,7 +55,7 @@ In order:
 ### Candidates and output
 
 - `git_seg` keeps a *resolved dir* and a *candidate set*.
-- A resolvable target moves the resolved dir, as today.
+- A resolvable target moves the resolved dir, as today. A certain cd to a resolvable absolute target also clears the candidate set and the carried argument, since a certain cd is judged against its target only (round 2, Q13): `cd "$X"; cd /tmp; git push` is judged against `/tmp` only. An uncertain cd never clears it; it adds its target.
 - An unresolvable target leaves the resolved dir unchanged: the last one that resolved, starting at the payload cwd. It adds the candidates {that dir, the payload cwd} and carries the unresolved argument text into later segments.
 - A `git <verb>` then prints `"<verb> <dir>"` for its target, as today. When the target or an earlier cd was unresolvable, it prints a line for each candidate instead, marked with the unresolved argument. The exact shape is left to apply, as long as it survives the `awk '!x[$0]++'` dedupe and `gate_push`'s read.
 - Commit targets get the same lines, which only feed the "report this commit" advice.
@@ -85,17 +85,23 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 
 ### Whether a cd took effect (new reading)
 
-- **Depth in `tokenize`**: `tokenize` records, for each segment, the `( )` depth at its start and whether it is piped or backgrounded. This goes in a new array (e.g. `S_D`), beside `S_P`. Only the new reading uses it. `{` and `}` in command position are read as group delimiters, not command words.
+- **Operators in `tokenize`**: `tokenize` records, for each segment, the operators between the previous segment and this one, in order, in a new array (e.g. `S_O`) beside `S_P`. Only the new reading uses it.
+  - The operators are `;`, `&&`, `||`, `|` (also for `|&`), `&`, `(` and `)`. `&&` and `||` are recorded as one operator each, although `tokenize` handles `&&` one character at a time.
+  - A newline is recorded as `;` when no operator is pending or the last one is `)`. Otherwise it is dropped, since bash continues the line after `&&`, `||` and `|`.
+  - `tokenize` emits no empty segment, so one entry can hold several operators: in `(cd /a); (git push)` the second segment's entry is `);(`. A depth number alone would read both segments as the same subshell.
+  - From these the new reading gets the `( )` depth, the separator on each side of a segment, and which segment is first in its list (none before it, or `;`, `&` or `(`). A `)` with no open `(`, as in a `case` pattern, is ignored.
+  - The array joins `_treset` and every `local S_W S_P S_R S_H S_HEAD` list (`raw_targets`, `git_seg`, `tool_seg`), so a `bash -c` level does not overwrite the outer one.
+- **`{` and `}`**: `tokenize` leaves them in `S_W` as words, so `tool_scan`, `_cw` and the tool advice do not change. `git_seg` reads them: a leading `{` opens a group, and the word after it is the command word and first in its list. A segment whose first word is `}` closes the group. The group's own separators are the ones before its `{` and after its `}`.
 - **Subshell**: a cd inside `( … )` moves the dir only until the matching `)`. After it, the resolved dir and the candidate set are exactly what they were before the `(`.
   - In the union, main's reading still carries that cd past the `)`, as it does on main. So `(cd <stale orca>); git push` from a non-Orca cwd stays refused by `main_union`.
-- **Group**: a cd inside `{ … }` carries on after the `}`, as in bash, unless the group itself is piped or backgrounded. In that case it is uncertain.
+- **Group**: a cd inside `{ … }` carries on after the `}`, as in bash, unless the group itself is piped or backgrounded. In that case it is uncertain: bash runs the group in a subshell, and `{ cd /tmp; } | true; git push` pushes from the dir before the group.
 - **Uncertain cd**: later segments carry **both** dirs, the one before the cd and the one after it, as candidates. The candidate rule then refuses if any of them is a stale Orca repo. A cd is uncertain when:
   - it sits in a pipeline, fed by or feeding a `|`
-  - it ends with a single `&`
-  - it follows `||`, or an `&&` after a `||`, in its list
-  - it follows `&&` and its list has ended at `;` or a newline. Inside the same `&&` chain the cd is certain: `x && cd /a && git push` is judged against `/a` only.
+  - its list ends with a single `&`, which backgrounds the whole list (`cd /a && x & git push`)
+  - it follows `||`, or an `&&` after a `||`, in its list (for a push in the same `&&` chain, see Open questions, 2)
+  - it follows `&&` and the `&&` chain it is in has ended, at `;`, a newline or a `||` (`false && cd /tmp || git push` pushes from the dir before the cd). Inside the same `&&` chain the cd is certain: `x && cd /a && git push` is judged against `/a` only.
 - **First command**: a cd that is the first command of its list is certain, so `cd /x && git push` and `cd /x; git push` are judged against `/x` only.
-- **HOME/PWD assignments** (round 1, Q3) use the same depth: an assignment made at a depth, group or `bash -c` level other than the one the target is read at is unresolvable.
+- **HOME/PWD assignments** (round 1, Q3) use the same structure: an assignment made in a subshell, group or `bash -c` level other than the one the target is read at is unresolvable.
 
 ### Unchanged
 
@@ -106,7 +112,7 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 `tests/hook-push.test.sh` (test edit: `orca-lc test-lock on`, reason in the commit body, `test-lock off`).
 
 **Refused (rc=2) from the stale checkout:**
-- the issue's four: `cd "$(git rev-parse --show-toplevel)" && git push`, `git -C "$PWD" push`, `git -C "$(pwd)" push`, `cd $PWD && git push`, `R=.; git -C "$R" push`, `cd nonexistent-dir; git push`
+- the issue's four items (six commands): `cd "$(git rev-parse --show-toplevel)" && git push`, `git -C "$PWD" push`, `git -C "$(pwd)" push`, `cd $PWD && git push`, `R=.; git -C "$R" push`, `cd nonexistent-dir; git push`
 - ``cd `pwd` && git push``, `cd "${PWD}" && git push`, `cd ~nobody && git push`
 - `git --git-dir="$PWD/.git" push`, `git --work-tree="$X" push`
 - `GIT_DIR="$X" git push`, `export GIT_DIR="$X"; git push`, and the same two with `GIT_WORK_TREE`
@@ -128,10 +134,14 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - refused, from the stale cwd:
   - `(cd /tmp); git push`, `cd /tmp | true; git push`, `cd /tmp & git push`
   - `true || cd /tmp; git push`, `false && cd /tmp; git push`, `[ -d /nope ] && cd /tmp; git push`
+  - `false || false && cd /tmp; git push`, `false && cd /tmp || git push`, `cd /tmp && true & git push`
+  - `{ cd /tmp; } | true; git push`, `{ cd /tmp; } & git push`
+  - `(cd /tmp); (git push)`
 - refused, from a non-Orca cwd with a stale target:
   - `{ cd <stale>; }; git push`
   - `(cd <stale>); git push`: main already refuses it, and it must stay refused
-- allowed, from the stale cwd: `cd /tmp && git push`, `true && cd /tmp && git push`
+- allowed, from the stale cwd: `cd /tmp && git push`, `true && cd /tmp && git push`, `cd "$X"; cd /tmp; git push`
+- tool advice (`tests/hook-tool-advice.test.sh`): `{ cat f; }` gets the same answer as on main
 
 ## Decisions
 
@@ -161,8 +171,16 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
   — decided by: user (round 2, Q13, changed from the recommendation to add the `&&` case).
 - `{` and `}` are group delimiters, not command words. A cd inside a group carries on after it, unless the group is piped or backgrounded, in which case it is uncertain — decided by: user (round 2, Q14).
 - `tokenize` records, per segment, the `( )` depth at its start and whether it is piped or backgrounded, in a new array only the new reading uses. Round 1 Q3's "assignment inside a subshell/group" uses the same depth — decided by: user (round 2, Q15).
+- Q15's array holds the operators between segments instead of a depth number and two flags, because Q13 needs to tell `;`, `&&`, `||`, `|` and `&` apart. `{` and `}` stay words in `S_W` and only `git_seg` reads them as delimiters, so the tool advice does not change — decided by: propose, from the proposal review's findings on `tokenize`.
 - Tests for round 2 are the refused and allowed cases listed under "cd that may not have taken effect". `(cd <orca>); git push` from a non-Orca cwd is asserted refused, not allowed, because main already refuses it — decided by: user (round 2, Q16, changed from the recommendation: corrected case, plus the `&&` cases).
 - Follow-ups filed by the orchestrator: #380 (wrappers and `pushd`, pushes the hook does not see as git) and #381 (Edit/Write with a missing payload cwd) — decided by: user (round 1, Q1-D, Q5, Q10).
+
+## Open questions
+
+Sent to the orchestrator for the user. Apply does not start on these points before they are answered.
+
+1. How is a relative target (or one using `$PWD`/`~+`) read when the current dir is not known for certain, as in `cd "$X"; cd sub; git push`, `git -C "$X" -C sub push` or `true || cd /tmp; cd sub; git push`? Recommended: it stays unresolvable. It carries the earlier candidates and adds each of them joined with the target, where that dir exists.
+2. Is a cd reached by `&&` after a `||` certain for a push in the same `&&` chain, as in `a || b && cd /tmp && git push`? Q13 names it in both lists. Recommended: certain, since bash reaches that push only when the cd succeeded. A cd directly after `||` stays uncertain (`true || cd /tmp && git push`), and so does this one once the chain ends.
 
 ## Risks
 
