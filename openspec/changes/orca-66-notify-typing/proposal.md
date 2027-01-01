@@ -10,7 +10,7 @@ It is still open: `cmd_notify` on main is unchanged, and herdr 0.9.5's `agent pr
 - No draft: send as today, `sent to …`.
 - A draft: nothing is typed into the pane. The message is written to a per-session queue keyed by the recipient's session id, and a detached deliverer (`orca-lc notify --deliver <file>`) re-reads the pane every few seconds and sends it as its own prompt once the input is empty (the user submitted or cleared the draft). `notify` prints `queued for <sid8> <name>: the user is typing; delivers when the input clears (<file>)`.
 - No input box recognized (not Claude Code, or a changed layout): send as today, printing `(input box not recognized)`.
-- The deliverer gives up after `notifyQueueTimeoutMin` (new key, default 60) or when the target session is gone, leaving the message queued; the recipient's `orca-lc context` (SessionStart) and `orca-lc inbox read` drain its session queue as they drain the ticket inbox today.
+- The deliverer gives up after `notifyQueueTimeoutMin` (new key, default 60), leaving the message queued. A session-id queue whose session is gone (exited, or another session in its pane) moves the message to the inbox of the ticket in the recipient's cwd or name, or leaves it queued when there is none; a `pane-<id>` queue whose pane is empty leaves it queued. The recipient's `orca-lc context` (SessionStart) and `orca-lc inbox read` drain its session queue as they drain the ticket inbox today.
 - The herdr test stub learns `pane read` and `agent list` fixtures; a new test covers the draft, clear-then-deliver, dim-suggestion and unrecognized-screen cases.
 
 ## Impact
