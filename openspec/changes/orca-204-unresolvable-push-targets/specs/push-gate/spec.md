@@ -185,7 +185,7 @@ A `cd` inside `( … )` still ends at the `)`.
 
 ### Requirement: A push inside a backgrounded list is judged against the dir the list started from
 
-A push inside a list ended by a single `&` SHALL also be judged against the dir the list started from, by one rule for a bare list, a `{ … }` and a `( … )`. The rule SHALL also cover the command of a `bash -c` or `sh -c` that is in such a list, at any depth.
+A push whose directory depends on a `cd` in a list ended by a single `&`, a relative `-C` after that `cd` included, SHALL also be judged against the dir the list started from. One rule SHALL cover a bare list, a `{ … }`, a `( … )`, and the command of a `bash -c` or `sh -c` in such a list, at any depth, after `||` or in a pipeline included.
 
 #### Scenario: A push inside a backgrounded list
 - **WHEN** the payload cwd is an Orca repository with a stale gate
@@ -219,6 +219,30 @@ A push inside a list ended by a single `&` SHALL also be judged against the dir 
 - **AND** the command is `(bash -c 'cd /plain && git push') &` or `bash -c 'bash -c "cd /plain && git push"' &`, where `/plain` is a plain repository
 - **THEN** the hook exits 2
 
+#### Scenario: A backgrounded bash -c after || or in a pipeline
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `x || bash -c 'cd /plain && git push' &`, `x | bash -c 'cd /plain && git push' &`, `bash -c 'cd /plain && git push' | cat &` or `(x || bash -c 'cd /plain && git push') &`, where `/plain` is a plain repository
+- **THEN** the hook exits 2
+
+#### Scenario: A relative -C after a backgrounded cd
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `cd /plain && git -C sub push &`, where `/plain/sub` exists in a plain repository
+- **THEN** the hook exits 2
+
+### Requirement: A literal absolute -C in a backgrounded list names its repository
+
+A push with a literal absolute `-C` to an existing dir SHALL be judged against that repository only, inside a list ended by a single `&` as outside one.
+
+#### Scenario: A literal absolute -C into a plain repository
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `git -C /plain push &`, `(git -C /plain push) &` or `bash -c 'git -C /plain push' &`, where `/plain` is a plain repository
+- **THEN** the hook exits 0
+
+#### Scenario: A literal absolute -C into a stale repository
+- **WHEN** the payload cwd is a plain repository
+- **AND** the command is `git -C <stale orca repo> push &`
+- **THEN** the hook exits 2
+
 ### Requirement: A cd that took effect is judged against its target only
 
 A `cd` that is first in its list, or that follows an `&&` in the same `&&` chain as the push, SHALL be judged against its target only, unless it is in a pipeline, or its list or a list around it ends with a single `&` (see "A cd that may not have taken effect keeps the earlier dir as a candidate"). When that target is a resolvable absolute path, the hook SHALL drop the candidates left by earlier targets.
@@ -235,7 +259,12 @@ A `cd` that is first in its list, or that follows an `&&` in the same `&&` chain
 
 #### Scenario: A bash -c without the &
 - **WHEN** the payload cwd is an Orca repository with a stale gate
-- **AND** the command is `bash -c 'cd /plain && git push'`, where `/plain` is a plain repository
+- **AND** the command is `bash -c 'cd /plain && git push'` or `x || bash -c 'cd /plain && git push'`, where `/plain` is a plain repository
+- **THEN** the hook exits 0
+
+#### Scenario: A relative -C after a cd, without the &
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `cd /plain && git -C sub push`, where `/plain/sub` exists in a plain repository
 - **THEN** the hook exits 0
 
 #### Scenario: A certain absolute cd after an unresolvable one
@@ -254,7 +283,7 @@ For a Bash tool call whose payload cwd does not exist, the hook SHALL NOT exit b
 
 ### Requirement: Main's push reading is kept
 
-Push and commit detection SHALL remain the union of origin/main's reading and the new one: every push main refuses SHALL still be refused.
+Push and commit detection SHALL remain the union of origin/main's reading and the new one: every push main refuses SHALL still be refused. Known limit: main's reading ignores a `GIT_DIR=` prefix or statement and judges the cwd, so `GIT_DIR=/plain/.git git push`, with or without a `&`, stays refused from a stale cwd, while `git --git-dir=/plain/.git push` is judged against `/plain` only.
 
 #### Scenario: A literal target main already gates
 - **WHEN** the command is `cd <stale orca repo> && git push`

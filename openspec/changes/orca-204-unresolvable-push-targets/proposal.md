@@ -29,7 +29,7 @@ Reproduced on main at f652654. In a worktree whose gate is stale, a plain `git p
 - `GIT_DIR=`/`GIT_WORK_TREE=` (as a prefix, as an earlier statement, or exported) are read like `--git-dir`/`--work-tree`.
 - A cd that bash does not carry forward no longer moves the new reading's dir:
   - A cd inside `( … )` ends at the `)`.
-  - A cd that may not have run carries both dirs as candidates: one in a pipeline, one in a list ended by a single `&` (bare, `{ … }` or `( … )`, at any depth, and for a push inside that list too, also within a `bash -c` or `sh -c`, which is stricter than main and bash), one directly after `||`, or one after `&&` once its chain has ended.
+  - A cd that may not have run carries both dirs as candidates: one in a pipeline, one in a list ended by a single `&` (bare, `{ … }` or `( … )`, at any depth, and for a push inside that list whose directory depends on the cd, also within a `bash -c` or `sh -c`, which is stricter than main and bash), one directly after `||`, or one after `&&` once its chain has ended.
   - `{ … }` is read as a group, so a cd inside it is seen. In a piped or backgrounded group it may not have run.
   - `tokenize` records the operators between segments for this.
 - For Bash, a payload cwd that does not exist no longer exits the hook: absolute targets are still judged.
@@ -40,6 +40,6 @@ Reproduced on main at f652654. In a worktree whose gate is stale, a plain `git p
 
 - Code: `hooks/pretool.sh` only: the new helper, `git_seg`/`git_targets`, a per-segment operator array from `tokenize`, `gate_push`'s message, and the start-of-hook cwd handling.
 - Tests: `tests/hook-push.test.sh`, `tests/hook-commit.test.sh` and `tests/hook-tool-advice.test.sh` (test lock).
-- The gate refuses more: a push from a stale Orca cwd whose target the hook cannot read is refused, even when that target is a plain repo. The ways out are running the gate or naming the directory literally. A push inside a list that ends with a single `&` is refused the same way (`cd /plain && git push &`, `(cd /plain && git push) &`, `bash -c 'cd /plain && git push' &`); the way out is running it without the `&`.
+- The gate refuses more: a push from a stale Orca cwd whose target the hook cannot read is refused, even when that target is a plain repo. The ways out are running the gate or naming the directory literally. A push whose directory depends on a cd in a list that ends with a single `&` is refused the same way (`cd /plain && git push &`, `(cd /plain && git push) &`, `bash -c 'cd /plain && git push' &`); the ways out are running it without the `&`, or naming the repo with a literal absolute `-C`, which stays judged against that repo only (`git -C /plain push &`).
 - ORCA-230 (Windows path forms) waits for this change and adds its forms inside `read_target`, not `absdir`.
 - Still open, and not in this change: a `cd "$X"` into a *different* Orca repo (#68, pre-push hook); pushes the hook does not see as git at all (wrappers and `pushd`, #380); Edit/Write with a missing cwd (#381).
