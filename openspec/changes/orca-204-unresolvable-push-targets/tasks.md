@@ -11,5 +11,5 @@
 ## 2. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
 
 - [x] 2.1 `tests/hook-push.test.sh`: every refused and allowed case in design.md "Tests", including "cd that may not have taken effect". `(cd <stale>); git push` from a non-Orca cwd is asserted refused. In `tests/hook-tool-advice.test.sh`, `{ cat f; }` gets the same tool advice as on main.
-- [ ] 2.2 Confirm the refused cases fail on main and pass with section 1.
+- [x] 2.2 Confirm the refused cases fail on main and pass with section 1.
 - [ ] 2.3 Run `orca-lc test-affected`, then `orca-lc gate`.
