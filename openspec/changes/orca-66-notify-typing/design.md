@@ -59,9 +59,9 @@ Passing failures never end the deliverer: only the timeout, a drained file and a
 6. Target gone from `agent list` → the deliverer exits, file stays.
 7. A failed `agent list` once and a refused prompt once → the deliverer keeps looping and sends the message on a later try; a recipient whose cwd moved into a subdirectory is still found; a prompt herdr always refuses leaves the file queued (never `.sending`) while the deliverer keeps trying. The stub's `$HERDR_STUB/list-fail-once` and `prompt-fail-once` files make the next call fail.
 8. Another session in the target's pane (its sid does not start with the queue's sid8), the recipient's cwd and name carrying no ticket → the deliverer exits, no prompt, file stays; a pane with no sid → it waits.
-11. The recipient exited (no agent reports its sid, none in its pane) and its name carries a ticket → no prompt; the file is in that ticket's inbox.
 9. The recipient's pane moved to another workspace (a new pane id, the same sid) → the deliverer reads and sends to the new pane.
 10. The recipient ran `/clear` (a new sid in its pane) and its name carries a ticket → no prompt; the file is in that ticket's inbox and `inbox read <ticket>` prints it.
+11. The recipient exited (no agent reports its sid, none in its pane) and its name carries a ticket → no prompt; the file is in that ticket's inbox.
 
 ## Decisions
 
