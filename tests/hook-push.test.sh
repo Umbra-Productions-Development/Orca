@@ -178,5 +178,124 @@ if U=$(locale -a 2>/dev/null | grep -ixm1 'en_US\.utf-\?8'); then
   git -C "$r" worktree add -q -b wtz "$d/wtz"; git -C "$r" worktree move "$d/wtz" "$d/wt"$'\xff'
   assert_eq "$(LC_ALL=$U hook "$r" "git --git-dir=$r/.git/worktrees/wtz push>/dev/null")" 2 "a push to a path with invalid UTF-8 is gated"
 else echo "skip: no en_US.UTF-8 locale for the env é=x and invalid UTF-8 cases"; fi
+# a target the hook cannot read is judged against every dir it may be: the last one read and the payload cwd (#204)
+mkdir "$r/sub" "$d/stale/sub" "$plain/p/sub"; ln -s "$plain/p/sub" "$d/stale/l"; ln -s "$d/stale/sub" "$plain/p/l"
+git init -q "$HOME/pp"
+assert_eq "$(hook "$r" 'cd "$(git rev-parse --show-toplevel)" && git push')" 2 "cd \"\$(git rev-parse --show-toplevel)\" from a stale cwd"
+assert_eq "$(hook "$r" 'git -C "$PWD" push')" 2 "git -C \"\$PWD\" from a stale cwd"
+assert_eq "$(hook "$r" 'git -C "$(pwd)" push')" 2 "git -C \"\$(pwd)\" from a stale cwd"
+assert_eq "$(hook "$r" 'cd $PWD && git push')" 2 "cd \$PWD from a stale cwd"
+assert_eq "$(hook "$r" 'R=.; git -C "$R" push')" 2 "git -C \"\$R\" from a stale cwd"
+assert_eq "$(hook "$r" 'cd nonexistent-dir; git push')" 2 "cd to a dir that does not exist"
+assert_eq "$(hook "$r" 'cd `pwd` && git push')" 2 "cd \`pwd\`"
+assert_eq "$(hook "$r" 'cd "${PWD}" && git push')" 2 "cd \"\${PWD}\""
+assert_eq "$(hook "$r" 'cd ~nobody && git push')" 2 "cd ~nobody"
+assert_eq "$(hook "$r" 'git --git-dir="$PWD/.git" push')" 2 "--git-dir=\"\$PWD/.git\""
+assert_eq "$(hook "$r" 'git --work-tree="$X" push')" 2 "--work-tree=\"\$X\""
+assert_eq "$(hook "$r" 'GIT_DIR="$X" git push')" 2 "a GIT_DIR= prefix"
+assert_eq "$(hook "$r" 'export GIT_DIR="$X"; git push')" 2 "an exported GIT_DIR="
+assert_eq "$(hook "$r" 'GIT_WORK_TREE="$X" git push')" 2 "a GIT_WORK_TREE= prefix"
+assert_eq "$(hook "$r" 'export GIT_WORK_TREE="$X"; git push')" 2 "an exported GIT_WORK_TREE="
+assert_eq "$(hook "$r" 'cd ~- && git push')" 2 "cd ~-"
+assert_eq "$(hook "$r" 'cd ~1 && git push')" 2 "cd ~1"
+assert_eq "$(hook "$r" 'CDPATH=/tmp; cd p && git push')" 2 "a relative cd after CDPATH="
+assert_eq "$(hook_json Bash "$r" 'cd sub && git push' | CDPATH=/tmp bash "$ORCA_SRC/hooks/pretool.sh" 2>/dev/null; echo $?)" 2 "a relative cd under the hook's CDPATH"
+assert_eq "$(hook "$r" 'cd "$X"; cd sub; git push')" 2 "a relative cd after an unresolvable one, from a stale cwd"
+assert_eq "$(hook "$r" 'git -C "$X" -C sub push')" 2 "a relative -C after an unresolvable one, from a stale cwd"
+assert_eq "$(hook "$d" 'cd "$X"; cd stale; git push')" 2 "a relative cd after an unresolvable one reaches <cwd>/<dir>"
+assert_eq "$(hook "$d" 'git -C "$X" -C stale push')" 2 "a relative -C after an unresolvable one reaches <cwd>/<dir>"
+assert_eq "$(hook "$plain" "HOME='$d/stale'; cd \"\$HOME\" && git push")" 2 "HOME=<stale>; cd \"\$HOME\" from a non-Orca cwd"
+assert_eq "$(hook "$r" 'HOME=/tmp cd "$HOME" && git push')" 2 "a HOME= prefix leaves \$HOME unread"
+assert_eq "$(hook "$r" "HOME='$plain/p' bash -c 'cd \"\$HOME\" && git push'")" 2 "a HOME= prefix on bash -c leaves \$HOME unread inside"
+# a HOME= or GIT_DIR= statement after && holds for the rest of its chain, and is unknown once it ends
+assert_eq "$(hook "$plain" "true && HOME='$d/stale' && cd \"\$HOME\" && git push")" 2 "true && HOME=<stale> && cd \"\$HOME\" from a non-Orca cwd"
+assert_eq "$(hook "$plain" "true && GIT_DIR='$d/stale/.git' && git push")" 2 "true && GIT_DIR=<stale>/.git from a non-Orca cwd"
+assert_eq "$(hook "$d/stale" "true && HOME='$plain/p' && cd \"\$HOME\" && git push")" 0 "true && HOME=<plain> && cd \"\$HOME\" from a stale cwd"
+assert_eq "$(hook "$d/stale" "true && HOME='$plain/p'; cd \"\$HOME\" && git push")" 2 "HOME= after && is unknown once the chain ends"
+# inside a list that ends with a single &, a HOME= or GIT_DIR= is read as it is without the & (#204, round 1 Q3)
+for c in "(HOME='$d/stale'; cd \"\$HOME\" && git push) &" "(GIT_DIR='$d/stale/.git'; git push) &" \
+  "export GIT_DIR='$d/stale/.git' && git push &" "{ HOME='$d/stale'; cd \"\$HOME\" && git push; } &" \
+  "true && GIT_DIR='$d/stale/.git' && git push &"; do
+  assert_eq "$(hook "$plain" "$c")" 2 "$c, from a non-Orca cwd"
+done
+assert_eq "$(hook "$plain/p" "GIT_DIR='$d/stale/.git' & git push")" 0 "a GIT_DIR= in a backgrounded list does not reach the push after it"
+assert_eq "$(hook "$plain" "cd -P $d/stale && git push")" 2 "cd -P <stale> from a non-Orca cwd"
+assert_eq "$(hook "$r" 'cd -x . && git push')" 2 "an unknown cd option"
+assert_eq "$(hook "$d/stale" 'cd l/.. && git push')" 2 "cd link/.. goes to the logical parent, a stale repo"
+assert_eq "$(hook "$d/stale" 'cd -P l/.. && git push')" 0 "cd -P link/.. goes to the physical parent, a plain repo"
+assert_eq "$(hook "$plain/p" 'cd -P l/.. && git push')" 2 "cd -P link/.. goes to the physical parent, a stale repo"
+assert_eq "$(hook "$ORCA_TEST_TMP/no-such-cwd" "git -C $d/stale push")" 2 "git -C <stale> from a payload cwd that does not exist"
+assert_eq "$(hook "$plain/p" 'cd "$X" && git push')" 0 "an unresolvable cd from a plain cwd"
+assert_eq "$(hook "$plain/p" 'git -C "$(pwd)" push')" 0 "git -C \"\$(pwd)\" from a plain cwd"
+assert_eq "$(hook "$r" "cd $plain/p && git push")" 0 "cd <abs plain> from a stale cwd"
+assert_eq "$(hook "$r" 'cd "$HOME/pp" && git push')" 0 "cd \"\$HOME/<plain>\" from a stale cwd"
+c=""; for k in $(seq 11); do git -C "$r" worktree add -q -b "w$k" "$d/w$k"; c+="true || cd $d/w$k; "; done
+o=$(hook_json Bash "$plain" "$c"'cd "$X"; git push' | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "cannot resolve '\$X'" "the block names the unresolvable argument"
+assert_eq "$(grep -cx '+ 1 dirs' <<<"$o")" 1 "past 10 stale dirs the block counts the rest"
+assert_eq "$(grep -c "^$d/w" <<<"$o")" 10 "the block lists 10 stale dirs"
+# a cd whose effect bash does not carry to the push (#204)
+for c in '(cd /tmp); git push' 'cd /tmp | true; git push' 'cd /tmp & git push' 'true || cd /tmp; git push' \
+  'false && cd /tmp; git push' '[ -d /nope ] && cd /tmp; git push' 'false || false && cd /tmp; git push' \
+  'false && cd /tmp || git push' 'cd /tmp && true & git push' '{ cd /tmp; } | true; git push' '{ cd /tmp; } & git push' \
+  '(cd /tmp); (git push)' 'true || cd /tmp && git push' 'true || cd /tmp; cd sub; git push'; do
+  assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
+done
+assert_eq "$(hook "$plain" "{ cd $d/stale; }; git push")" 2 "a cd in a group carries on after it"
+# a list that ends with a single & makes its cds uncertain, the push's own chain included (#204, round 4)
+for c in "cd $plain/p && git push &" "x && cd $plain/p && git push &" "cd $plain/p && x & git push"; do
+  assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
+done
+# the same at any depth, past a ( too (#204, round 5)
+for c in "(cd $plain/p && git push) &" "x && (cd $plain/p && git push) &" "( (cd $plain/p && git push) ) &" \
+  "{ (cd $plain/p && git push); } &"; do
+  assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
+done
+assert_eq "$(hook "$r" "(cd $plain/p && git push)")" 0 "(cd <plain> && git push) without the &, from a stale cwd"
+# the same for a bash -c the gate reads, backgrounded itself or inside a backgrounded list (#204, round 6)
+for c in "bash -c 'cd $plain/p && git push' &" "sh -c 'cd $plain/p; git push' &" "(bash -c 'cd $plain/p && git push') &" \
+  "bash -c 'bash -c \"cd $plain/p && git push\"' &"; do
+  assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
+done
+assert_eq "$(hook "$r" "bash -c 'cd $plain/p && git push'")" 0 "bash -c 'cd <plain> && git push' without the &, from a stale cwd"
+# after || or in a pipeline too: the & still backgrounds the bash -c (#204, round 6)
+for c in "x || bash -c 'cd $plain/p && git push' &" "x | bash -c 'cd $plain/p && git push' &" \
+  "bash -c 'cd $plain/p && git push' | cat &" "(x || bash -c 'cd $plain/p && git push') &"; do
+  assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
+done
+assert_eq "$(hook "$r" "x || bash -c 'cd $plain/p && git push'")" 0 "x || bash -c 'cd <plain> && git push' without the &, from a stale cwd"
+# the rule is a cd's: a literal absolute -C in a background line names its repo for certain (#204, round 7)
+for c in "git -C $plain/p push &" "(git -C $plain/p push) &" "bash -c 'git -C $plain/p push' &"; do
+  assert_eq "$(hook "$r" "$c")" 0 "$c, from a stale cwd"
+done
+assert_eq "$(hook "$plain/p" "git -C $d/stale push &")" 2 "git -C <stale> push &, from a plain cwd"
+mkdir -p "$plain/p/sub"
+assert_eq "$(hook "$r" "cd $plain/p && git -C sub push &")" 2 "a relative -C after a backgrounded cd, from a stale cwd"
+assert_eq "$(hook "$r" "cd $plain/p && git -C sub push")" 0 "a relative -C after a cd without the &, from a stale cwd"
+o=$(hook_json Bash "$r" "bash -c 'cd $plain/p && git push' &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "'cd $plain/p' may not have taken effect: its list ends with a single '&'" "a cd in a backgrounded bash -c is named as backgrounded"
+assert_contains "$o" "run the push without the '&'" "the block for a backgrounded bash -c names running the push without &"
+o=$(hook_json Bash "$r" "(cd $plain/p && git push) &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "'cd $plain/p' may not have taken effect: its list ends with a single '&'" "a cd in a backgrounded ( ) is named as backgrounded"
+assert_contains "$o" "run the push without the '&'" "the block for a backgrounded ( ) names running the push without &"
+o=$(hook_json Bash "$r" "cd $plain/p && git push &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "'cd $plain/p' may not have taken effect: its list ends with a single '&'" "a backgrounded cd is named as such"
+assert_contains "$o" "run the push without the '&'" "the block for a backgrounded cd names running the push without &"
+assert_not_contains "$o" "cannot resolve" "a backgrounded cd that resolved is not called unresolvable"
+o=$(hook_json Bash "$r" 'false && cd -P /tmp; git push' | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "'cd /tmp' may not have taken effect" "an uncertain cd is named by its target, not its option"
+assert_not_contains "$o" "cannot resolve" "an uncertain cd that resolved is not called unresolvable"
+assert_not_contains "$o" "'-P'" "an uncertain cd's option is not named as its target"
+# a block names every cause, in the order unresolvable, uncertain, backgrounded, with the ways out for each
+o=$(hook_json Bash "$r" "false && cd /tmp; cd $plain/p && git push &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "'cd /tmp' may not have taken effect; 'cd $plain/p' may not have taken effect: its list ends with a single '&'" "an uncertain and a backgrounded cd are both named, in order"
+assert_contains "$o" "name the directory literally, or run the push without the '&'" "the block gives the ways out for both"
+o=$(hook_json Bash "$r" "cd \"\$X\"; cd $plain/p && git push &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "cannot resolve '\$X'; 'cd $plain/p' may not have taken effect: its list ends" "an unresolvable argument and a backgrounded cd are both named, in order"
+
+assert_eq "$(hook "$plain" "(cd $d/stale); git push")" 2 "(cd <stale>); git push stays refused, as on main"
+for c in 'cd /tmp && git push' 'true && cd /tmp && git push' 'false || true && cd /tmp && git push' 'cd "$X"; cd /tmp; git push'; do
+  assert_eq "$(hook "$r" "$c")" 0 "$c, from a stale cwd"
+done
 assert_contains "$(hook_json Bash "$d/fresh" "git -C $d/stale push" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)" "stale for $d/stale"
 assert_eq "$(hook "$d/fresh" 'git merge stale')" 2 "merge still blocked"

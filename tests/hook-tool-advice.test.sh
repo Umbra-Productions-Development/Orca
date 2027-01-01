@@ -23,6 +23,7 @@ quiet 'cmd | head -5'; quiet 'make > build.log'; quiet 'make | tee build.log'; q
 fires $'echo $((1<<3))\ncat f' "Read tool"
 quiet 'echo hi > /dev/null'; quiet 'echo x >&2'; quiet 'echo x >&$fd'; quiet 'echo x >&-'; quiet 'echo x >& 2'; quiet 'echo x >&"$fd"'; quiet 'echo x >& "$fd"'; quiet $'cat >&$fd <<EOF\nhi\nEOF'; quiet 'cat <&3 | head -2'; fires 'echo x >&2x' "Write tool"; quiet 'ls 2>&1'; quiet 'ls -la'; quiet "awk '{print}' f"
 quiet 'find . -name x -exec rm {} \;'
+quiet '{ cat f; }'   # as on main: tool advice reads { as the command word (#204)
 quiet 'echo x 2>err.log'
 quiet 'tail -f app.log'; quiet 'tail -F app.log'; quiet 'tail --follow=name app.log'; quiet 'less +F app.log'
 quiet 'cat -'; quiet 'git show x | cat -'; quiet 'grep pat -'

@@ -17,5 +17,7 @@ assert_eq "$(hook "$d/wt" "cd $r && git commit -m x")" "" "cd into a tree withou
 # a commit only the new reading finds, outside any Orca repo, does not hide the one main reports (#9, PR #144 review)
 mkdir "$d/plain"
 assert_contains "$(hook "$d/wt" "bash -c \$'git -C ../plain commit -m x'; git commit -m y")" "orca-lc notify abc-12 --role orchestrator" "main's commit target is still reported"
+# a commit whose dir the new reading cannot settle is reported for the Orca tree among its candidates (#204)
+assert_contains "$(hook "$d/wt" 'false && cd /tmp; git commit -m x')" "orca-lc notify abc-12 --role orchestrator" "an uncertain cd leaves the commit's tree a candidate"
 unset ORCA_ROLE; s=$(new_repo); git -C "$s" checkout -q -b feat/abc-13
 assert_eq "$(hook "$s" 'git commit -m x')" "" "a plain session gets no advice"
