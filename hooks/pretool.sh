@@ -595,10 +595,12 @@ _gt_cd() { local x s
 git_seg() {
   local j a d gd="" wt="" v o=${S_O[k]:-} nx=${S_O[k+1]:-} pre x ctx alv="" dc da
   j=$((NC+NB)); pre=""; [ "$NB" = 0 ] && pre=${o: -1}
+  # each A level keeps the state before a cd; lv is one when the command follows && in its own list, with or
+  # without a & ending that list
+  _gt_ctx "$pre" "${nx:0:1}" 0; [ "$CTX" = A ] && alv=$lv
   _gt_ctx "$pre" "${nx:0:1}" "${BG[k]:-0}"
-  # U when the command or a group it is in (up to its subshell) is, else B the same way; each A level keeps
-  # the state before a cd
-  ctx=$CTX; [ "$ctx" = A ] && alv=$lv
+  # U when the command or a group it is in (up to its subshell) is, else B the same way
+  ctx=$CTX
   for ((x=lv; x>0; x--)); do [ "${FT[x]}" = P ] && break
     case ${FC[x]} in U) ctx=U;; B) [ "$ctx" = U ] || ctx=B;; A) alv+=" $((x-1))"; [ "$ctx" = C ] && ctx=A;; esac; done
   # a frame inside a backgrounded list, past any ( (FB, see _gt_frame), makes a certain command B as well
@@ -679,17 +681,19 @@ _gdwt() { if [ -f "$1/gitdir" ]; then GW=$(dirname "$(cat "$1/gitdir")"); else G
 _pv() { local l; PV=""; [[ $pfx == *"$1="* ]] || return 0
   while IFS= read -r l; do case $l in "$1="*) PV=${l#*=};; esac; done <<<"$pfx"; }
 # _tv_set <word>...: the tracked NAME=value words of a statement, into TV_<NAME> (see _rt_val): unknown when
-# the value holds a $ or backtick or the statement may not run (git_seg's ctx is U or B). After && (ctx A) the
+# the value holds a $ or backtick or the statement may not run (git_seg's ctx is U). After && (ctx A) the
 # value is known for the rest of the chain: each && level in alv (see git_seg) notes it in PT, and _gt_chain
-# makes it unknown when that level's chain ends.
-_tv_set() { local w n v x s
+# makes it unknown when that level's chain ends. A backgrounded statement (ctx B) runs in the one background
+# shell its list runs in, so it is read as it would be without the &, up to that list's end: a frame inside
+# such a list ends with it (_rt_val), and a list of lv's own that the & ends notes it in PT[lv] too.
+_tv_set() { local w n v x s tl=$alv
+  [ "$ctx" != B ] || [ "${BG[k]:-0}" = 0 ] || [[ " $tl " == *" $lv "* ]] || tl+=" $lv"
   for w in "$@"; do case $w in HOME=*|PWD=*|CDPATH=*|GIT_DIR=*|GIT_WORK_TREE=*) ;; *) continue;; esac
     n=TV_${w%%=*} v=${w#*=}
-    if [[ $v == *[\$\`]* ]] || { [ "$ctx" != C ] && [ "$ctx" != A ]; } || { [ "$ctx" = A ] && [[ $v == *$'\n'* ]]; }; then
+    if [[ $v == *[\$\`]* ]] || [ "$ctx" = U ] || { [ -n "${tl// /}" ] && [[ $v == *$'\n'* ]]; }; then
       printf -v "$n" u; continue; fi
     printf -v "$n" %s "v${FI[lv]}:$v"
-    [ "$ctx" = A ] || continue
-    for x in $alv; do s=${PT[x]}; s+=${s:+$'\n'}$n$US${!n}; PT[x]=$s; done
+    for x in $tl; do s=${PT[x]}; s+=${s:+$'\n'}$n$US${!n}; PT[x]=$s; done
   done; }
 
 # main_targets <verb> <command> [dir]: origin/main's reading (its git_targets/git_seg), kept verbatim but

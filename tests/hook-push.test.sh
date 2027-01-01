@@ -212,6 +212,13 @@ assert_eq "$(hook "$plain" "true && HOME='$d/stale' && cd \"\$HOME\" && git push
 assert_eq "$(hook "$plain" "true && GIT_DIR='$d/stale/.git' && git push")" 2 "true && GIT_DIR=<stale>/.git from a non-Orca cwd"
 assert_eq "$(hook "$d/stale" "true && HOME='$plain/p' && cd \"\$HOME\" && git push")" 0 "true && HOME=<plain> && cd \"\$HOME\" from a stale cwd"
 assert_eq "$(hook "$d/stale" "true && HOME='$plain/p'; cd \"\$HOME\" && git push")" 2 "HOME= after && is unknown once the chain ends"
+# inside a list that ends with a single &, a HOME= or GIT_DIR= is read as it is without the & (#204, round 1 Q3)
+for c in "(HOME='$d/stale'; cd \"\$HOME\" && git push) &" "(GIT_DIR='$d/stale/.git'; git push) &" \
+  "export GIT_DIR='$d/stale/.git' && git push &" "{ HOME='$d/stale'; cd \"\$HOME\" && git push; } &" \
+  "true && GIT_DIR='$d/stale/.git' && git push &"; do
+  assert_eq "$(hook "$plain" "$c")" 2 "$c, from a non-Orca cwd"
+done
+assert_eq "$(hook "$plain/p" "GIT_DIR='$d/stale/.git' & git push")" 0 "a GIT_DIR= in a backgrounded list does not reach the push after it"
 assert_eq "$(hook "$plain" "cd -P $d/stale && git push")" 2 "cd -P <stale> from a non-Orca cwd"
 assert_eq "$(hook "$r" 'cd -x . && git push')" 2 "an unknown cd option"
 assert_eq "$(hook "$d/stale" 'cd l/.. && git push')" 2 "cd link/.. goes to the logical parent, a stale repo"
