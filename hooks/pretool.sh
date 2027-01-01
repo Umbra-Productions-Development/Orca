@@ -96,6 +96,7 @@ read_target() {
 # _rt_exp <arg> <dir>: RT_T, <arg> with $HOME ${HOME} ~ ~/ and $PWD ${PWD} ~+ ~+/ expanded, the current dir
 # <dir>; RT_UP 1 when that dir was used. Status 1 when a value used cannot be known: HOME set by a prefix
 # (bash expands the old one), or a tracked HOME=/PWD= _rt_val cannot read.
+# shellcheck disable=SC2088 # "~" is matched literally on purpose, as in absdir
 _rt_exp() { local s=$1 h="" pw="" x; RT_T="" RT_UP=0
   if [[ $s == '~' || $s == '~/'* || $s =~ \$(\{HOME\}|HOME([^A-Za-z0-9_]|$)) ]]; then
     [ -z "${RT_PH+x}" ] || return 1
