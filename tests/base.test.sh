@@ -176,3 +176,33 @@ out=$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=color.ui GIT_CONFIG_VALUE_0=always evi
 assert_not_contains "$out" $'\e' "forced color: escape codes in the evidence file"
 # only the Changed files section: the codegraph stub also lists mine.txt under Affected test files
 assert_contains "$(sed -n '/^## Changed files/,$p' <<<"$out")" "mine.txt" "forced color: own change not listed in Changed files"
+
+# 17. evidence, baseBranch written with the remote prefix: origin/ is dropped, origin/main fetched (#275)
+r=$(stale_repo '{"project":"proj","gate":"true","baseBranch":"origin/main"}'); om=$(git -C "$r" rev-parse origin/main)
+out=$(evidence "$r")
+assert_contains "$out" "Base: origin/main (fetched)" "prefixed baseBranch: Base line"
+assert_contains "$out" "Merge base: $om" "prefixed baseBranch: merge base is origin/main"
+assert_not_contains "$out" "upstream.txt" "prefixed baseBranch: base-branch commit leaked into the evidence"
+
+# 18. worktree up, prefixed baseBranch, refspec without main: cut from the fetched origin/main (#275)
+r=$(stale_repo '{"project":"proj","gate":"true","baseBranch":"origin/main"}'); d=$(dirname "$r")
+git -C "$r" update-ref refs/remotes/origin/main main
+git -C "$r" config remote.origin.fetch '+refs/heads/t-*:refs/remotes/origin/t-*'
+out=$(wt_up "$r" T-2); assert_status $? 0 "prefixed baseBranch: worktree up failed: $out"
+assert_contains "$out" "base origin/main (fetched)" "prefixed baseBranch: worktree base line"
+[ -f "$d/T-2/upstream.txt" ] || fail "prefixed baseBranch: worktree not cut from the fetched origin/main"
+
+# 19. evidence, baseBranch exactly origin/: nothing is left after the strip, so it reads as main (#275)
+r=$(stale_repo '{"project":"proj","gate":"true","baseBranch":"origin/"}'); om=$(git -C "$r" rev-parse origin/main)
+out=$(evidence "$r")
+assert_contains "$out" "Base: origin/main (fetched)" "baseBranch origin/: Base line"
+assert_contains "$out" "Merge base: $om" "baseBranch origin/: merge base is origin/main"
+
+# 20. test-affected, prefixed baseBranch: diffs against the fetched origin/main (#275). origin/main is set back to
+# the stale local main and the refspec leaves main out, so only the explicit fetch of the bare name brings it current.
+r=$(stale_repo '{"project":"proj","gate":"true","testCommand":"echo","baseBranch":"origin/main"}')
+git -C "$r" update-ref refs/remotes/origin/main main
+git -C "$r" config remote.origin.fetch '+refs/heads/t-*:refs/remotes/origin/t-*'
+out=$(cd "$r" && orca-lc test-affected 2>&1)
+assert_contains "$out" "mine.txt" "prefixed baseBranch: test-affected own change"
+assert_not_contains "$out" "upstream.txt" "prefixed baseBranch: test-affected base-branch commit leaked"
