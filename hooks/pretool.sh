@@ -488,10 +488,11 @@ new_targets() {
 # is certain); UA, the argument that left them. The scopes are walked twice by _gt_walk, first by _gt_bg (BG,
 # GBG, GNX, which need the end of a list), then by _gt_step. Frames (see _gt_walk) also hold FC, a group's
 # place in its parent's list (_gt_ctx); FI an id; SD/SC/SU the state a subshell restores at its ); PD/PA the
-# dirs and argument a cd after && left at that level, added to CA when the level's && chain ends.
+# dirs and argument a cd after && left at that level, added to CA when the level's && chain ends; PT the
+# TV_<NAME> values a statement after && set at that level, unknown once the chain ends (_tv_set).
 git_targets() {
   local verbs=$1 dir=${2:-$cwd} seg=() n=${#S_W[@]} CA=${CA:-} UA=${UA:-} lv=0 fid=0 NB NC HC CTX \
-    FT=(T) FG=("") FC=(C) FI=(0) SD=() SC=() SU=() PD=("") PA=("") LP=("") BG=() GBG=() GNX=() \
+    FT=(T) FG=("") FC=(C) FI=(0) SD=() SC=() SU=() PD=("") PA=("") PT=("") LP=("") BG=() GBG=() GNX=() \
     TV_HOME=${TV_HOME:+u} TV_PWD=${TV_PWD:+u} TV_CDPATH=${TV_CDPATH:+u} TV_GIT_DIR=${TV_GIT_DIR:+u} \
     TV_GIT_WORK_TREE=${TV_GIT_WORK_TREE:+u}
   _gt_walk _gt_bg
@@ -556,10 +557,14 @@ _gt_step() { local g t
       elif [ "${FT[lv]}" = P ]; then dir=${SD[lv]} CA=${SC[lv]} UA=${SU[lv]}; fi;;
     seg) _split "${S_W[k]}"; git_seg;;
   esac; }
-_gt_frame() { fid=$((fid+1)); FC[lv]=$1 FI[lv]=$fid PD[lv]="" PA[lv]=""; }
+_gt_frame() { fid=$((fid+1)); FC[lv]=$1 FI[lv]=$fid PD[lv]="" PA[lv]="" PT[lv]=""; }
 _gt_hasp() { local x; for ((x=lv; x>0; x--)); do [ "${FT[x]}" = P ] && return 0; done; return 1; }
-# _gt_chain: the && chain of level lv has ended: the dirs its cds left join the candidates.
-_gt_chain() { [ -n "${PD[lv]}" ] || return 0; _sadd CA "${PD[lv]}"$'\n'"$dir"; [ -n "$UA" ] || UA=${PA[lv]}; PD[lv]="" PA[lv]=""; }
+# _gt_chain: the && chain of level lv has ended: the dirs its cds left join the candidates, and each value a
+# statement in it set is unknown from here, unless a later statement set it again.
+_gt_chain() { local x t
+  while IFS= read -r x; do [ -n "$x" ] || continue; t=${x%%"$US"*}; [ "${!t}" != "${x#*"$US"}" ] || printf -v "$t" u
+  done <<<"${PT[lv]}"; PT[lv]=""
+  [ -n "${PD[lv]}" ] || return 0; _sadd CA "${PD[lv]}"$'\n'"$dir"; [ -n "$UA" ] || UA=${PA[lv]}; PD[lv]="" PA[lv]=""; }
 # _gt_ctx <before> <after> <bg>: CTX for a command whose list operator before it is <before> (empty when it is
 # first in its list), after it <after>, in a list a single & ends when <bg> is 1: U (uncertain: a pipeline,
 # after ||), B (uncertain: backgrounded only), A (after &&: certain while its && chain lasts) or C (certain).
@@ -666,11 +671,17 @@ _gdwt() { if [ -f "$1/gitdir" ]; then GW=$(dirname "$(cat "$1/gitdir")"); else G
 _pv() { local l; PV=""; [[ $pfx == *"$1="* ]] || return 0
   while IFS= read -r l; do case $l in "$1="*) PV=${l#*=};; esac; done <<<"$pfx"; }
 # _tv_set <word>...: the tracked NAME=value words of a statement, into TV_<NAME> (see _rt_val): unknown when
-# the value holds a $ or backtick or the statement may not run (git_seg's ctx is not C).
-_tv_set() { local w n v
+# the value holds a $ or backtick or the statement may not run (git_seg's ctx is U or B). After && (ctx A) the
+# value is known for the rest of the chain: each && level in alv (see git_seg) notes it in PT, and _gt_chain
+# makes it unknown when that level's chain ends.
+_tv_set() { local w n v x s
   for w in "$@"; do case $w in HOME=*|PWD=*|CDPATH=*|GIT_DIR=*|GIT_WORK_TREE=*) ;; *) continue;; esac
-    n=${w%%=*} v=${w#*=}
-    if [ "$ctx" = C ] && [[ $v != *[\$\`]* ]]; then printf -v "TV_$n" %s "v${FI[lv]}:$v"; else printf -v "TV_$n" u; fi
+    n=TV_${w%%=*} v=${w#*=}
+    if [[ $v == *[\$\`]* ]] || { [ "$ctx" != C ] && [ "$ctx" != A ]; } || { [ "$ctx" = A ] && [[ $v == *$'\n'* ]]; }; then
+      printf -v "$n" u; continue; fi
+    printf -v "$n" %s "v${FI[lv]}:$v"
+    [ "$ctx" = A ] || continue
+    for x in $alv; do s=${PT[x]}; s+=${s:+$'\n'}$n$US${!n}; PT[x]=$s; done
   done; }
 
 # main_targets <verb> <command> [dir]: origin/main's reading (its git_targets/git_seg), kept verbatim but

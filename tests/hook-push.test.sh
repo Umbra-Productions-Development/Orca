@@ -206,6 +206,11 @@ assert_eq "$(hook "$d" 'cd "$X"; cd stale; git push')" 2 "a relative cd after an
 assert_eq "$(hook "$d" 'git -C "$X" -C stale push')" 2 "a relative -C after an unresolvable one reaches <cwd>/<dir>"
 assert_eq "$(hook "$plain" "HOME='$d/stale'; cd \"\$HOME\" && git push")" 2 "HOME=<stale>; cd \"\$HOME\" from a non-Orca cwd"
 assert_eq "$(hook "$r" 'HOME=/tmp cd "$HOME" && git push')" 2 "a HOME= prefix leaves \$HOME unread"
+# a HOME= or GIT_DIR= statement after && holds for the rest of its chain, and is unknown once it ends
+assert_eq "$(hook "$plain" "true && HOME='$d/stale' && cd \"\$HOME\" && git push")" 2 "true && HOME=<stale> && cd \"\$HOME\" from a non-Orca cwd"
+assert_eq "$(hook "$plain" "true && GIT_DIR='$d/stale/.git' && git push")" 2 "true && GIT_DIR=<stale>/.git from a non-Orca cwd"
+assert_eq "$(hook "$d/stale" "true && HOME='$plain/p' && cd \"\$HOME\" && git push")" 0 "true && HOME=<plain> && cd \"\$HOME\" from a stale cwd"
+assert_eq "$(hook "$d/stale" "true && HOME='$plain/p'; cd \"\$HOME\" && git push")" 2 "HOME= after && is unknown once the chain ends"
 assert_eq "$(hook "$plain" "cd -P $d/stale && git push")" 2 "cd -P <stale> from a non-Orca cwd"
 assert_eq "$(hook "$r" 'cd -x . && git push')" 2 "an unknown cd option"
 assert_eq "$(hook "$d/stale" 'cd l/.. && git push')" 2 "cd link/.. goes to the logical parent, a stale repo"
