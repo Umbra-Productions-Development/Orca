@@ -229,6 +229,19 @@ for c in '(cd /tmp); git push' 'cd /tmp | true; git push' 'cd /tmp & git push' '
   assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
 done
 assert_eq "$(hook "$plain" "{ cd $d/stale; }; git push")" 2 "a cd in a group carries on after it"
+# a list that ends with a single & makes its cds uncertain, the push's own chain included (#204, round 4)
+for c in "cd $plain/p && git push &" "x && cd $plain/p && git push &" "cd $plain/p && x & git push"; do
+  assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
+done
+o=$(hook_json Bash "$r" "cd $plain/p && git push &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "'cd $plain/p' may not have taken effect: its list ends with a single '&'" "a backgrounded cd is named as such"
+assert_contains "$o" "run the push without the '&'" "the block for a backgrounded cd names running the push without &"
+assert_not_contains "$o" "cannot resolve" "a backgrounded cd that resolved is not called unresolvable"
+o=$(hook_json Bash "$r" 'false && cd -P /tmp; git push' | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "'cd /tmp' may not have taken effect" "an uncertain cd is named by its target, not its option"
+assert_not_contains "$o" "cannot resolve" "an uncertain cd that resolved is not called unresolvable"
+assert_not_contains "$o" "'-P'" "an uncertain cd's option is not named as its target"
+
 assert_eq "$(hook "$plain" "(cd $d/stale); git push")" 2 "(cd <stale>); git push stays refused, as on main"
 for c in 'cd /tmp && git push' 'true && cd /tmp && git push' 'false || true && cd /tmp && git push' 'cd "$X"; cd /tmp; git push'; do
   assert_eq "$(hook "$r" "$c")" 0 "$c, from a stale cwd"

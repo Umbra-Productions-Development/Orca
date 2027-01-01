@@ -60,7 +60,7 @@ absdir() { case "$2" in /*) echo "$2";; "~") echo "$HOME";; "~/"*) echo "$HOME/$
 # or worktree; for cd the words after it), read as bash and git read it from the dir <base>, with the
 # candidates <cands> (newline-joined; not empty when <base> is not known for certain). The one place the new
 # push reading reads a target; absdir stays main's. ORCA-230 adds the Windows forms here. Sets RT_DIR to the
-# dir, or leaves it empty and sets RT_UNRES to the argument when it cannot be read, with RT_ADD the dirs that
+# dir, or leaves it empty and sets RT_UNRES to the argument when it cannot be read (for cd, RT_OP its operand), with RT_ADD the dirs that
 # exist among those it names from <base> and from each candidate. Unreadable: a cd option other than -L -P -e
 # -@ and --, cd -, a $ or backtick left once $PWD ${PWD} ~+ $HOME ${HOME} and ~ are expanded, a glob or brace
 # character, another ~ form, a relative cd (not . .. ./ ../) under CDPATH, a cd or -C dir that does not
@@ -68,7 +68,7 @@ absdir() { case "$2" in /*) echo "$2";; "~") echo "$HOME";; "~/"*) echo "$HOME/$
 # --git-dir and --work-tree read it physically, as git does. A HOME= prefix on the cd (RT_PH set: its value)
 # and a CDPATH= one (RT_PC) come from the caller.
 read_target() {
-  local kind=$1 base=$2 cands=$3 a="" w p="" op=0 c; shift 3; RT_DIR="" RT_UNRES="" RT_ADD=""
+  local kind=$1 base=$2 cands=$3 a="" w p="" op=0 c; shift 3; RT_DIR="" RT_UNRES="" RT_ADD="" RT_OP=""
   if [ "$kind" = cd ]; then
     while [ $# -gt 0 ]; do w=$1; shift
       case $w in
@@ -81,6 +81,7 @@ read_target() {
     done
     # no operand: cd goes to $HOME, a HOME= prefix's value included
     if [ "$op" = 0 ]; then if [ -n "${RT_PH+x}" ]; then a=$RT_PH; else a='~'; fi; fi
+    RT_OP=$a
   else a=${1:-}; fi
   _rt_exp "$a" "$base" || { RT_UNRES=$a; return; }
   if [[ $RT_T == *[\$\`\*\?\[\{]* || $RT_T == '~'* ]]; then RT_UNRES=$a; return; fi
@@ -255,7 +256,7 @@ sleep_rule() { local flat masked raw after f loop wake="End the turn instead: it
   grep -qE 'gh\s+(pr\s+(view|checks)|run\s+(view|list))\b' <<<"$after" && block "sleep around a CI poll. Run 'gh pr checks <n> --watch' with run_in_background: true and end the turn; its completion wakes this session"
   return 0; }
 
-US=$'\x1f' RS=$'\x1e' GS=$'\x1d' PFX='^([A-Za-z_][A-Za-z0-9_]*=.*|env|command|exec|time|nohup)$'
+US=$'\x1f' RS=$'\x1e' GS=$'\x1d' CM=$'\x1c' PFX='^([A-Za-z_][A-Za-z0-9_]*=.*|env|command|exec|time|nohup)$'
 # tokenize <command>: the command's segments, into the caller's S_W (words, quotes removed, US-joined),
 # S_P (1 when fed by an unquoted |, not ||), S_R (redirects "op GS target", RS-joined, removed from the
 # words), S_H (1 when it carries a heredoc) and S_HEAD (index of its pipeline's head). Callers declare
@@ -479,7 +480,9 @@ new_targets() {
 # the one after it as candidates: one in a pipeline, in a list a single & ends, right after ||, or after &&
 # once its && chain has ended. -C stacks on the dir; --git-dir names the repo, whose worktree is printed
 # (--work-tree, else a linked worktree's, else the .git's parent). With candidates, a target prints
-# "<verb>? <arg>US<dir>" for each instead, <arg> the argument that left them. `bash|sh -c "<cmd>"` is read as
+# "<verb>? <arg>US<dir>" for each instead, <arg> the argument that left them, or for a cd that may not have
+# taken effect CM, then B when only a list ending in a single & made it so (else U), then "cd <operand>"
+# (see gate_push). `bash|sh -c "<cmd>"` is read as
 # a command too, from the dir and candidates it is reached with.
 # State, read and moved by git_seg: dir, the resolved dir; CA, the candidates (newline-joined, empty while dir
 # is certain); UA, the argument that left them. The scopes are walked twice by _gt_walk, first by _gt_bg (BG,
@@ -559,19 +562,20 @@ _gt_hasp() { local x; for ((x=lv; x>0; x--)); do [ "${FT[x]}" = P ] && return 0;
 _gt_chain() { [ -n "${PD[lv]}" ] || return 0; _sadd CA "${PD[lv]}"$'\n'"$dir"; [ -n "$UA" ] || UA=${PA[lv]}; PD[lv]="" PA[lv]=""; }
 # _gt_ctx <before> <after> <bg>: CTX for a command whose list operator before it is <before> (empty when it is
 # first in its list), after it <after>, in a list a single & ends when <bg> is 1: U (uncertain: a pipeline,
-# backgrounded, after ||), A (after &&: certain while its && chain lasts) or C (certain).
-_gt_ctx() { if [ "$1" = '|' ] || [ "$2" = '|' ] || [ "$3" = 1 ] || [ "$1" = o ]; then CTX=U
-  elif [ "$1" = a ]; then CTX=A; else CTX=C; fi; }
+# after ||), B (uncertain: backgrounded only), A (after &&: certain while its && chain lasts) or C (certain).
+_gt_ctx() { if [ "$1" = '|' ] || [ "$2" = '|' ] || [ "$1" = o ]; then CTX=U
+  elif [ "$3" = 1 ]; then CTX=B; elif [ "$1" = a ]; then CTX=A; else CTX=C; fi; }
 # _sin <var> <line>: status 0 when <line> is in the newline-joined set <var>.
 _sin() { [[ $'\n'${!1}$'\n' == *$'\n'"$2"$'\n'* ]]; }
 # _sadd <var> <lines>: each non-empty line not already in the newline-joined set <var>, added to it.
 _sadd() { local x v=${!1}
   while IFS= read -r x; do [ -n "$x" ] && ! _sin v "$x" && v+=${v:+$'\n'}$x; done <<<"$2"
   printf -v "$1" %s "$v"; }
-# _gt_cd <dir> <arg>: a cd to <dir>, as the command's place (ctx, alv) says: uncertain, it adds both dirs to
-# the candidates; otherwise it is judged against <dir> only, and each && level in alv keeps the state before it.
+# _gt_cd <dir> <arg>: a cd to <dir>, as the command's place (ctx, alv) says: uncertain (U or B), it adds both
+# dirs to the candidates; otherwise it is judged against <dir> only, and each && level in alv keeps the state
+# before it.
 _gt_cd() { local x
-  if [ "$ctx" = U ]; then _sadd CA "$dir"$'\n'"$1"; [ -n "$UA" ] || UA=$2
+  if [ "$ctx" = U ] || [ "$ctx" = B ]; then _sadd CA "$dir"$'\n'"$1"; [ -n "$UA" ] || UA=$2
   else for x in $alv; do _sadd "PD[$x]" "$dir${CA:+$'\n'$CA}"; [ -n "${PA[x]}" ] || PA[x]=${UA:-$2}; done; CA="" UA=""; fi
   dir=$1; }
 # One segment of git_targets: reads and moves the caller's state, prints the target lines for git <verb>.
@@ -579,10 +583,11 @@ git_seg() {
   local j a d gd="" wt="" v o=${S_O[k]:-} nx=${S_O[k+1]:-} pre x ctx alv="" dc da
   j=$((NC+NB)); pre=""; [ "$NB" = 0 ] && pre=${o: -1}
   _gt_ctx "$pre" "${nx:0:1}" "${BG[k]:-0}"
-  # U when the command or a group it is in (up to its subshell) is; each A level keeps the state before a cd
+  # U when the command or a group it is in (up to its subshell) is, else B the same way; each A level keeps
+  # the state before a cd
   ctx=$CTX; [ "$ctx" = A ] && alv=$lv
   for ((x=lv; x>0; x--)); do [ "${FT[x]}" = P ] && break
-    case ${FC[x]} in U) ctx=U;; A) alv+=" $((x-1))"; [ "$ctx" = C ] && ctx=A;; esac; done
+    case ${FC[x]} in U) ctx=U;; B) [ "$ctx" = U ] || ctx=B;; A) alv+=" $((x-1))"; [ "$ctx" = C ] && ctx=A;; esac; done
   # NAME= words before the command: the tracked ones a prefix sets (pfx, as NAME=value lines)
   local pfx="" w ph=0 nw=0
   while [ $j -lt ${#seg[@]} ] && [[ "${seg[j]}" =~ $PFX ]]; do w=${seg[j]}
@@ -593,11 +598,12 @@ git_seg() {
   if [ $j -ge ${#seg[@]} ] && [ "$nw" = 0 ]; then _tv_set "${seg[@]:NC+NB}"; return; fi
   case "${seg[j]:-}" in
     export) _tv_set "${seg[@]:j+1}"; return;;
-    cd) a=${seg[j+1]:-"~"}
+    cd)
       # RT_PH stays unset without a HOME= prefix: read_target keys on it being set
       local RT_PC RT_PH; _pv CDPATH; RT_PC=$PV; [ "$ph" = 0 ] || { _pv HOME; RT_PH=$PV; }
       read_target cd "$dir" "$CA" "${seg[@]:j+1}"
-      if [ -n "$RT_DIR" ]; then _gt_cd "$RT_DIR" "$a"
+      x=U; [ "$ctx" = B ] && x=B
+      if [ -n "$RT_DIR" ]; then _gt_cd "$RT_DIR" "$CM${x}cd $RT_OP"
       else _gt_unres CA UA "$dir" "$RT_UNRES"; _sadd CA "$RT_ADD"; fi
       TV_PWD=""; return;;
     bash|sh) [ "${seg[j+1]:-}" = -c ] || return
@@ -699,9 +705,10 @@ main_union() {
 }
 # gate_push <targets>: block on the first "push <dir>" line whose Orca repo has no fresh gate marker. Then the
 # "push? <arg>US<dir>" lines, a target the new reading could not resolve and one dir it may be: every such dir
-# whose Orca repo is stale is listed in one block (10 at most), with the arguments that were not read.
+# whose Orca repo is stale is listed in one block (10 at most), with the arguments that were not read and the
+# cds that may not have taken effect (git_targets' CM labels), each with its ways on.
 gate_push() {
-  local t a="" l="" n=0 r k=""
+  local t a="" l="" n=0 r k="" m="" u="" b="" ways="Run 'orca-lc gate' there"
   while IFS= read -r t; do
     [ -n "$(orca_root "$t")" ] || continue
     (cd "$t" && orca-lc gate-fresh) || block "git push blocked: gate marker missing or stale for $t. Run 'orca-lc gate' there and push only after it passes"
@@ -718,7 +725,15 @@ gate_push() {
   done < <(sed -n 's/^push? //p' <<<"$1")
   [ "$n" = 0 ] && return
   [ "$n" -le 10 ] || l+=$'\n'"+ $((n-10)) dirs"
-  block "git push blocked: cannot resolve '${a//$'\n'/"', '"}'; judged against these dirs, whose gate marker is missing or stale:$l"$'\n'"Run 'orca-lc gate' there, or name the directory literally"
+  while IFS= read -r t; do case $t in
+    "$CM"B*) _sadd b "${t:2}";; "$CM"*) _sadd u "${t:2}";; *) _sadd m "$t";; esac; done <<<"$a"
+  a=""; [ -z "$m" ] || a+="; cannot resolve '${m//$'\n'/"', '"}'"
+  [ -z "$u" ] || a+="; '${u//$'\n'/"', '"}' may not have taken effect"
+  [ -z "$b" ] || a+="; '${b//$'\n'/"', '"}' may not have taken effect: its list ends with a single '&', so it runs in the background"
+  [ -n "$a" ] || a="; cannot resolve the target"
+  { [ -n "$b" ] && [ -z "$m$u" ]; } || ways+=", or name the directory literally"
+  [ -z "$b" ] || ways+=", or run the push without the '&'"
+  block "git push blocked: ${a#; }; judged against these dirs, whose gate marker is missing or stale:$l"$'\n'"$ways"
 }
 # One segment of main_targets: reads and moves the caller's $dir, prints a target when it is git <verb>.
 main_seg() {
