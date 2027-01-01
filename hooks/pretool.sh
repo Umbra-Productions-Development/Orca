@@ -187,9 +187,12 @@ US=$'\x1f' RS=$'\x1e' GS=$'\x1d' PFX='^([A-Za-z_][A-Za-z0-9_]*=.*|env|command|ex
 # the innermost open (, { or backtick, a heredoc WORD that is not plain text, or a heredoc body there with no
 # terminator. A plain '..' there (_tdqsq) sets it only when a ; & | or newline is also in the open
 # substitutions. new_targets then adds raw_targets.
+# S_O, read only by git_targets, holds for each segment the operators between it and the one before, in order,
+# one character each: ; & | ( ) and a for &&, o for ||; a newline is ; when none is pending or the last is ).
+# It has one entry more than S_W: the operators after the last segment.
 tokenize() {
   # LC_ALL=C first, alone: ${s:i:1} is O(1) per byte instead of O(i) per character, and n counts bytes
-  local LC_ALL=C; local s=$1 n=${#1} i c tok="" has=0 q="" rop="" w=() r=() hd=0 np=0 hds=() dqs='' dqn=0 dqh=() dqx=0 dqp=0 tas=0 raw=${TK_RAW:-}
+  local LC_ALL=C; local s=$1 n=${#1} i c tok="" has=0 q="" rop="" w=() r=() hd=0 np=0 hds=() dqs='' dqn=0 dqh=() dqx=0 dqp=0 tas=0 raw=${TK_RAW:-} ops="" amp=-1
   for ((i=0; i<n; i++)); do c=${s:i:1}
     if [ "$q" = "'" ]; then [ "$c" = "'" ] && q="" || tok+=$c
     elif [ "$q" = A ]; then   # $'..': \' and \\ followed, any other escape is not modelled
@@ -207,15 +210,17 @@ tokenize() {
       '>'|'<') _tr;;
       '#') if [ "$has$tok" != 0 ] || [ -n "$raw" ] || { [ "$i" -gt 0 ] && [[ "${s:i-1:1}" != [' '$'\t'$'\n'';&|'] ]]; }; then tok+=$c
         else while [ $((i+1)) -lt "$n" ] && [ "${s:i+1:1}" != $'\n' ]; do i=$((i+1)); done; fi;;
-      '&') if [ "${s:i+1:1}" = '>' ]; then _tr; else _tw; _ts; np=0; fi;;
-      '|') _tw; _ts; if [ "${s:i+1:1}" = '|' ]; then i=$((i+1)); np=0; else np=1; [ "${s:i+1:1}" = '&' ] && i=$((i+1)); fi;;
-      ';'|'('|')') _tw; _ts; np=0;;
+      '&') if [ "${s:i+1:1}" = '>' ]; then _tr; else _tw; _ts; np=0
+             # the second & of && is read here too, as before: amp keeps it from counting twice
+             if [ "${s:i+1:1}" = '&' ]; then ops+=a; amp=$((i+1)); elif [ "$i" != "$amp" ]; then ops+='&'; fi; fi;;
+      '|') _tw; _ts; if [ "${s:i+1:1}" = '|' ]; then i=$((i+1)); np=0; ops+=o; else np=1; ops+='|'; [ "${s:i+1:1}" = '&' ] && i=$((i+1)); fi;;
+      ';'|'('|')') _tw; _ts; np=0; ops+=$c;;
       '$') tok+=$c; [ "${s:i+1:2}" = '((' ] && _tarith;;
-      $'\n') _tw; _ts; np=0; [ ${#hds[@]} -gt 0 ] && { if [ -z "$raw" ]; then _tb; else hds=(); fi; };;
+      $'\n') _tw; _ts; np=0; [[ -z "$ops" || "$ops" == *')' ]] && ops+=';'; [ ${#hds[@]} -gt 0 ] && { if [ -z "$raw" ]; then _tb; else hds=(); fi; };;
       *) tok+=$c;;
     esac; fi
   done
-  _tw; _ts
+  _tw; _ts; S_O+=("$ops")
   [ -n "$q" ] && S_AMB=1
   return 0
 }
@@ -324,7 +329,7 @@ _ts() {
   rop=""
   if [ ${#w[@]} -gt 0 ]; then local k=${#S_W[@]} IFS=$US
     # ${r[*]-}: r is empty for a segment with no redirect, and unbound under set -u before bash 4.4
-    S_W+=("${w[*]}"); IFS=$RS; S_R+=("${r[*]-}"); S_P+=("$np"); S_H+=("$hd")
+    S_W+=("${w[*]}"); IFS=$RS; S_R+=("${r[*]-}"); S_P+=("$np"); S_H+=("$hd"); S_O+=("$ops"); ops=""
     if [ "$np" = 1 ] && [ "$k" -gt 0 ]; then S_HEAD+=("${S_HEAD[k-1]}"); else S_HEAD+=("$k"); fi
   fi; w=(); r=(); hd=0
 }
@@ -372,10 +377,10 @@ _tb() {
 }
 # _split <joined>: the caller's seg, split on US.
 _split() { local x=$1; seg=(); while [[ "$x" == *"$US"* ]]; do seg+=("${x%%"$US"*}"); x=${x#*"$US"}; done; seg+=("$x"); }
-_treset() { S_W=() S_P=() S_R=() S_H=() S_HEAD=(); }
+_treset() { S_W=() S_P=() S_R=() S_H=() S_HEAD=() S_O=(); }
 # raw_targets <verbs> <command> [dir]: git_targets over <command> read again with TK_RAW=1: ' and " plain
 # characters, # never a comment, no heredoc body skipped.
-raw_targets() { local S_W S_P S_R S_H S_HEAD S_AMB=0 TK_RAW=1; _treset; tokenize "$2"; git_targets "$1" "${3:-$cwd}"; }
+raw_targets() { local S_W S_P S_R S_H S_HEAD S_O S_AMB=0 TK_RAW=1; _treset; tokenize "$2"; git_targets "$1" "${3:-$cwd}"; }
 # new_targets <verbs> <command> [dir]: git_targets over the caller's tokenized <command>, plus raw_targets
 # when that parse set S_AMB (not again inside a raw reading).
 new_targets() {
@@ -398,7 +403,7 @@ git_seg() {
   case "${seg[j]:-}" in
     cd) a=${seg[j+1]:-"~"}; [ "$a" = - ] || dir=$(absdir "$dir" "$a"); return;;
     bash|sh) [ "${seg[j+1]:-}" = -c ] || return
-      local S_W S_P S_R S_H S_HEAD S_AMB=0; _treset; tokenize "${seg[j+2]:-}"; new_targets "$verbs" "${seg[j+2]:-}" "$dir"
+      local S_W S_P S_R S_H S_HEAD S_O S_AMB=0; _treset; tokenize "${seg[j+2]:-}"; new_targets "$verbs" "${seg[j+2]:-}" "$dir"
       return;;
     git) ;; *) return;;
   esac
@@ -512,7 +517,7 @@ tool_seg() {
   while [ $j -lt ${#seg[@]} ] && [[ "${seg[j]}" =~ $PFX ]]; do j=$((j+1)); done
   c=${seg[j]:-}
   case "$c" in
-    bash|sh) if [ "${seg[j+1]:-}" = -c ]; then local S_W S_P S_R S_H S_HEAD; _treset; tokenize "${seg[j+2]:-}"; tool_scan; fi; return;;
+    bash|sh) if [ "${seg[j+1]:-}" = -c ]; then local S_W S_P S_R S_H S_HEAD S_O; _treset; tokenize "${seg[j+2]:-}"; tool_scan; fi; return;;
     find) for x in "${seg[@]}"; do case "$x" in -exec|-execdir|-ok|-okdir|-delete) return;; esac; done; echo "glob find"; return;;
     head|tail) vo=$VO_head;; grep|egrep|fgrep) vo=$VO_grep;; rg) vo=$VO_rg;; ag) vo=$VO_ag;; sed) vo=$VO_sed;;
     cat|less|more|bat|tee|echo|printf) ;;
