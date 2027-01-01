@@ -35,3 +35,10 @@
 - [x] 6.3 `tests/worktree.test.sh`: the empty `--head` regex carries a comment on the stub log line it reads.
 - [x] 6.4 `tests/worktree.test.sh`: the detached-HEAD case H-2 asserts `refs/heads/h-2/work` survives.
 - [x] 6.5 `bin/orca-lc`: the removal outcome (removed, kept, partial) comes from a `wt_remove` helper next to `stack_run`, so the `down` arm reads flat; behaviour and messages unchanged.
+
+## 7. Review fixes (PR #295, Excalimbito's second review)
+
+- [ ] 7.1 `wt_remove` captures `git worktree list --porcelain` before searching it and treats a failed list as `kept` (design.md "Reading the worktree list"). Test first: case 9 from design.md "Tests" (test-lock, reason in the commit body).
+- [ ] 7.2 `down` refuses a directory at the ticket's path that git does not list as a worktree, with `not a worktree of this repo`, before the branch read, stackDown and the link removal, with or without `--force` (design.md step 2). Test first: case 8 from design.md "Tests".
+- [ ] 7.3 `docs/daily-use.md` (the `worktree down` bullet): the not-a-worktree refusal.
+- [ ] 7.4 Run `orca-lc gate`; it passes.

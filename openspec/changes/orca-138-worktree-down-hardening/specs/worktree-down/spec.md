@@ -37,10 +37,24 @@ When `stackDown` is configured and exits non-zero, `orca-lc worktree down` SHALL
 - **WHEN** the worktree is locked and `orca-lc worktree down <ticket> --force` runs
 - **THEN** it exits non-zero, prints git's reason and that the worktree is kept, and the worktree and local branch still exist
 
+#### Scenario: Locked worktree in a repo with many worktrees
+
+- **WHEN** the repo lists enough worktrees that `git worktree list --porcelain` passes 4 KB, the worktree is locked, and `orca-lc worktree down <ticket> --force` runs
+- **THEN** it says the worktree is kept, not that the removal was partial
+
 #### Scenario: Partial removal
 
 - **WHEN** `git worktree remove --force` deletes part of the worktree, drops its registration, and exits non-zero
 - **THEN** `down` exits non-zero, does not print `torn down` or `kept`, says the removal was partial with the leftovers in the worktree directory, and names removing the directory and the local branch by hand; the local branch still exists
+
+### Requirement: Down refuses a directory that is not a worktree of this repo
+
+`orca-lc worktree down <ticket>` SHALL exit non-zero without running `stackDown`, removing a link, the workspace, the directory or a branch when the directory at the ticket's worktree path is not listed by `git worktree list` of this repo, with or without `--force`. The message SHALL say the directory is not a worktree of this repo.
+
+#### Scenario: Independent clone at the ticket's path
+
+- **WHEN** an independent clone sits at the ticket's worktree path and `orca-lc worktree down <ticket> --force` runs
+- **THEN** it exits non-zero saying the directory is not a worktree of this repo, does not print `torn down` or advise removing anything by hand, and the directory and its contents are untouched
 
 ### Requirement: Down rejects unknown arguments
 
