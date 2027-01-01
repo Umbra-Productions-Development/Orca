@@ -36,6 +36,6 @@
 
 - [x] 7.1 `tests/peers.test.sh`: notify by name (`abc1-propose`) and by pane id (`p2`) each prompt `abc1-propose` (design.md "Tests" cases 6 and 7).
 - [x] 7.2 `tests/peers.test.sh`: the guard line is the first line that is neither blank nor a comment, and the temp dir comes from `temp_dir`, after rebasing onto `main`.
-- [x] 7.3 `bin/orca-lc` `agents_json`: read each worktree path as the whole rest of its `worktree ` line, so a path with spaces is one root; satisfied by main's read from PR #292, kept through the rebase.
+- [x] 7.3 `bin/orca-lc` `repo_wts`: read each worktree path as the whole rest of its `worktree ` line, so a path with spaces is one root; satisfied by main's read from PR #292, kept through the rebase.
 - [x] 7.4 `bin/orca-lc` `agents_json`: `def root:` reads the global `$wts` instead of taking it as a parameter.
 - [x] 7.5 `tests/peers.test.sh`: a worktree whose path contains a space (`$tmp/ABC-3 wip`, session `abc3-apply`) is listed with dir `ABC-3 wip` (design.md "Tests" case 13); it fails with the old `awk '{print $2}'` read and passes with the whole-line read of 7.3.
