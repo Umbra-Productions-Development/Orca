@@ -36,8 +36,8 @@ assert_eq "$out" "" "non-handoff file: nothing printed"
 [ -f "$r/README" ] || fail "non-handoff file: untouched"
 
 # Only handoffs under the file's own repo's sharedDir are consumed (#209)
-# read_in <file> <cwd>: a Read by another session with that cwd
-read_in() { F=$1 payload PostToolUse "$2" '{tool_input: {file_path: $ENV.F}}' '{session_id: "reader"}' | HERDR_PANE_ID=pane-r bash "$hook"; }
+# read_in <file> <cwd> [session_id]: a Read by another session (reader unless given) with that cwd
+read_in() { F=$1 payload PostToolUse "$2" '{tool_input: {file_path: $ENV.F}}' "{session_id: \"${3:-reader}\"}" | HERDR_PANE_ID=pane-r bash "$hook"; }
 temp_dir n; git init -q "$n"; mkdir -p "$n/docs/handoffs"; echo guide >"$n/docs/handoffs/guide.md"
 out=$(read_in "$n/docs/handoffs/guide.md" "$n")
 assert_eq "$out" "" "non-Orca repo docs/handoffs file: nothing printed"
@@ -79,14 +79,14 @@ git -C "$m" worktree add -q -b wt "$wt"
 if ln -s "$m/.orca" "$wt/.orca" 2>/dev/null && [ -L "$wt/.orca" ]; then
   (cd "$wt" && HERDR_PANE_ID=pane-r CLAUDE_SESSION_ID=reader-wt orca-lc name --set >/dev/null)
   f=$(cd "$m" && HERDR_PANE_ID=pane-w orca-lc handoff write ABC-7 apply)
-  out=$(read_in "$f" "$wt")
+  out=$(read_in "$f" "$wt" reader-wt)
   [ ! -e "$f" ] || fail "worktree reader: handoff consumed"
   a=$(ls "$m"/.orca/handoffs/abc-7/archive/*.md 2>/dev/null | head -1)
   assert_contains "$(sed -n 's/^consumed-by: //p' "$a" 2>/dev/null)" "reader-wt " "worktree reader: consumed-by carries the reader's id"
   # The same handoff named through the worktree's .orca symlink: only physical paths match it to sharedDir
   f=$(cd "$m" && HERDR_PANE_ID=pane-w orca-lc handoff write ABC-8 apply)
   fw="$wt/.orca/handoffs/abc-8/$(basename "$f")"
-  out=$(read_in "$fw" "$wt")
+  out=$(read_in "$fw" "$wt" reader-wt)
   [ ! -e "$f" ] || fail "worktree reader, path through the .orca symlink: handoff consumed"
   a=$(ls "$m"/.orca/handoffs/abc-8/archive/*.md 2>/dev/null | head -1)
   assert_contains "$(sed -n 's/^consumed-by: //p' "$a" 2>/dev/null)" "reader-wt " \
