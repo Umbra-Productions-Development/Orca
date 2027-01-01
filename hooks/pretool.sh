@@ -483,7 +483,8 @@ new_targets() {
 # "<verb>? <args>US<dir>" for each instead, <args> the RS-joined labels of every argument that left them: the
 # argument itself, or for a cd that may not have taken effect CM, then B when only a list ending in a single &
 # made it so (else U), then "cd <operand>" (see gate_push). `bash|sh -c "<cmd>"` is read as
-# a command too, from the dir and candidates it is reached with.
+# a command too, from the dir and candidates it is reached with, and as backgrounded throughout (GT_FB, the
+# top frame's FB) when the bash -c itself is.
 # State, read and moved by git_seg: dir, the resolved dir; CA, the candidates (newline-joined, empty while dir
 # is certain); UA, the labels of the arguments that left them (newline-joined, a newline in one made a space). The scopes are walked twice by _gt_walk, first by _gt_bg (BG,
 # GBG, GNX, which need the end of a list), then by _gt_step. Frames (see _gt_walk) also hold FC, a group's
@@ -492,7 +493,7 @@ new_targets() {
 # TV_<NAME> values a statement after && set at that level, unknown once the chain ends (_tv_set).
 git_targets() {
   local verbs=$1 dir=${2:-$cwd} seg=() n=${#S_W[@]} CA=${CA:-} UA=${UA:-} lv=0 fid=0 NB NC HC CTX \
-    FT=(T) FG=("") FC=(C) FB=(0) FI=(0) SD=() SC=() SU=() PD=("") PA=("") PT=("") LP=("") BG=() GBG=() GNX=() PBG=() \
+    FT=(T) FG=("") FC=(C) FB=("${GT_FB:-0}") FI=(0) SD=() SC=() SU=() PD=("") PA=("") PT=("") LP=("") BG=() GBG=() GNX=() PBG=() \
     TV_HOME=${TV_HOME:+u} TV_PWD=${TV_PWD:+u} TV_CDPATH=${TV_CDPATH:+u} TV_GIT_DIR=${TV_GIT_DIR:+u} \
     TV_GIT_WORK_TREE=${TV_GIT_WORK_TREE:+u}
   _gt_walk _gt_bg
@@ -627,6 +628,8 @@ git_seg() {
       # a tracked value the inner shell gets from a prefix is not read there
       local TV_HOME=$TV_HOME TV_CDPATH=$TV_CDPATH TV_GIT_DIR=$TV_GIT_DIR TV_GIT_WORK_TREE=$TV_GIT_WORK_TREE
       while IFS= read -r w; do [ -z "$w" ] || printf -v "TV_${w%%=*}" u; done <<<"$pfx"
+      # a backgrounded bash -c runs its whole command in the background: its reading starts backgrounded (GT_FB)
+      local GT_FB=0; [ "$ctx" != B ] || GT_FB=1
       local S_W S_P S_R S_H S_HEAD S_O S_AMB=0; _treset; tokenize "${seg[j+2]:-}"; new_targets "$verbs" "${seg[j+2]:-}" "$dir"
       return;;
     git) ;; *) return;;

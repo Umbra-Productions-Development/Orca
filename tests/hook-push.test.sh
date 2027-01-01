@@ -252,6 +252,15 @@ for c in "(cd $plain/p && git push) &" "x && (cd $plain/p && git push) &" "( (cd
   assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
 done
 assert_eq "$(hook "$r" "(cd $plain/p && git push)")" 0 "(cd <plain> && git push) without the &, from a stale cwd"
+# the same for a bash -c the gate reads, backgrounded itself or inside a backgrounded list (#204, round 6)
+for c in "bash -c 'cd $plain/p && git push' &" "sh -c 'cd $plain/p; git push' &" "(bash -c 'cd $plain/p && git push') &" \
+  "bash -c 'bash -c \"cd $plain/p && git push\"' &"; do
+  assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
+done
+assert_eq "$(hook "$r" "bash -c 'cd $plain/p && git push'")" 0 "bash -c 'cd <plain> && git push' without the &, from a stale cwd"
+o=$(hook_json Bash "$r" "bash -c 'cd $plain/p && git push' &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "'cd $plain/p' may not have taken effect: its list ends with a single '&'" "a cd in a backgrounded bash -c is named as backgrounded"
+assert_contains "$o" "run the push without the '&'" "the block for a backgrounded bash -c names running the push without &"
 o=$(hook_json Bash "$r" "(cd $plain/p && git push) &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
 assert_contains "$o" "'cd $plain/p' may not have taken effect: its list ends with a single '&'" "a cd in a backgrounded ( ) is named as backgrounded"
 assert_contains "$o" "run the push without the '&'" "the block for a backgrounded ( ) names running the push without &"
