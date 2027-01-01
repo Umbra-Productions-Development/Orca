@@ -571,10 +571,12 @@ stack_run() { local t="$1" dir="$2" c; c=$(cfg ".$3"); [ -n "$c" ] || return 0
 # or partial. Removal failed when git says so or the directory outlived it (herdr's worktree remove is
 # silent). git can fail after dropping the registration (a file it cannot delete): that is partial, and
 # a rerun then refuses the directory. $2 is built from main_root, the path form `worktree list` prints.
-wt_remove() { local main="$1" dir="$2" st=0
+# The list is captured before grep reads it: `git worktree list | grep -q` dies of SIGPIPE under pipefail
+# once the list passes the pipe buffer. A failed list is kept, the answer that points to a rerun.
+wt_remove() { local main="$1" dir="$2" st=0 list
   [ -d "$dir" ] && { git -C "$main" worktree remove --force "$dir" >&2 || st=$?; }
   if [ $st = 0 ] && [ ! -d "$dir" ]; then echo removed
-  elif git -C "$main" worktree list --porcelain | grep -qxF "worktree $dir"; then echo kept
+  elif ! list=$(git -C "$main" worktree list --porcelain) || grep -qxF "worktree $dir" <<<"$list"; then echo kept
   else echo partial; fi; }
 # Untracked local config the main checkout owns; a worktree points at it instead of holding a copy,
 # so editing it once in the main checkout reaches every worktree.

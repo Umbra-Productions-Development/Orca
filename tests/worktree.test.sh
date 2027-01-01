@@ -138,6 +138,17 @@ assert_not_contains "$out" "torn down"
 [ -d "$d/K-1" ] || fail "locked worktree gone after down"
 git -C "$r" show-ref -q --verify refs/heads/k-1/work || fail "branch deleted though the worktree was kept"
 
+# The same lock in a repo with many worktrees: `git worktree list --porcelain` runs well past 4 KB, where
+# `| grep -q` exits on its match and git dies of SIGPIPE, so a pipefail read of the list fails though the
+# worktree is still registered. down must still say kept, not partial. K-1 comes first so its line is early.
+r=$(new_repo "$cfg"); d=$(dirname "$r")
+(cd "$r" && orca-lc worktree up K-1 >/dev/null 2>&1); git -C "$r" worktree lock "$d/K-1"
+for i in $(seq 200); do git -C "$r" worktree add -q --detach "$d/many-$i" >/dev/null 2>&1; done
+[ "$(git -C "$r" worktree list --porcelain | wc -c)" -gt 8192 ] || fail "worktree list not past 8 KB"
+out=$(cd "$r" && orca-lc worktree down K-1 --force 2>&1); assert_status $? 1 "down of a locked worktree among many: $out"
+assert_contains "$out" "kept"; assert_not_contains "$out" "partial"
+[ -d "$d/K-1" ] || fail "locked worktree among many gone after down"
+
 # A partial removal: git deletes what it can, drops the registration and fails (a file it cannot unlink in a
 # read-only directory). A rerun cannot work, so down says the leftovers are cleaned by hand, not "kept".
 if [ "$(id -u)" = 0 ]; then echo "  SKIP: root ignores the read-only directory; partial removal asserts skipped"
