@@ -562,9 +562,11 @@ _gt_chain() { [ -n "${PD[lv]}" ] || return 0; _sadd CA "${PD[lv]}"$'\n'"$dir"; [
 # backgrounded, after ||), A (after &&: certain while its && chain lasts) or C (certain).
 _gt_ctx() { if [ "$1" = '|' ] || [ "$2" = '|' ] || [ "$3" = 1 ] || [ "$1" = o ]; then CTX=U
   elif [ "$1" = a ]; then CTX=A; else CTX=C; fi; }
+# _sin <var> <line>: status 0 when <line> is in the newline-joined set <var>.
+_sin() { [[ $'\n'${!1}$'\n' == *$'\n'"$2"$'\n'* ]]; }
 # _sadd <var> <lines>: each non-empty line not already in the newline-joined set <var>, added to it.
 _sadd() { local x v=${!1}
-  while IFS= read -r x; do [ -n "$x" ] || continue; [[ $'\n'$v$'\n' == *$'\n'"$x"$'\n'* ]] || v+=${v:+$'\n'}$x; done <<<"$2"
+  while IFS= read -r x; do [ -n "$x" ] && ! _sin v "$x" && v+=${v:+$'\n'}$x; done <<<"$2"
   printf -v "$1" %s "$v"; }
 # _gt_cd <dir> <arg>: a cd to <dir>, as the command's place (ctx, alv) says: uncertain, it adds both dirs to
 # the candidates; otherwise it is judged against <dir> only, and each && level in alv keeps the state before it.
@@ -706,9 +708,12 @@ gate_push() {
   done < <(sed -n 's/^push //p' <<<"$1")
   while IFS= read -r t; do
     r=${t##*"$US"} t=${t%"$US"*}
-    [[ $'\n'$k$'\n' != *$'\n'"$r"$'\n'* ]] || continue; k+=$'\n'$r
-    [ -n "$(orca_root "$r")" ] && ! (cd "$r" && orca-lc gate-fresh) >/dev/null 2>&1 || continue
-    [[ $'\n'$a$'\n' == *$'\n'"$t"$'\n'* ]] || a+=${a:+$'\n'}$t
+    # each dir once; only a stale Orca repo counts
+    _sin k "$r" && continue
+    _sadd k "$r"
+    [ -n "$(orca_root "$r")" ] || continue
+    if (cd "$r" && orca-lc gate-fresh) >/dev/null 2>&1; then continue; fi
+    _sadd a "$t"
     n=$((n+1)); [ "$n" -gt 10 ] || l+=$'\n'$r
   done < <(sed -n 's/^push? //p' <<<"$1")
   [ "$n" = 0 ] && return
