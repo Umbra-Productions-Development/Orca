@@ -206,6 +206,7 @@ assert_eq "$(hook "$d" 'cd "$X"; cd stale; git push')" 2 "a relative cd after an
 assert_eq "$(hook "$d" 'git -C "$X" -C stale push')" 2 "a relative -C after an unresolvable one reaches <cwd>/<dir>"
 assert_eq "$(hook "$plain" "HOME='$d/stale'; cd \"\$HOME\" && git push")" 2 "HOME=<stale>; cd \"\$HOME\" from a non-Orca cwd"
 assert_eq "$(hook "$r" 'HOME=/tmp cd "$HOME" && git push')" 2 "a HOME= prefix leaves \$HOME unread"
+assert_eq "$(hook "$r" "HOME='$plain/p' bash -c 'cd \"\$HOME\" && git push'")" 2 "a HOME= prefix on bash -c leaves \$HOME unread inside"
 # a HOME= or GIT_DIR= statement after && holds for the rest of its chain, and is unknown once it ends
 assert_eq "$(hook "$plain" "true && HOME='$d/stale' && cd \"\$HOME\" && git push")" 2 "true && HOME=<stale> && cd \"\$HOME\" from a non-Orca cwd"
 assert_eq "$(hook "$plain" "true && GIT_DIR='$d/stale/.git' && git push")" 2 "true && GIT_DIR=<stale>/.git from a non-Orca cwd"
