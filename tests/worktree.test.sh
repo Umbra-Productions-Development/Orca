@@ -163,6 +163,20 @@ else
   git -C "$r" show-ref -q --verify refs/heads/p-1/work || fail "branch deleted after a partial removal"
 fi
 
+# down refuses a directory at the ticket's path that is not a worktree of this repo (an independent clone),
+# with --force too, before stackDown and before any link in it is removed.
+nwcfg='{"project":"p","gate":"true","stackDown":"echo down-ran","linkPaths":["shared.local"]}'
+r=$(new_repo "$nwcfg"); d=$(dirname "$r"); echo shared > "$r/shared.local"
+git clone -q "$r" "$d/N-1"; echo mine > "$d/N-1/mine"
+nlinks=1; ln -s "$r/shared.local" "$d/N-1/shared.local" 2>/dev/null && [ -L "$d/N-1/shared.local" ] || nlinks=0
+out=$(cd "$r" && orca-lc worktree down N-1 --force 2>&1); assert_status $? 1 "down of an independent clone: $out"
+assert_contains "$out" "not a worktree of this repo"
+assert_not_contains "$out" "by hand"; assert_not_contains "$out" "torn down"; assert_not_contains "$out" "down-ran"
+[ -f "$d/N-1/mine" ] && [ -d "$d/N-1/.git" ] || fail "down touched the independent clone: $out"
+[ -e "$d/N-1/.orca" ] || fail "down removed the clone's .orca: $out"
+[ $nlinks = 0 ] || [ -L "$d/N-1/shared.local" ] || fail "down removed a link in the independent clone: $out"
+[ "$(git -C "$d/N-1" branch --show-current)" = "$(git -C "$r" branch --show-current)" ] || fail "down changed the clone's branch"
+
 # down stops when stackDown fails (#197), before removing anything; --ignore-stack-failure tears down anyway
 # new_repo commits .orca, a real directory down never unlinks, so a linkPaths entry is the link that shows
 # whether down dropped links before stackDown.

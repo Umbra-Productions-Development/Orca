@@ -658,6 +658,12 @@ cmd_worktree() {
         *) usage "worktree down <ticket> [--force] [--ignore-stack-failure]";;
       esac; case "$flags " in *" $a "*) ;; *) flags+=" $a";; esac; done
       local dir; dir=$(wt_dir "$t"); [ -d "$dir" ] || die "no worktree at $dir"
+      # A directory git does not list (an independent clone, a partial removal's leftovers) is not ours to
+      # tear down: its own branch, links and stack are not this ticket's. The list is captured before grep
+      # reads it (see wt_remove); a failed list dies with git's error above.
+      local main; main=$(main_root) || die "not in a repo"; local list
+      list=$(git -C "$main" worktree list --porcelain) || die "git worktree list failed; nothing removed"
+      grep -qxF "worktree $dir" <<<"$list" || die "$dir is not a worktree of this repo; nothing removed"
       local branch; branch=$(git -C "$dir" branch --show-current)
       # gh pr list --head "" applies no filter, so a detached HEAD would pass the merged-PR check below.
       [ -n "$branch" ] || [ $force = 1 ] || die "worktree $dir is on a detached HEAD (rebase or bisect in progress?); finish it or pass --force to tear down anyway"
@@ -675,7 +681,6 @@ cmd_worktree() {
       [ -L "$dir/.orca" ] && rm -f "$dir/.orca"
       while IFS= read -r p; do [ -L "$dir/$p" ] && rm -f "$dir/$p"; done < <(cfg_list linkPaths)
       if inherdr; then local ws; ws=$(wt_ws "$dir"); [ -n "$ws" ] && herdr worktree remove --workspace "$ws" --force >/dev/null 2>&1; fi
-      local main; main=$(main_root)
       local hint=""; inherdr && hint="
   (orca-lc worktree up $t reopens its workspace)"
       case $(wt_remove "$main" "$dir") in
