@@ -246,6 +246,12 @@ o=$(hook_json Bash "$r" 'false && cd -P /tmp; git push' | bash "$ORCA_SRC/hooks/
 assert_contains "$o" "'cd /tmp' may not have taken effect" "an uncertain cd is named by its target, not its option"
 assert_not_contains "$o" "cannot resolve" "an uncertain cd that resolved is not called unresolvable"
 assert_not_contains "$o" "'-P'" "an uncertain cd's option is not named as its target"
+# a block names every cause, in the order unresolvable, uncertain, backgrounded, with the ways out for each
+o=$(hook_json Bash "$r" "false && cd /tmp; cd $plain/p && git push &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "'cd /tmp' may not have taken effect; 'cd $plain/p' may not have taken effect: its list ends with a single '&'" "an uncertain and a backgrounded cd are both named, in order"
+assert_contains "$o" "name the directory literally, or run the push without the '&'" "the block gives the ways out for both"
+o=$(hook_json Bash "$r" "cd \"\$X\"; cd $plain/p && git push &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
+assert_contains "$o" "cannot resolve '\$X'; 'cd $plain/p' may not have taken effect: its list ends" "an unresolvable argument and a backgrounded cd are both named, in order"
 
 assert_eq "$(hook "$plain" "(cd $d/stale); git push")" 2 "(cd <stale>); git push stays refused, as on main"
 for c in 'cd /tmp && git push' 'true && cd /tmp && git push' 'false || true && cd /tmp && git push' 'cd "$X"; cd /tmp; git push'; do

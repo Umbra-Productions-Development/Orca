@@ -480,15 +480,15 @@ new_targets() {
 # the one after it as candidates: one in a pipeline, in a list a single & ends, right after ||, or after &&
 # once its && chain has ended. -C stacks on the dir; --git-dir names the repo, whose worktree is printed
 # (--work-tree, else a linked worktree's, else the .git's parent). With candidates, a target prints
-# "<verb>? <arg>US<dir>" for each instead, <arg> the argument that left them, or for a cd that may not have
-# taken effect CM, then B when only a list ending in a single & made it so (else U), then "cd <operand>"
-# (see gate_push). `bash|sh -c "<cmd>"` is read as
+# "<verb>? <args>US<dir>" for each instead, <args> the RS-joined labels of every argument that left them: the
+# argument itself, or for a cd that may not have taken effect CM, then B when only a list ending in a single &
+# made it so (else U), then "cd <operand>" (see gate_push). `bash|sh -c "<cmd>"` is read as
 # a command too, from the dir and candidates it is reached with.
 # State, read and moved by git_seg: dir, the resolved dir; CA, the candidates (newline-joined, empty while dir
-# is certain); UA, the argument that left them. The scopes are walked twice by _gt_walk, first by _gt_bg (BG,
+# is certain); UA, the labels of the arguments that left them (newline-joined, a newline in one made a space). The scopes are walked twice by _gt_walk, first by _gt_bg (BG,
 # GBG, GNX, which need the end of a list), then by _gt_step. Frames (see _gt_walk) also hold FC, a group's
 # place in its parent's list (_gt_ctx); FI an id; SD/SC/SU the state a subshell restores at its ); PD/PA the
-# dirs and argument a cd after && left at that level, added to CA when the level's && chain ends; PT the
+# dirs and labels a cd after && left at that level, added to CA when the level's && chain ends; PT the
 # TV_<NAME> values a statement after && set at that level, unknown once the chain ends (_tv_set).
 git_targets() {
   local verbs=$1 dir=${2:-$cwd} seg=() n=${#S_W[@]} CA=${CA:-} UA=${UA:-} lv=0 fid=0 NB NC HC CTX \
@@ -564,7 +564,7 @@ _gt_hasp() { local x; for ((x=lv; x>0; x--)); do [ "${FT[x]}" = P ] && return 0;
 _gt_chain() { local x t
   while IFS= read -r x; do [ -n "$x" ] || continue; t=${x%%"$US"*}; [ "${!t}" != "${x#*"$US"}" ] || printf -v "$t" u
   done <<<"${PT[lv]}"; PT[lv]=""
-  [ -n "${PD[lv]}" ] || return 0; _sadd CA "${PD[lv]}"$'\n'"$dir"; [ -n "$UA" ] || UA=${PA[lv]}; PD[lv]="" PA[lv]=""; }
+  [ -n "${PD[lv]}" ] || return 0; _sadd CA "${PD[lv]}"$'\n'"$dir"; _sadd UA "${PA[lv]}"; PD[lv]="" PA[lv]=""; }
 # _gt_ctx <before> <after> <bg>: CTX for a command whose list operator before it is <before> (empty when it is
 # first in its list), after it <after>, in a list a single & ends when <bg> is 1: U (uncertain: a pipeline,
 # after ||), B (uncertain: backgrounded only), A (after &&: certain while its && chain lasts) or C (certain).
@@ -580,10 +580,11 @@ _sadd() { local x v=${!1}
 # dirs to the candidates; otherwise it is judged against <dir> only, and each && level in alv keeps the state
 # before it.
 _gt_cd() { local x s
-  if [ "$ctx" = U ] || [ "$ctx" = B ]; then _sadd CA "$dir"$'\n'"$1"; [ -n "$UA" ] || UA=$2
+  if [ "$ctx" = U ] || [ "$ctx" = B ]; then _sadd CA "$dir"$'\n'"$1"; _sadd UA "${2//$'\n'/ }"
   else
     # through the scalar s: bash 3.2's printf -v cannot set an array element
-    for x in $alv; do s=${PD[x]}; _sadd s "$dir${CA:+$'\n'$CA}"; PD[x]=$s; [ -n "${PA[x]}" ] || PA[x]=${UA:-$2}; done; CA="" UA=""; fi
+    for x in $alv; do s=${PD[x]}; _sadd s "$dir${CA:+$'\n'$CA}"; PD[x]=$s
+      s=${PA[x]}; _sadd s "$UA"$'\n'"${2//$'\n'/ }"; PA[x]=$s; done; CA="" UA=""; fi
   dir=$1; }
 # One segment of git_targets: reads and moves the caller's state, prints the target lines for git <verb>.
 git_seg() {
@@ -646,12 +647,12 @@ git_seg() {
   elif [ "$gu" = 1 ]; then d=""
   elif [ -n "$gd" ]; then _gdwt "$gd"; d=$GW; fi
   if [ -z "$dc" ] && [ -n "$d" ]; then echo "$v $d"; return; fi
-  _sadd dc "$d"; da=${da//$'\n'/ }
+  _sadd dc "$d"; da=${da//$'\n'/$RS}
   while IFS= read -r x; do printf '%s? %s%s%s\n' "$v" "$da" "$US" "$x"; done <<<"$dc"
 }
 # _gt_t <kind> <arg>: read_target over one git option's value from git_seg's d and dc. Status 1 when it cannot
 # be resolved: dc then takes d, the payload cwd and the dirs it names (a --git-dir's as their worktrees), da
-# the argument.
+# the argument's label.
 _gt_t() { local x; read_target "$1" "$d" "$dc" "$2"; [ -z "$RT_DIR" ] || return 0
   _gt_unres dc da "$d" "$RT_UNRES"
   while IFS= read -r x; do [ -n "$x" ] || continue; [ "$1" = gitdir ] && { _gdwt "${x%/}"; x=$GW; }; _sadd dc "$x"; done <<<"$RT_ADD"
@@ -663,8 +664,8 @@ _gt_env() { local x
     _rt_val "$1"; case $? in 0) x=$RV;; 1) _gt_unres dc da "$d" "$1"; return 1;; *) return 2;; esac; fi
   _gt_t "$2" "$x"; }
 # _gt_unres <cands var> <arg var> <dir> <arg>: a target that cannot be resolved from <dir>: <dir> and the payload
-# cwd join the candidates, and <arg> becomes the argument that left them.
-_gt_unres() { _sadd "$1" "$3"$'\n'"$cwd"; printf -v "$2" %s "$4"; }
+# cwd join the candidates, and <arg> joins the labels of the arguments that left them.
+_gt_unres() { _sadd "$1" "$3"$'\n'"$cwd"; _sadd "$2" "${4//$'\n'/ }"; }
 # _gdwt <git dir>: GW, the worktree a --git-dir names: a linked worktree's, else the .git's parent.
 _gdwt() { if [ -f "$1/gitdir" ]; then GW=$(dirname "$(cat "$1/gitdir")"); else GW=${1%/.git}; fi; }
 # _pv <NAME>: PV, the value of the last NAME= line in git_seg's pfx; empty when none.
@@ -733,7 +734,7 @@ gate_push() {
     _sadd k "$r"
     [ -n "$(orca_root "$r")" ] || continue
     if (cd "$r" && orca-lc gate-fresh) >/dev/null 2>&1; then continue; fi
-    _sadd a "$t"
+    _sadd a "${t//$RS/$'\n'}"
     n=$((n+1)); [ "$n" -gt 10 ] || l+=$'\n'$r
   done < <(sed -n 's/^push? //p' <<<"$1")
   [ "$n" = 0 ] && return
