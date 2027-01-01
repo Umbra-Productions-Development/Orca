@@ -85,6 +85,30 @@ The hook SHALL skip the `cd` options `-L`, `-P`, `-e`, `-@` and `--` and read th
 - **AND** only the parent bash would enter has a stale gate
 - **THEN** `cd link/.. && git push` and `cd -P link/.. && git push` are each refused when bash would enter the stale repository, and allowed otherwise
 
+### Requirement: A cd that may not have taken effect keeps the earlier dir as a candidate
+
+The hook SHALL end a `cd` made inside `( … )` at the matching `)`. It SHALL read a `cd` inside `{ … }` as carrying on after the group. A `cd` in a pipeline, ended by a single `&`, after `||`, or after `&&` once its list has ended SHALL leave both the dir before it and the dir after it as candidates for later segments. A `cd` that is first in its list, or in the same `&&` chain as the push, SHALL be judged against its target only.
+
+#### Scenario: A cd that may not have run
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `(cd /tmp); git push`, `cd /tmp | true; git push`, `cd /tmp & git push`, `true || cd /tmp; git push`, `false && cd /tmp; git push` or `[ -d /nope ] && cd /tmp; git push`
+- **THEN** the hook exits 2
+
+#### Scenario: A cd inside a group
+- **WHEN** the payload cwd is a plain directory
+- **AND** the command is `{ cd <stale orca repo>; }; git push`
+- **THEN** the hook exits 2
+
+#### Scenario: A subshell cd main already gates
+- **WHEN** the payload cwd is a plain directory
+- **AND** the command is `(cd <stale orca repo>); git push`
+- **THEN** the hook exits 2, as on main
+
+#### Scenario: A cd in the same && chain
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `cd /tmp && git push` or `true && cd /tmp && git push`
+- **THEN** the hook exits 0
+
 ### Requirement: A missing payload cwd still gates absolute push targets
 
 For a Bash tool call whose payload cwd does not exist, the hook SHALL NOT exit before the push check. It SHALL judge absolute push targets.

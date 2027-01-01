@@ -9,7 +9,10 @@ Established facts (main at f652654):
 - The new reading: `git_targets`/`git_seg` (:391-424) carry `dir` across segments. A `cd` moves it (`cd -` leaves it unchanged), and `-C`, `--git-dir` and `--work-tree` go through `absdir`. Leading words matching `PFX` (:173: `NAME=value`, `env`, `command`, `exec`, `time`, `nohup`) are skipped, so `GIT_DIR=x git push` is read as a plain `git push`.
 - Main's reading: `main_targets`/`main_seg` (:435-496) is a verbatim copy of origin/main's, and it uses the same `absdir`. Push detection is the union of both readings (PR #144).
 - `gate_push` (:458) skips a target whose `orca_root` is empty and blocks on the first stale one.
-- `tokenize` (:174) records no subshell or group depth: `(` and `)` end a segment, and `{` is read as a command word.
+- `tokenize` (:174) records no subshell or group depth: `(` and `)` end a segment, and `{` is read as a command word. Both readings carry a cd past a `)`, a `|`, a single `&` and a `||`.
+  - So from a stale Orca cwd, `(cd /tmp); git push`, `cd /tmp | true; git push`, `cd /tmp & git push`, `true || cd /tmp; git push`, `false && cd /tmp; git push` and `[ -d /nope ] && cd /tmp; git push` are all allowed (rc=0).
+  - From a non-Orca cwd, `{ cd <orca>; }; git push` is allowed, because the cd is never read.
+  - From a non-Orca cwd, main's carry-over does refuse `(cd <stale orca>); git push` (rc=2, measured by orca-session).
 - The reproductions in proposal.md all get rc=0 on a stale gate where a plain `git push` gets rc=2. Run as the hook is, with a Bash payload, in the ORCA-204 worktree.
 - `git -C`, `--git-dir` and `--work-tree` go through `chdir()`/`realpath`, so git reads `..` physically. bash's `cd` reads `..` logically unless `-P` is given.
 
@@ -39,7 +42,7 @@ In order:
 - **`HOME=` / `PWD=`**: a plain literal assignment as its own statement (`HOME=/x;`, `export HOME=/x;`) sets the value for later words. The target is unresolvable when:
   - the value holds `$` or a backtick
   - the assignment is a prefix (`HOME=/x cd "$HOME"`: bash expands the old value). A bare `HOME=/x cd` goes to `/x`.
-  - the assignment is inside a subshell, a group, or a `bash -c` level other than the one being read (see Open questions, round 2)
+  - the assignment is inside a subshell, a group, or a `bash -c` level other than the one being read (the depth from "Whether a cd took effect")
   
   A `cd` resets the tracked `PWD` to the new dir, as bash does.
 - **`CDPATH=`**: set by a `CDPATH=`/`export CDPATH=` statement earlier in the command. It makes a later relative `cd` unresolvable (rule 3).
@@ -80,6 +83,20 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - A relative target from the missing cwd is unresolvable with no existing candidate, so it is allowed: git itself fails in a cwd that does not exist.
 - Every other tool keeps `exit 0`.
 
+### Whether a cd took effect (new reading)
+
+- **Depth in `tokenize`**: `tokenize` records, for each segment, the `( )` depth at its start and whether it is piped or backgrounded. This goes in a new array (e.g. `S_D`), beside `S_P`. Only the new reading uses it. `{` and `}` in command position are read as group delimiters, not command words.
+- **Subshell**: a cd inside `( … )` moves the dir only until the matching `)`. After it, the resolved dir and the candidate set are exactly what they were before the `(`.
+  - In the union, main's reading still carries that cd past the `)`, as it does on main. So `(cd <stale orca>); git push` from a non-Orca cwd stays refused by `main_union`.
+- **Group**: a cd inside `{ … }` carries on after the `}`, as in bash, unless the group itself is piped or backgrounded. In that case it is uncertain.
+- **Uncertain cd**: later segments carry **both** dirs, the one before the cd and the one after it, as candidates. The candidate rule then refuses if any of them is a stale Orca repo. A cd is uncertain when:
+  - it sits in a pipeline, fed by or feeding a `|`
+  - it ends with a single `&`
+  - it follows `||`, or an `&&` after a `||`, in its list
+  - it follows `&&` and its list has ended at `;` or a newline. Inside the same `&&` chain the cd is certain: `x && cd /a && git push` is judged against `/a` only.
+- **First command**: a cd that is the first command of its list is certain, so `cd /x && git push` and `cd /x; git push` are judged against `/x` only.
+- **HOME/PWD assignments** (round 1, Q3) use the same depth: an assignment made at a depth, group or `bash -c` level other than the one the target is read at is unresolvable.
+
 ### Unchanged
 
 `absdir`, `main_seg`, `main_targets` and `main_union` stay byte-for-byte as on main. So does the `gate_push` call over `main_union push` that runs first. Everything main refuses is still refused.
@@ -107,7 +124,14 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - from the stale cwd: `cd <abs plain> && git push`
 - `cd "$HOME/<plain under HOME>" && git push`, with `$HOME` expanded
 
-The cases for round 2's answers are added once those answers land.
+**cd that may not have taken effect (round 2):**
+- refused, from the stale cwd:
+  - `(cd /tmp); git push`, `cd /tmp | true; git push`, `cd /tmp & git push`
+  - `true || cd /tmp; git push`, `false && cd /tmp; git push`, `[ -d /nope ] && cd /tmp; git push`
+- refused, from a non-Orca cwd with a stale target:
+  - `{ cd <stale>; }; git push`
+  - `(cd <stale>); git push`: main already refuses it, and it must stay refused
+- allowed, from the stale cwd: `cd /tmp && git push`, `true && cd /tmp && git push`
 
 ## Decisions
 
@@ -128,9 +152,17 @@ The cases for round 2's answers are added once those answers land.
 - Out of this change: `pushd` and wrappers (one follow-up), general assignment tracking (`R=/abs` is unresolvable; only HOME/PWD are tracked), and Edit/Write with a missing cwd (a second follow-up). Both follow-ups are reported to orca-session, not filed by propose — decided by: user (round 1, Q10).
 - Tests: refused cases for every form found and for the additions, plus the allowed cases listed in Tests — decided by: user (round 1, Q11).
 
-## Open questions (round 2, sent 2027-01-01)
-
-Q12-16 in `.orca/grilling/orca-204-round2.md` are waiting for the user's answers: a `cd` in a subshell, pipeline, background, or after `||`, which is also fail-open on main; `{ … }` groups; and per-segment depth in `tokenize`, which Q3's subshell rule needs too. Apply does not start until they are folded in.
+- A cd whose effect bash does not carry into later segments (subshell, pipeline, background, after `||`) is fixed in this change, in the new reading's `git_seg` and the helper; `main_seg` stays verbatim — decided by: user (round 2, Q12).
+- The cd rule:
+  - A cd inside `( … )` moves the dir only until the `)`.
+  - A cd in a pipeline, ended by a single `&`, after `||` (or `&&` after a `||`), or after `&&` once its list ends at `;` or a newline, is uncertain; later segments carry both dirs as candidates.
+  - A cd that is certain is judged against its target only: the first command of a list, or a cd inside the same `&&` chain as the push (`x && cd /a && git push`).
+  
+  — decided by: user (round 2, Q13, changed from the recommendation to add the `&&` case).
+- `{` and `}` are group delimiters, not command words. A cd inside a group carries on after it, unless the group is piped or backgrounded, in which case it is uncertain — decided by: user (round 2, Q14).
+- `tokenize` records, per segment, the `( )` depth at its start and whether it is piped or backgrounded, in a new array only the new reading uses. Round 1 Q3's "assignment inside a subshell/group" uses the same depth — decided by: user (round 2, Q15).
+- Tests for round 2 are the refused and allowed cases listed under "cd that may not have taken effect". `(cd <orca>); git push` from a non-Orca cwd is asserted refused, not allowed, because main already refuses it — decided by: user (round 2, Q16, changed from the recommendation: corrected case, plus the `&&` cases).
+- Follow-ups filed by the orchestrator: #380 (wrappers and `pushd`, pushes the hook does not see as git) and #381 (Edit/Write with a missing payload cwd) — decided by: user (round 1, Q1-D, Q5, Q10).
 
 ## Risks
 
