@@ -134,7 +134,7 @@ Open Claude Code in the worktree. The SessionStart hook prints the session's con
 | `sharedDir` | Absolute path to the main checkout's `.orca`, shared by every worktree |
 | `baseBranch` | Branch new worktrees start from |
 | `gate` | Command that must pass before a push |
-| `leakCheck` | `true`: the gate also runs `orca-lc leak-check` on commits no remote has, and a hit fails it; `discover`, `role start` and `inbox send` refuse denylisted text, and pretool blocks such writes into the shared handoffs and discoveries, and any write there it could not scan (a stale install: re-run `install.sh`). Default off |
+| `leakCheck` | `true`: the gate also runs `orca-lc leak-check` on commits no remote has, and a hit fails it; `discover`, `role start`, `inbox send` and a `notify` that queues refuse denylisted text, and pretool blocks such writes into the shared handoffs and discoveries, and any write there it could not scan (a stale install: re-run `install.sh`). Default off |
 | `gateTimeoutMin` | Minutes before a hung gate is stopped (`ORCA_GATE_TIMEOUT`, exit 124). Fractions allowed. Default `30`; `0` or less sets no limit. Needs `timeout` or `gtimeout` on PATH; without either the limit is not enforced |
 | `testCommand` | Test runner `test-affected` calls with the affected files |
 | `testGlob` | Regex for test file paths, guarded by the test lock. Matched against the edited file's absolute physical path (links resolved), so anchor it to a directory such as `[/\\]tests[/\\]`, not to the repo root (`^tests/` never matches) |
@@ -163,6 +163,7 @@ Open Claude Code in the worktree. The SessionStart hook prints the session's con
 | `handoffArchiveDays` | Days before consumed handoffs are archived |
 | `minFreeMemMb` | Available memory, in MB, under which `role start` refuses to open a new session; reuse and `--replace` skip it, and so does any system without `/proc/meminfo` (macOS). Default `3000` |
 | `roleStartTimeoutMs` | How long, in ms, `role start` lets `herdr agent start` wait for a new session to reach its prompt. Default `60000`, capped at herdr's `300000` |
+| `notifyQueueTimeoutMin` | Minutes a `notify` queued while the user was typing waits for the input box to clear before its deliverer gives up, leaving it for the recipient's next `orca-lc inbox read` (run at session start). Whole minutes. Default `60`; `0` sets no limit |
 
 Check entries (`reviewPasses`, `applyChecks`, `reviewChecks`): a skill name, an agent name, or `{"do": "<instruction>"}`. Any object entry may add `"when": "<regex>"` to run only when a path matches: a review path (the diff's paths minus `reviewExcludes`) for `reviewPasses` and `reviewChecks`, any path in the diff for `applyChecks`.
 
