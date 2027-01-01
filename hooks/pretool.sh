@@ -484,7 +484,9 @@ new_targets() {
 # ); PD/PA the dirs and argument a cd after && left at that level, added to CA when the level's && chain ends.
 git_targets() {
   local verbs=$1 dir=${2:-$cwd} k seg=() n=${#S_W[@]} CA=${CA:-} UA=${UA:-} lv=0 fid=0 NB NC HC CTX \
-    FT=(T) FC=(C) FI=(0) SD=() SC=() SU=() PD=("") PA=("") BG=() GBG=() GNX=()
+    FT=(T) FC=(C) FI=(0) SD=() SC=() SU=() PD=("") PA=("") BG=() GBG=() GNX=() \
+    TV_HOME=${TV_HOME:+u} TV_PWD=${TV_PWD:+u} TV_CDPATH=${TV_CDPATH:+u} TV_GIT_DIR=${TV_GIT_DIR:+u} \
+    TV_GIT_WORK_TREE=${TV_GIT_WORK_TREE:+u}
   _gt_scan
   for ((k=0; k<n; k++)); do _gt_ops "${S_O[k]:-}"; _split "${S_W[k]}"; git_seg; done
 }
@@ -564,36 +566,84 @@ git_seg() {
   ctx=$CTX; [ "$ctx" = A ] && alv=$lv
   for ((x=lv; x>0; x--)); do [ "${FT[x]}" = P ] && break
     case ${FC[x]} in U) ctx=U;; A) alv+=" $((x-1))"; [ "$ctx" = C ] && ctx=A;; esac; done
-  while [ $j -lt ${#seg[@]} ] && [[ "${seg[j]}" =~ $PFX ]]; do j=$((j+1)); done
+  # NAME= words before the command: the tracked ones a prefix sets (pfx, as NAME=value lines)
+  local pfx="" w ph=0 nw=0
+  while [ $j -lt ${#seg[@]} ] && [[ "${seg[j]}" =~ $PFX ]]; do w=${seg[j]}
+    case $w in HOME=*|CDPATH=*|GIT_DIR=*|GIT_WORK_TREE=*) pfx+=$w$'\n';; esac
+    case $w in HOME=*) ph=1;; *=*) ;; *) nw=1;; esac
+    j=$((j+1)); done
+  # a statement made of assignments alone, or export's, sets them for the words after it
+  if [ $j -ge ${#seg[@]} ] && [ "$nw" = 0 ]; then _tv_set "${seg[@]:NC+NB}"; return; fi
   case "${seg[j]:-}" in
-    cd) a=${seg[j+1]:-"~"}; [ "$a" = - ] || _gt_cd "$(absdir "$dir" "$a")" "$a"; return;;
+    export) _tv_set "${seg[@]:j+1}"; return;;
+    cd) a=${seg[j+1]:-"~"}
+      _pv CDPATH; x=$PV
+      if [ "$ph" = 1 ]; then _pv HOME; RT_PH=$PV RT_PC=$x read_target cd "$dir" "$CA" "${seg[@]:j+1}"
+      else RT_PC=$x read_target cd "$dir" "$CA" "${seg[@]:j+1}"; fi
+      if [ -n "$RT_DIR" ]; then _gt_cd "$RT_DIR" "$a"
+      else _sadd CA "$dir"$'\n'"$cwd"$'\n'"$RT_ADD"; UA=$RT_UNRES; fi
+      TV_PWD=""; return;;
     bash|sh) [ "${seg[j+1]:-}" = -c ] || return
+      # a tracked value the inner shell gets from a prefix is not read there
+      local TV_HOME=$TV_HOME TV_CDPATH=$TV_CDPATH TV_GIT_DIR=$TV_GIT_DIR TV_GIT_WORK_TREE=$TV_GIT_WORK_TREE
+      while IFS= read -r w; do [ -z "$w" ] || printf -v "TV_${w%%=*}" u; done <<<"$pfx"
       local S_W S_P S_R S_H S_HEAD S_O S_AMB=0; _treset; tokenize "${seg[j+2]:-}"; new_targets "$verbs" "${seg[j+2]:-}" "$dir"
       return;;
     git) ;; *) return;;
   esac
+  local gu=0 wu=0 go=0 wo=0
   d=$dir dc=$CA da=$UA; j=$((j+1))
   while [ $j -lt ${#seg[@]} ]; do a=${seg[j]}
     case "$a" in
-      -C) d=$(absdir "$d" "${seg[j+1]:-.}"); j=$((j+2));;
-      --git-dir) gd=$(absdir "$d" "${seg[j+1]:-}"); j=$((j+2));;
-      --git-dir=*) gd=$(absdir "$d" "${a#*=}"); j=$((j+1));;
-      --work-tree) wt=$(absdir "$d" "${seg[j+1]:-}"); j=$((j+2));;
-      --work-tree=*) wt=$(absdir "$d" "${a#*=}"); j=$((j+1));;
+      # a -C dir that is read ends the cd candidates, not those of an unreadable --git-dir or --work-tree
+      -C) _gt_t C "${seg[j+1]:-.}" && { d=$RT_DIR; [ "$gu$wu" != 00 ] || dc="" da=""; }; j=$((j+2));;
+      --git-dir) go=1; _gt_t gitdir "${seg[j+1]:-}" && gd=$RT_DIR gu=0 || gu=1; j=$((j+2));;
+      --git-dir=*) go=1; _gt_t gitdir "${a#*=}" && gd=$RT_DIR gu=0 || gu=1; j=$((j+1));;
+      --work-tree) wo=1; _gt_t worktree "${seg[j+1]:-}" && wt=$RT_DIR wu=0 || wu=1; j=$((j+2));;
+      --work-tree=*) wo=1; _gt_t worktree "${a#*=}" && wt=$RT_DIR wu=0 || wu=1; j=$((j+1));;
       -c|--namespace|--config-env|--super-prefix) j=$((j+2));;
       -*) j=$((j+1));;
       *) break;;
     esac
   done
   v=${seg[j]:-}; [ -n "$v" ] && [[ " $verbs " == *" $v "* ]] || return 0
+  # GIT_DIR / GIT_WORK_TREE, from a prefix or the command before, where no option names them
+  [ "$go" = 1 ] || { _gt_env GIT_DIR gitdir; case $? in 0) gd=$RT_DIR;; 1) gu=1;; esac; }
+  [ "$wo" = 1 ] || { _gt_env GIT_WORK_TREE worktree; case $? in 0) wt=$RT_DIR;; 1) wu=1;; esac; }
   gd=${gd%/}
-  if [ -n "$wt" ]; then d=$wt
-  elif [ -n "$gd" ] && [ -f "$gd/gitdir" ]; then d=$(dirname "$(cat "$gd/gitdir")")
-  elif [ -n "$gd" ]; then d=${gd%/.git}; fi
-  if [ -z "$dc" ]; then echo "$v $d"; return; fi
+  if [ "$wu" = 1 ]; then d=""
+  elif [ -n "$wt" ]; then d=$wt
+  elif [ "$gu" = 1 ]; then d=""
+  elif [ -n "$gd" ]; then _gdwt "$gd"; d=$GW; fi
+  if [ -z "$dc" ] && [ -n "$d" ]; then echo "$v $d"; return; fi
   _sadd dc "$d"; da=${da//$'\n'/ }
   while IFS= read -r x; do printf '%s? %s%s%s\n' "$v" "$da" "$US" "$x"; done <<<"$dc"
 }
+# _gt_t <kind> <arg>: read_target over one git option's value from git_seg's d and dc. Status 1 when it cannot
+# be resolved: dc then takes d, the payload cwd and the dirs it names (a --git-dir's as their worktrees), da
+# the argument.
+_gt_t() { local x; read_target "$1" "$d" "$dc" "$2"; [ -z "$RT_DIR" ] || return 0
+  _sadd dc "$d"$'\n'"$cwd"; da=$RT_UNRES
+  while IFS= read -r x; do [ -n "$x" ] || continue; [ "$1" = gitdir ] && { _gdwt "${x%/}"; x=$GW; }; _sadd dc "$x"; done <<<"$RT_ADD"
+  return 1; }
+# _gt_env <NAME> <kind>: a GIT_DIR/GIT_WORK_TREE the git command gets from a prefix (git_seg's pfx) or an
+# earlier statement, through _gt_t. Status 2 when there is none, 1 when it cannot be read.
+_gt_env() { local x
+  _pv "$1"; x=$PV; if [ -z "$x" ]; then [[ $pfx == *"$1="* ]] && return 2
+    _rt_val "$1"; case $? in 0) x=$RV;; 1) _sadd dc "$d"$'\n'"$cwd"; da=$1; return 1;; *) return 2;; esac; fi
+  _gt_t "$2" "$x"; }
+# _gdwt <git dir>: GW, the worktree a --git-dir names: a linked worktree's, else the .git's parent.
+_gdwt() { if [ -f "$1/gitdir" ]; then GW=$(dirname "$(cat "$1/gitdir")"); else GW=${1%/.git}; fi; }
+# _pv <NAME>: PV, the value of the last NAME= line in git_seg's pfx; empty when none.
+_pv() { local l; PV=""; [[ $pfx == *"$1="* ]] || return 0
+  while IFS= read -r l; do case $l in "$1="*) PV=${l#*=};; esac; done <<<"$pfx"; }
+# _tv_set <word>...: the tracked NAME=value words of a statement, into TV_<NAME> (see _rt_val): unknown when
+# the value holds a $ or backtick or the statement may not run (git_seg's ctx is not C).
+_tv_set() { local w n v
+  for w in "$@"; do case $w in HOME=*|PWD=*|CDPATH=*|GIT_DIR=*|GIT_WORK_TREE=*) ;; *) continue;; esac
+    n=${w%%=*} v=${w#*=}
+    if [ "$ctx" = C ] && [[ $v != *[\$\`]* ]]; then printf -v "TV_$n" %s "v${FI[lv]}:$v"; else printf -v "TV_$n" u; fi
+  done; }
 
 # main_targets <verb> <command> [dir]: origin/main's reading (its git_targets/git_seg), kept verbatim but
 # for the names, and run in the caller's locale as on main (its [A-Za-z] ranges follow it). Push and commit
@@ -753,7 +803,7 @@ case "$tool" in
     gate_push "$tg"
     # the first commit target in an Orca repo, from either reading: one the new reading alone finds
     # elsewhere never hides the one main reports
-    t=""; while IFS= read -r ct; do [ -n "$(orca_root "$ct")" ] && { t=$ct; break; }; done < <(sed -n 's/^commit //p' <<<"$tg")
+    t=""; while IFS= read -r ct; do [ -n "$(orca_root "$ct")" ] && { t=$ct; break; }; done < <(sed -n -e 's/^commit //p' -e "s/^commit? .*$US//p" <<<"$tg")
     if [ -n "$t" ]; then
       # Ticket from the committed tree (its path and branch), not the identity: that falls back to the project name.
       crole=$(orca-lc name 2>/dev/null | jq -r '.role // ""'); tk=$(cd "$t" && orca-lc ticket 2>/dev/null)
