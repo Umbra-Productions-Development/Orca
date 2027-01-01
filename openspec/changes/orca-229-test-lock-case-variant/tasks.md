@@ -38,3 +38,9 @@
 ## 8. PR #324 local review, round 4
 
 - [x] 8.1 Tasks 1.1 and 6.1 note that 7.1 supersedes their one-line comment.
+
+## 9. PR #324 review by Excalimbito
+
+- [x] 9.1 `hooks/pretool.sh`: take the path below the repo root from `git -C "$anc" rev-parse --show-prefix` plus the rest of `m` after `$anc/`, not by cutting the root off `m`, so a root typed in another case than git spells it is still probed; the probe needs the swap to differ from that unswapped spelling.
+- [ ] 9.2 `tests/pretool-edit-lock.test.sh`: on a case-insensitive filesystem, Edit, Write and MultiEdit of `base`'s `src/a.TEST.sh` and `dir`'s `TESTS/a.sh` under the root typed as `REPO` exit 2 (`orca-lc test-lock on`, reason in the commit body, `test-lock off`).
+- [ ] 9.3 `design.md` "The match" and "Tests" follow 9.1 and 9.2.
