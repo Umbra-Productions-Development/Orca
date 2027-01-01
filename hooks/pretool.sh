@@ -389,25 +389,108 @@ new_targets() {
 
 # git_targets <verbs> [dir]: over the caller's segment list, "<verb> <dir>" for each `git [global opts] <verb>`
 # with <verb> in the space-separated <verbs>, <dir> the directory it acts on. `cd <dir>` carries into later
-# segments (relative to the one before, from the payload cwd); -C stacks on it; --git-dir names the repo,
-# whose worktree is printed (--work-tree, else a linked worktree's, else the .git's parent). `bash|sh -c
-# "<cmd>"` is read as a command too.
+# segments (relative to the one before, from the payload cwd) as far as bash carries it: not past the ) of
+# its subshell, and past the } of its group. A cd that may not have taken effect leaves the dir before it and
+# the one after it as candidates: one in a pipeline, in a list a single & ends, right after ||, or after &&
+# once its && chain has ended. -C stacks on the dir; --git-dir names the repo, whose worktree is printed
+# (--work-tree, else a linked worktree's, else the .git's parent). With candidates, a target prints
+# "<verb>? <arg>US<dir>" for each instead, <arg> the argument that left them. `bash|sh -c "<cmd>"` is read as
+# a command too, from the dir and candidates it is reached with.
+# State, read and moved by git_seg: dir, the resolved dir; CA, the candidates (newline-joined, empty while dir
+# is certain); UA, the argument that left them. Frames for ( and { (lv the innermost, 0 the top): FT P or G;
+# FC a group's place in its parent's list (_gt_ctx); FI an id; SD/SC/SU the state a subshell restores at its
+# ); PD/PA the dirs and argument a cd after && left at that level, added to CA when the level's && chain ends.
 git_targets() {
-  local verbs=$1 dir=${2:-$cwd} k seg=()
-  for ((k=0; k<${#S_W[@]}; k++)); do _split "${S_W[k]}"; git_seg; done
+  local verbs=$1 dir=${2:-$cwd} k seg=() n=${#S_W[@]} CA=${CA:-} UA=${UA:-} lv=0 fid=0 NB NC HC CTX \
+    FT=(T) FC=(C) FI=(0) SD=() SC=() SU=() PD=("") PA=("") BG=() GBG=() GNX=()
+  _gt_scan
+  for ((k=0; k<n; k++)); do _gt_ops "${S_O[k]:-}"; _split "${S_W[k]}"; git_seg; done
 }
-# One segment of git_targets: reads and moves the caller's $dir, prints "<verb> <dir>" for git <verb>.
+# _braces <k>: NC the } and then NB the { that open segment k as words of their own (group delimiters, at
+# most 8 { read), HC 1 when a command follows them.
+_braces() { local x=${S_W[$1]}$US; NB=0 NC=0 HC=0
+  while [ "${x:0:2}" = "}$US" ]; do NC=$((NC+1)); x=${x:2}; done
+  while [ "${x:0:2}" = "{$US" ]; do NB=$((NB+1)); x=${x:2}; done
+  [ -z "$x" ] || HC=1; }
+# _gt_scan: BG[k]=1 when the list segment k is in ends with a single &; for the i-th { opening segment k
+# (g=k*8+i), GBG[g] the same for the group, and GNX[g] the operator right after its }, when that } ends its
+# segment. One pass: each level (the top, a subshell, a group) holds the segments and groups of its current
+# list (LP) until a ; & ), its } or the end closes it. A ) with no open ( (a case pattern) is ignored.
+_gt_scan() { local k i t o g LP=("") LT=(T) l=0 np=0
+  for ((k=0; k<=n; k++)); do o=${S_O[k]:-}
+    for ((i=0; i<${#o}; i++)); do t=${o:i:1}
+      case $t in
+        ';'|'&') _gt_end "$t";;
+        '(') l=$((l+1)); LP[l]=""; LT[l]=P; np=$((np+1));;
+        ')') [ "$np" -gt 0 ] || continue
+          while :; do _gt_end ")"; t=${LT[l]}; l=$((l-1)); [ "$t" = P ] && break; done; np=$((np-1));;
+      esac
+    done
+    [ "$k" -lt "$n" ] || break
+    _braces "$k"
+    for ((i=0; i<NC; i++)); do [[ ${LT[l]} == G* ]] || break
+      _gt_end "}"; g=${LT[l]#G}; l=$((l-1))
+      if [ "$i" -eq $((NC-1)) ]; then t=${S_O[k+1]:-}; GNX[g]=${t:0:1}; else GNX[g]=""; fi
+    done
+    for ((i=0; i<NB && i<8; i++)); do g=$((k*8+i)); LP[l]+=" g$g"; l=$((l+1)); LP[l]=""; LT[l]=G$g; done
+    [ "$HC" = 0 ] || LP[l]+=" $k"
+  done
+  while [ "$l" -ge 0 ]; do _gt_end E; l=$((l-1)); done
+}
+_gt_end() { local e b=0; [ "$1" = '&' ] && b=1
+  for e in ${LP[l]}; do case $e in g*) GBG[${e#g}]=$b;; *) BG[e]=$b;; esac; done; LP[l]=""; }
+# _gt_ops <ops>: the operators before a segment, applied to git_targets' state: ; & and || end the current
+# level's && chain, ( opens a subshell frame, ) restores the state from before its (.
+_gt_ops() { local o=$1 i t
+  for ((i=0; i<${#o}; i++)); do t=${o:i:1}
+    case $t in
+      ';'|'&'|o) _gt_chain;;
+      '(') _gt_push P C; SD[lv]=$dir SC[lv]=$CA SU[lv]=$UA;;
+      ')') _gt_hasp || continue
+        while :; do t=${FT[lv]}; [ "$t" = P ] && { dir=${SD[lv]} CA=${SC[lv]} UA=${SU[lv]}; }; lv=$((lv-1)); [ "$t" = P ] && break; done;;
+    esac
+  done; }
+_gt_push() { lv=$((lv+1)); fid=$((fid+1)); FT[lv]=$1 FC[lv]=$2 FI[lv]=$fid PD[lv]="" PA[lv]=""; }
+_gt_hasp() { local x; for ((x=lv; x>0; x--)); do [ "${FT[x]}" = P ] && return 0; done; return 1; }
+# _gt_chain: the && chain of level lv has ended: the dirs its cds left join the candidates.
+_gt_chain() { [ -n "${PD[lv]}" ] || return 0; _sadd CA "${PD[lv]}"$'\n'"$dir"; [ -n "$UA" ] || UA=${PA[lv]}; PD[lv]="" PA[lv]=""; }
+# _gt_ctx <before> <after> <bg>: CTX for a command whose list operator before it is <before> (empty when it is
+# first in its list), after it <after>, in a list a single & ends when <bg> is 1: U (uncertain: a pipeline,
+# backgrounded, after ||), A (after &&: certain while its && chain lasts) or C (certain).
+_gt_ctx() { if [ "$1" = '|' ] || [ "$2" = '|' ] || [ "$3" = 1 ] || [ "$1" = o ]; then CTX=U
+  elif [ "$1" = a ]; then CTX=A; else CTX=C; fi; }
+# _sadd <var> <lines>: each non-empty line not already in the newline-joined set <var>, added to it.
+_sadd() { local x v=${!1}
+  while IFS= read -r x; do [ -n "$x" ] || continue; [[ $'\n'$v$'\n' == *$'\n'"$x"$'\n'* ]] || v+=${v:+$'\n'}$x; done <<<"$2"
+  printf -v "$1" %s "$v"; }
+# _gt_cd <dir> <arg>: a cd to <dir>, as the command's place (ctx, alv) says: uncertain, it adds both dirs to
+# the candidates; otherwise it is judged against <dir> only, and each && level in alv keeps the state before it.
+_gt_cd() { local x
+  if [ "$ctx" = U ]; then _sadd CA "$dir"$'\n'"$1"; [ -n "$UA" ] || UA=$2
+  else for x in $alv; do _sadd "PD[$x]" "$dir${CA:+$'\n'$CA}"; [ -n "${PA[x]}" ] || PA[x]=${UA:-$2}; done; CA="" UA=""; fi
+  dir=$1; }
+# One segment of git_targets: reads and moves the caller's state, prints the target lines for git <verb>.
 git_seg() {
-  local j=0 a d gd="" wt="" v
+  local j a d gd="" wt="" v i g o=${S_O[k]:-} nx=${S_O[k+1]:-} pre x ctx alv="" dc da
+  _braces "$k"
+  for ((i=0; i<NC; i++)); do [ "${FT[lv]}" = G ] || break; _gt_chain; lv=$((lv-1)); done
+  for ((i=0; i<NB && i<8; i++)); do g=$((k*8+i)); pre=""; [ "$i" = 0 ] && pre=${o: -1}
+    _gt_ctx "$pre" "${GNX[g]:-}" "${GBG[g]:-0}"; _gt_push G "$CTX"; done
+  j=$((NC+NB)); pre=""; [ "$NB" = 0 ] && pre=${o: -1}
+  _gt_ctx "$pre" "${nx:0:1}" "${BG[k]:-0}"
+  # U when the command or a group it is in (up to its subshell) is; each A level keeps the state before a cd
+  ctx=$CTX; [ "$ctx" = A ] && alv=$lv
+  for ((x=lv; x>0; x--)); do [ "${FT[x]}" = P ] && break
+    case ${FC[x]} in U) ctx=U;; A) alv+=" $((x-1))"; [ "$ctx" = C ] && ctx=A;; esac; done
   while [ $j -lt ${#seg[@]} ] && [[ "${seg[j]}" =~ $PFX ]]; do j=$((j+1)); done
   case "${seg[j]:-}" in
-    cd) a=${seg[j+1]:-"~"}; [ "$a" = - ] || dir=$(absdir "$dir" "$a"); return;;
+    cd) a=${seg[j+1]:-"~"}; [ "$a" = - ] || _gt_cd "$(absdir "$dir" "$a")" "$a"; return;;
     bash|sh) [ "${seg[j+1]:-}" = -c ] || return
       local S_W S_P S_R S_H S_HEAD S_O S_AMB=0; _treset; tokenize "${seg[j+2]:-}"; new_targets "$verbs" "${seg[j+2]:-}" "$dir"
       return;;
     git) ;; *) return;;
   esac
-  d=$dir; j=$((j+1))
+  d=$dir dc=$CA da=$UA; j=$((j+1))
   while [ $j -lt ${#seg[@]} ]; do a=${seg[j]}
     case "$a" in
       -C) d=$(absdir "$d" "${seg[j+1]:-.}"); j=$((j+2));;
@@ -422,10 +505,12 @@ git_seg() {
   done
   v=${seg[j]:-}; [ -n "$v" ] && [[ " $verbs " == *" $v "* ]] || return 0
   gd=${gd%/}
-  if [ -n "$wt" ]; then echo "$v $wt"
-  elif [ -n "$gd" ] && [ -f "$gd/gitdir" ]; then echo "$v $(dirname "$(cat "$gd/gitdir")")"
-  elif [ -n "$gd" ]; then echo "$v ${gd%/.git}"
-  else echo "$v $d"; fi
+  if [ -n "$wt" ]; then d=$wt
+  elif [ -n "$gd" ] && [ -f "$gd/gitdir" ]; then d=$(dirname "$(cat "$gd/gitdir")")
+  elif [ -n "$gd" ]; then d=${gd%/.git}; fi
+  if [ -z "$dc" ]; then echo "$v $d"; return; fi
+  _sadd dc "$d"; da=${da//$'\n'/ }
+  while IFS= read -r x; do printf '%s? %s%s%s\n' "$v" "$da" "$US" "$x"; done <<<"$dc"
 }
 
 # main_targets <verb> <command> [dir]: origin/main's reading (its git_targets/git_seg), kept verbatim but
