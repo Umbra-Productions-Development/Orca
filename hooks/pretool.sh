@@ -7,9 +7,11 @@ set -uo pipefail
 in=$(cat)
 # orca-lc reads identity by session id; the payload's is authoritative, after /clear too.
 export CLAUDE_SESSION_ID; CLAUDE_SESSION_ID=$(jq -r '.session_id // empty' <<<"$in")
-cwd=$(jq -r '.cwd // empty' <<<"$in"); cd "${cwd:-.}" 2>/dev/null || exit 0
-cwd=$PWD
 tool=$(jq -r '.tool_name' <<<"$in")
+# A payload cwd that does not exist skips every check, except a Bash command's push and commit targets: those
+# are read from the cwd as given (a relative one resolves nowhere, as git's own would), and no repo is the cwd's.
+cwd=$(jq -r '.cwd // empty' <<<"$in"); nocwd=""
+if cd "${cwd:-.}" 2>/dev/null; then cwd=$PWD; else [ "$tool" = Bash ] || exit 0; nocwd=1; fi
 tail_msg="If this block was unexpected, record it: /discover"
 block() { echo "orca-lc: $1. $tail_msg" >&2; exit 2; }
 advise() { jq -n --arg m "$1" '{systemMessage:$m, hookSpecificOutput:{hookEventName:"PreToolUse", additionalContext:$m}}'; exit 0; }
@@ -800,7 +802,7 @@ tool_seg() {
 # even from an Orca cwd. An Edit/Write is judged by the repo and worktree holding the file: its testGlob,
 # matched against the file's path inside that worktree, and its test lock. Everything else stays active
 # only where the cwd's repo carries the config.
-root=$(orca_root .)
+root=""; [ -n "$nocwd" ] || root=$(orca_root .)
 case "$tool" in
   Bash)
     cmd=$(jq -r '.tool_input.command // ""' <<<"$in")

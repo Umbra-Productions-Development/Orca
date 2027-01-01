@@ -5,7 +5,7 @@
 - [x] 1.3 Add `read_target` beside `absdir`, as design.md "read_target" describes: cd options, `$PWD`/`$HOME`/`~+` expansion, the unresolvable rules (including tilde forms and CDPATH), logical vs physical `..`, and existence. A relative target from an uncertain dir stays unresolvable and adds the joined candidates that exist. `absdir` stays unchanged.
 - [x] 1.4 `git_seg`/`git_targets`: route every `cd`, `-C`, `--git-dir`, `--work-tree`, `GIT_DIR=` and `GIT_WORK_TREE=` target through `read_target`. Track `HOME=`/`PWD=`/`CDPATH=`/`GIT_DIR=`/`GIT_WORK_TREE=` as design.md "Tracked values" says. Carry the resolved dir and the candidate set, clear the set on a certain cd to a resolvable absolute target, and print the candidate lines for push and commit.
 - [x] 1.5 `gate_push`: on unresolvable lines, collect every stale candidate and block once, with the message in design.md (up to 10 dirs, then `+ <N-10> dirs`). Resolved lines keep today's message.
-- [ ] 1.6 Start of the hook: for Bash, a failing `cd "$cwd"` no longer exits. Keep `cwd` as given and set `root` empty. Other tools keep `exit 0`.
+- [x] 1.6 Start of the hook: for Bash, a failing `cd "$cwd"` no longer exits. Keep `cwd` as given and set `root` empty. Other tools keep `exit 0`.
 - [ ] 1.7 Confirm `absdir`, `main_seg`, `main_targets`, `main_union` and the first `gate_push` over `main_union push` are byte-identical to main.
 
 ## 2. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
