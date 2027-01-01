@@ -141,6 +141,15 @@ jq --arg c "$(native "$r")/sub" '.result.agents[0].cwd = $c' "$HERDR_STUB/agents
 : > "$HERDR_STUB/calls"; deliver "$f"; assert_status $? 0
 assert_eq "$(prompts)" 1 "the deliverer took a moved recipient for gone"; agents
 
+# a recipient whose pane moved to another workspace (herdr gives it a new pane id): a queue keyed by session id
+# finds the session by its id and sends to the pane it is in now
+screen draft; orca-lc notify abc1-orchestrator "followed" >/dev/null 2>&1; f=$(queued); screen empty
+jq '.result.agents[0].pane_id = "w2:p5"' "$HERDR_STUB/agents.json" > "$HERDR_STUB/a.json" && mv "$HERDR_STUB/a.json" "$HERDR_STUB/agents.json"
+: > "$HERDR_STUB/calls"; deliver "$f"; assert_status $? 0
+assert_eq "$(prompts)" 1 "the deliverer took a moved pane for a gone recipient"
+assert_eq "$(grep -c '^agent prompt w2:p5 .*followed' "$HERDR_STUB/calls")" 1 "the deliverer did not send to the session's new pane"
+grep -q '^pane read w2:p5' "$HERDR_STUB/calls" || fail "the deliverer did not read the session's new pane"; agents
+
 # herdr refuses every prompt: the message is back in the queue after each try, and the deliverer keeps trying
 rm -f "$q"/*.md; screen draft; orca-lc notify abc1-orchestrator "refused always" >/dev/null 2>&1; f=$(queued); screen empty
 if command -v timeout >/dev/null; then

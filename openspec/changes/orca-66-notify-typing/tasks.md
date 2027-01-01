@@ -25,3 +25,7 @@
 - [x] 5.1 `docs/daily-use.md` (notify line), `skills/orca/SKILL.md` (Identity, peers, messages), `orca-lc help`: notify queues while the user is typing and prints which path it took.
 - [x] 5.2 `README.md` config table and `orca.example.json`: `notifyQueueTimeoutMin`.
 - [x] 5.3 Run `orca-lc gate`; it passes.
+
+## 6. Review fixes
+
+- [x] 6.1 Deliverer: a queue keyed by session id finds the recipient by sid and sends to its current pane (design.md "Deliverer" step 4, test 9).

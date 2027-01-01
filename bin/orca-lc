@@ -513,8 +513,10 @@ orca_hdr() { echo "[orca from $1]"; }
 # checking every 3 seconds. It exits 0, sending nothing, when the file is gone (the recipient drained it), and exits 0
 # leaving the file queued for the recipient's inbox read when the target pane is gone or the message is older than
 # notifyQueueTimeoutMin (default 60, 0 no limit), its age counted from the epoch the file name starts with.
-# The pane is looked up in the raw herdr agent list, whatever its cwd (agents_json keeps only worktree roots, and a
-# session may have moved into a subdirectory). A failed list, and a prompt herdr refuses (the file goes back to the
+# The recipient is looked up in the raw herdr agent list, whatever its cwd (agents_json keeps only worktree roots, and
+# a session may have moved into a subdirectory): a queue keyed by session id by that id first, sending to the pane it
+# is in now (herdr gives a pane moved to another workspace a new id), then by the recorded pane; a pane-<id> queue by
+# the pane alone. A failed list, and a prompt herdr refuses (the file goes back to the
 # queue), are passing failures: the loop tries again, still bounded by the timeout.
 # A queue keyed by session id holds the message for that session alone: when the pane's agent reports another sid
 # (the session ended and a new one started in the pane, as role start does in a retired role's tab), it is gone; one
@@ -531,9 +533,11 @@ notify_deliver() {
     [ -f "$f" ] || return 0
     [ "$min" -gt 0 ] && [ $(( $(date +%s) - at )) -ge $(( min * 60 )) ] && return 0
     # A list that fails or is not herdr's JSON says nothing about the target: try again.
-    if l=$(herdr agent list 2>/dev/null) && a=$(jq -ce --arg p "$pane" '[.result.agents[] | select(.pane_id==$p)] | .[0] // {}' <<<"$l" 2>/dev/null); then
+    # A queue keyed by session id follows its session: herdr gives a pane moved to another workspace a new id.
+    if l=$(herdr agent list 2>/dev/null) && a=$(jq -ce --arg p "$pane" --arg k "$key" '.result.agents as $a
+        | ([$a[] | select($k != "" and ((.agent_session.value // "") | startswith($k)))] + [$a[] | select(.pane_id==$p)]) | .[0] // {}' <<<"$l" 2>/dev/null); then
       [ "$a" != '{}' ] || return 0
-      st=$(jq -r '.agent_status // ""' <<<"$a"); sid=$(jq -r '.agent_session.value // ""' <<<"$a")
+      st=$(jq -r '.agent_status // ""' <<<"$a"); sid=$(jq -r '.agent_session.value // ""' <<<"$a"); pane=$(jq -r '.pane_id' <<<"$a")
       [ -z "$key" ] || [ -z "$sid" ] || [ "${sid:0:8}" = "$key" ] || return 0
       if [ "$st" != blocked ] && { [ -z "$key" ] || [ -n "$sid" ]; } && [ "$(pane_draft "$pane")" != draft ]; then
         # Touched before the mv, which keeps the mtime: a .sending never looks stale to a drain, even for an instant.

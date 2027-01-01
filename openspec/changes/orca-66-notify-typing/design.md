@@ -30,7 +30,7 @@ The no-live-session path (ticket inbox) is unchanged.
 1. the file is gone → exit 0 (the recipient drained it);
 2. `notifyQueueTimeoutMin` (default 60; `0` means no limit) has passed since the epoch the file name starts with (the second the message was queued; `at:` is ISO 8601, which `date` cannot parse portably) → exit 0, file left in the queue;
 3. `herdr agent list` fails or prints something other than its JSON → wait and try again;
-4. the target pane is not in that raw list → exit 0, file left in the queue. The raw list, not `agents_json`, which keeps only sessions whose cwd is a worktree root: a recipient that moved into a subdirectory is still there;
+4. the recipient is looked up in that raw list: for a queue keyed by session id, the agent whose sid starts with the key, whose current pane the deliverer then reads and sends to (herdr gives a pane moved to another workspace a new id), else the agent in the recorded pane; for a `pane-<id>` queue, the agent in that pane. Neither there → exit 0, file left in the queue. The raw list, not `agents_json`, which keeps only sessions whose cwd is a worktree root: a recipient that moved into a subdirectory is still there;
 5. the queue is keyed by session id and the pane's agent reports a sid that does not start with that key → exit 0, file left in the queue: the session ended and another started in the pane (as `role start` does in a retired role's tab), and the message is not the new one's. A pane whose agent reports no sid yet → wait. A `pane-<id>` queue has no session to compare;
 6. status `blocked` → wait;
 7. `pane_draft` is **draft** → wait;
@@ -59,6 +59,7 @@ Passing failures never end the deliverer: only the timeout, a drained file and a
 6. Target gone from `agent list` → the deliverer exits, file stays.
 7. A failed `agent list` once and a refused prompt once → the deliverer keeps looping and sends the message on a later try; a recipient whose cwd moved into a subdirectory is still found; a prompt herdr always refuses leaves the file queued (never `.sending`) while the deliverer keeps trying. The stub's `$HERDR_STUB/list-fail-once` and `prompt-fail-once` files make the next call fail.
 8. Another session in the target's pane (its sid does not start with the queue's sid8) → the deliverer exits, no prompt, file stays; a pane with no sid → it waits.
+9. The recipient's pane moved to another workspace (a new pane id, the same sid) → the deliverer reads and sends to the new pane.
 
 ## Decisions
 
@@ -77,6 +78,8 @@ Passing failures never end the deliverer: only the timeout, a drained file and a
 - The deliverer finds the pane in the raw `herdr agent list`, retries a failed list, and after a refused prompt puts the file back and keeps looping, all bounded by `notifyQueueTimeoutMin` — apply (review finding on deliverer resilience).
 - The deliverer compares the queue key's sid8 with the pane agent's `sid` and leaves the message queued when they differ, waiting while the pane reports no sid — apply (review finding on pane reuse).
 - A rule line may carry text between a leading run of `─` and a closing `─`, so a titled session's box is read; a box whose first line starts with `!` is shell mode and always a draft, as seen on a live Claude Code pane (a pink `!` prompt between the rules) — apply (review finding on draft detection).
+
+- A queue keyed by session id finds its recipient by that id and uses the pane it is in now, falling back to the recorded pane; a `pane-<id>` queue keeps the pane lookup — apply (review finding on the deliverer's pane lookup).
 
 ## Risks
 
