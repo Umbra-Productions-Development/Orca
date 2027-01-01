@@ -74,7 +74,7 @@ When an earlier target was unresolvable, or an earlier `cd` may not have taken e
 
 ### Requirement: $PWD and $HOME are expanded before judging
 
-The hook SHALL expand `$PWD`, `${PWD}` and `~+` to the reading's current dir, and `$HOME`, `${HOME}`, `~` and `~/` to `$HOME`, without eval. Where bash would use a plain literal `HOME=`/`PWD=` statement made earlier in the same command, the hook SHALL use that value. A `HOME=`, `PWD=`, `CDPATH=`, `GIT_DIR=` or `GIT_WORK_TREE=` statement after `&&` SHALL be known for the rest of its `&&` chain, and unknown once that chain ends. The hook SHALL judge the expanded path as a literal.
+The hook SHALL expand `$PWD`, `${PWD}` and `~+` to the reading's current dir, and `$HOME`, `${HOME}`, `~` and `~/` to `$HOME`, without eval. Where bash would use a plain literal `HOME=`/`PWD=` statement made earlier in the same command, the hook SHALL use that value. The hook SHALL judge the expanded path as a literal.
 
 #### Scenario: $HOME into a plain repository
 - **WHEN** the payload cwd is an Orca repository with a stale gate
@@ -86,6 +86,15 @@ The hook SHALL expand `$PWD`, `${PWD}` and `~+` to the reading's current dir, an
 - **AND** the command is `HOME=<stale orca repo>; cd "$HOME" && git push`
 - **THEN** the hook exits 2
 
+#### Scenario: HOME as a prefix assignment
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `HOME=/tmp cd "$HOME" && git push`
+- **THEN** the hook exits 2
+
+### Requirement: A value set in the command lasts as long as its chain or backgrounded list
+
+A `HOME=`, `PWD=`, `CDPATH=`, `GIT_DIR=` or `GIT_WORK_TREE=` statement after `&&` SHALL be known for the rest of its `&&` chain, and unknown once that chain ends. Inside a list ended by a single `&`, the hook SHALL read such a statement as it would without the `&`, and the value SHALL stop at the end of that list.
+
 #### Scenario: A value set after && in the same chain
 - **WHEN** the payload cwd is a plain directory
 - **AND** the command is `true && HOME=<stale orca repo> && cd "$HOME" && git push` or `true && GIT_DIR=<stale orca repo>/.git && git push`
@@ -96,10 +105,20 @@ The hook SHALL expand `$PWD`, `${PWD}` and `~+` to the reading's current dir, an
 - **AND** the command is `true && HOME=/plain; cd "$HOME" && git push`, where `/plain` is a plain repository
 - **THEN** the hook exits 2
 
-#### Scenario: HOME as a prefix assignment
-- **WHEN** the payload cwd is an Orca repository with a stale gate
-- **AND** the command is `HOME=/tmp cd "$HOME" && git push`
+#### Scenario: A value set inside a backgrounded list
+- **WHEN** the payload cwd is a plain directory
+- **AND** the command is `(HOME=<stale orca repo>; cd "$HOME" && git push) &`, `(GIT_DIR=<stale orca repo>/.git; git push) &`, `export GIT_DIR=<stale orca repo>/.git && git push &` or `{ HOME=<stale orca repo>; cd "$HOME" && git push; } &`
 - **THEN** the hook exits 2
+
+#### Scenario: A value set after && inside a backgrounded list
+- **WHEN** the payload cwd is a plain directory
+- **AND** the command is `true && GIT_DIR=<stale orca repo>/.git && git push &`
+- **THEN** the hook exits 2
+
+#### Scenario: A value set in a backgrounded list does not reach the push after it
+- **WHEN** the payload cwd is a plain repository
+- **AND** the command is `GIT_DIR=<stale orca repo>/.git & git push`
+- **THEN** the hook exits 0
 
 ### Requirement: cd options and .. are read as bash reads them
 
@@ -142,7 +161,7 @@ A `cd` SHALL leave both the dir before it and the dir after it as candidates for
 - directly after `||`
 - after `&&`, once its `&&` chain has ended
 
-A push inside a list ended by a single `&` SHALL also be judged against the dir the list started from, by the same rule for all three forms. A `cd` inside `( … )` still ends at the `)`.
+A `cd` inside `( … )` still ends at the `)`.
 
 #### Scenario: A cd that may not have run
 - **WHEN** the payload cwd is an Orca repository with a stale gate
@@ -153,6 +172,20 @@ A push inside a list ended by a single `&` SHALL also be judged against the dir 
 - **WHEN** the payload cwd is an Orca repository with a stale gate
 - **AND** the command is `false || false && cd /tmp; git push`, `false && cd /tmp || git push`, `true || cd /tmp && git push` or `cd /tmp && true & git push`
 - **THEN** the hook exits 2
+
+#### Scenario: A push after a backgrounded list
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `cd /plain && x & git push`, where `/plain` is a plain repository
+- **THEN** the hook exits 2
+
+#### Scenario: The block message for an uncertain cd
+- **WHEN** a push is refused only because of a `cd` that may not have taken effect, and its target resolved
+- **THEN** stderr says that `cd <dir>` may not have taken effect, and does not say that it cannot be resolved
+- **AND** when only a list ended by a single `&` made it uncertain, stderr says that the list runs in the background and gives running the push without the `&` as a way out
+
+### Requirement: A push inside a backgrounded list is judged against the dir the list started from
+
+A push inside a list ended by a single `&` SHALL also be judged against the dir the list started from, by one rule for a bare list, a `{ … }` and a `( … )`. The rule SHALL also cover the command of a `bash -c` or `sh -c` that is in such a list, at any depth.
 
 #### Scenario: A push inside a backgrounded list
 - **WHEN** the payload cwd is an Orca repository with a stale gate
@@ -175,15 +208,16 @@ A push inside a list ended by a single `&` SHALL also be judged against the dir 
 - **AND** the command is `( (cd /plain && git push) ) &` or `{ (cd /plain && git push); } &`, where `/plain` is a plain repository
 - **THEN** the hook exits 2
 
-#### Scenario: A push after a backgrounded list
+#### Scenario: A push inside a backgrounded bash -c
 - **WHEN** the payload cwd is an Orca repository with a stale gate
-- **AND** the command is `cd /plain && x & git push`, where `/plain` is a plain repository
+- **AND** the command is `bash -c 'cd /plain && git push' &` or `sh -c 'cd /plain; git push' &`, where `/plain` is a plain repository
 - **THEN** the hook exits 2
+- **AND** stderr says that the list runs in the background and gives running the push without the `&` as a way out
 
-#### Scenario: The block message for an uncertain cd
-- **WHEN** a push is refused only because of a `cd` that may not have taken effect, and its target resolved
-- **THEN** stderr says that `cd <dir>` may not have taken effect, and does not say that it cannot be resolved
-- **AND** when only a list ended by a single `&` made it uncertain, stderr says that the list runs in the background and gives running the push without the `&` as a way out
+#### Scenario: A bash -c nested in a backgrounded list or another bash -c
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `(bash -c 'cd /plain && git push') &` or `bash -c 'bash -c "cd /plain && git push"' &`, where `/plain` is a plain repository
+- **THEN** the hook exits 2
 
 ### Requirement: A cd that took effect is judged against its target only
 
@@ -197,6 +231,11 @@ A `cd` that is first in its list, or that follows an `&&` in the same `&&` chain
 #### Scenario: A subshell without the &
 - **WHEN** the payload cwd is an Orca repository with a stale gate
 - **AND** the command is `(cd /plain && git push)`, where `/plain` is a plain repository
+- **THEN** the hook exits 0
+
+#### Scenario: A bash -c without the &
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `bash -c 'cd /plain && git push'`, where `/plain` is a plain repository
 - **THEN** the hook exits 0
 
 #### Scenario: A certain absolute cd after an unresolvable one

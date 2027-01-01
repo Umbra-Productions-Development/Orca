@@ -7,9 +7,12 @@
 - [x] 1.5 `gate_push`: on unresolvable lines, collect every stale candidate and block once, with the message in design.md (up to 10 dirs, then `+ <N-10> dirs`). A cd that may not have taken effect, backgrounded or not, gets its own wording and ways out, and every cause is named when several mix, as design.md says. Resolved lines keep today's message.
 - [x] 1.6 Start of the hook: for Bash, a failing `cd "$cwd"` no longer exits. Keep `cwd` as given and set `root` empty. Other tools keep `exit 0`.
 - [x] 1.7 Confirm `absdir`, `main_seg`, `main_targets`, `main_union` and the first `gate_push` over `main_union push` are byte-identical to main.
+- [x] 1.8 `git_seg`/`git_targets`: a `bash -c` or `sh -c` that is backgrounded, or sits in a backgrounded list, passes that on to the reading of its command, at any depth, so a push in it is judged as in a backgrounded `( … )` (round 6).
+- [x] 1.9 `_tv_set`: read a `HOME=`/`PWD=`/`CDPATH=`/`GIT_DIR=`/`GIT_WORK_TREE=` statement inside a backgrounded list as without the `&`, its value ending with that list, as design.md "Tracked values" says.
 
 ## 2. Tests (`orca-lc test-lock on`, reason in the commit body, `test-lock off`)
 
 - [x] 2.1 `tests/hook-push.test.sh`: every refused and allowed case in design.md "Tests", including "cd that may not have taken effect". `(cd <stale>); git push` from a non-Orca cwd is asserted refused. In `tests/hook-tool-advice.test.sh`, `{ cat f; }` gets the same tool advice as on main. In `tests/hook-commit.test.sh`, an uncertain cd before a commit still reports the ticket's tree.
-- [x] 2.2 Confirm the refused cases fail on main and pass with section 1.
-- [x] 2.3 Run `orca-lc test-affected`, then `orca-lc gate`.
+- [x] 2.2 `tests/hook-push.test.sh`: the backgrounded `bash -c`/`sh -c` forms refused, with their block wording, and the form without `&` allowed (1.8); the values set inside a backgrounded list refused from a non-Orca cwd, and `GIT_DIR=<stale>/.git & git push` allowed (1.9).
+- [x] 2.3 Confirm the refused cases fail on main and pass with section 1.
+- [x] 2.4 Run `orca-lc test-affected`, then `orca-lc gate`.
