@@ -40,5 +40,5 @@
 
 - [x] 7.1 `wt_remove` captures `git worktree list --porcelain` before searching it and treats a failed list as `kept` (design.md "Reading the worktree list"). Test first: case 9 from design.md "Tests" (test-lock, reason in the commit body).
 - [x] 7.2 `down` refuses a directory at the ticket's path that git does not list as a worktree, with `not a worktree of this repo`, before the branch read, stackDown and the link removal, with or without `--force` (design.md step 2). Test first: case 8 from design.md "Tests".
-- [ ] 7.3 `docs/daily-use.md` (the `worktree down` bullet): the not-a-worktree refusal.
+- [x] 7.3 `docs/daily-use.md` (the `worktree down` bullet): the not-a-worktree refusal.
 - [ ] 7.4 Run `orca-lc gate`; it passes.
