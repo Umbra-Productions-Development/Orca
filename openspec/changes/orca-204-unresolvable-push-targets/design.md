@@ -32,7 +32,7 @@ In order:
    - it holds `*`, `?`, `[` or `{`
    - it starts with `~` in any other form (`~user`, `~-`, `~N`, `~+N`, `~-N`)
    - kind is `cd`, the path is relative, is not `.` or `..` and does not start with `./` or `../` (`.hidden` still searches CDPATH), and CDPATH is set, either in the hook's environment or by a `CDPATH=`/`export CDPATH=` earlier in the command
-4. **Joining**: a relative path is joined to the current dir. When the current dir is not known for certain (an earlier target was unresolvable, or an earlier cd uncertain), see Open questions, 1.
+4. **Joining**: a relative path is joined to the current dir. When the current dir is not known for certain (an earlier target was unresolvable, or an earlier cd uncertain), a relative target, or one using `$PWD`/`~+`, is unresolvable: it keeps the earlier candidates and adds each of them joined with the target, where that dir exists (`cd "$X"; cd sub; git push`, `git -C "$X" -C sub push`).
    - For `cd` without `-P`, `..` is collapsed logically with `textpath`.
    - For `cd -P`, `-C`, `gitdir` and `worktree`, the path goes through `abspath`, which is physical.
 5. **Existence**: a `cd` or `-C` target that does not exist at hook time is unresolvable, whatever the separator (`;`, `&&`, `||`). A `--git-dir`/`--work-tree` target keeps today's reading when it is literal, and is unresolvable when it is not.
@@ -98,8 +98,8 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - **Uncertain cd**: later segments carry **both** dirs, the one before the cd and the one after it, as candidates. The candidate rule then refuses if any of them is a stale Orca repo. A cd is uncertain when:
   - it sits in a pipeline, fed by or feeding a `|`
   - its list ends with a single `&`, which backgrounds the whole list (`cd /a && x & git push`)
-  - it follows `||`, or an `&&` after a `||`, in its list (for a push in the same `&&` chain, see Open questions, 2)
-  - it follows `&&` and the `&&` chain it is in has ended, at `;`, a newline or a `||` (`false && cd /tmp || git push` pushes from the dir before the cd). Inside the same `&&` chain the cd is certain: `x && cd /a && git push` is judged against `/a` only.
+  - it directly follows `||` (`true || cd /tmp && git push`)
+  - it follows `&&` and the `&&` chain it is in has ended, at `;`, a newline or a `||` (`false && cd /tmp || git push` pushes from the dir before the cd). Inside the same `&&` chain the cd is certain: `x && cd /a && git push` is judged against `/a` only. So is `a || b && cd /a && git push`: bash reaches that push only if the cd succeeded.
 - **First command**: a cd that is the first command of its list is certain, so `cd /x && git push` and `cd /x; git push` are judged against `/x` only.
 - **HOME/PWD assignments** (round 1, Q3) use the same structure: an assignment made in a subshell, group or `bash -c` level other than the one the target is read at is unresolvable.
 
@@ -118,6 +118,7 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - `GIT_DIR="$X" git push`, `export GIT_DIR="$X"; git push`, and the same two with `GIT_WORK_TREE`
 - `cd ~- && git push`, `cd ~1 && git push`
 - `CDPATH=/tmp; cd p && git push`, and a relative cd with CDPATH set in the hook's environment
+- `cd "$X"; cd sub; git push` and `git -C "$X" -C sub push`; the same from a plain cwd where only `<cwd>/sub` is a stale Orca repo
 - `HOME=<stale>; cd "$HOME" && git push`, from a non-Orca cwd
 - `HOME=/tmp cd "$HOME" && git push` (prefix form: unresolvable)
 - `cd -P <stale> && git push` from a non-Orca cwd, and `cd -x . && git push` (unknown option)
@@ -137,10 +138,12 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
   - `false || false && cd /tmp; git push`, `false && cd /tmp || git push`, `cd /tmp && true & git push`
   - `{ cd /tmp; } | true; git push`, `{ cd /tmp; } & git push`
   - `(cd /tmp); (git push)`
+  - `true || cd /tmp && git push`
+  - `true || cd /tmp; cd sub; git push`, where `<cwd>/sub` exists
 - refused, from a non-Orca cwd with a stale target:
   - `{ cd <stale>; }; git push`
   - `(cd <stale>); git push`: main already refuses it, and it must stay refused
-- allowed, from the stale cwd: `cd /tmp && git push`, `true && cd /tmp && git push`, `cd "$X"; cd /tmp; git push`
+- allowed, from the stale cwd: `cd /tmp && git push`, `true && cd /tmp && git push`, `false || true && cd /tmp && git push`, `cd "$X"; cd /tmp; git push`
 - tool advice (`tests/hook-tool-advice.test.sh`): `{ cat f; }` gets the same answer as on main
 
 ## Decisions
@@ -175,15 +178,19 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - Tests for round 2 are the refused and allowed cases listed under "cd that may not have taken effect". `(cd <orca>); git push` from a non-Orca cwd is asserted refused, not allowed, because main already refuses it — decided by: user (round 2, Q16, changed from the recommendation: corrected case, plus the `&&` cases).
 - Follow-ups filed by the orchestrator: #380 (wrappers and `pushd`, pushes the hook does not see as git) and #381 (Edit/Write with a missing payload cwd) — decided by: user (round 1, Q1-D, Q5, Q10).
 
-## Open questions
-
-Sent to the orchestrator for the user. Apply does not start on these points before they are answered.
-
-1. How is a relative target (or one using `$PWD`/`~+`) read when the current dir is not known for certain, as in `cd "$X"; cd sub; git push`, `git -C "$X" -C sub push` or `true || cd /tmp; cd sub; git push`? Recommended: it stays unresolvable. It carries the earlier candidates and adds each of them joined with the target, where that dir exists.
-2. Is a cd reached by `&&` after a `||` certain for a push in the same `&&` chain, as in `a || b && cd /tmp && git push`? Q13 names it in both lists. Recommended: certain, since bash reaches that push only when the cd succeeded. A cd directly after `||` stays uncertain (`true || cd /tmp && git push`), and so does this one once the chain ends.
+- A relative target read from a dir that is not known for certain stays unresolvable. It keeps the earlier candidates and adds each of them joined with the operand, where that dir exists — decided by: user (round 3, Q-A).
+- `a || b && cd /tmp && git push`: the cd is certain for a push in the same `&&` chain, because bash reaches that push only if the cd succeeded, and uncertain once the chain ends. This settles the case Q13 named in both of its lists — decided by: user (round 3, Q-B).
+- Three readings of Q12 and Q13 — read by propose, confirmed by: orca-session (round 3), which ran the last two in bash:
+  - a certain absolute cd clears the candidates
+  - `&` backgrounds the whole list, so `cd /tmp && true & git push` is refused from a stale cwd
+  - `||` ends the `&&` chain, so `false && cd /tmp || git push` is refused from a stale cwd
+- CDPATH stays as in round 1, Q1-C: a relative cd is unresolvable only when CDPATH is set in the hook's environment or in the command. The remaining gap is a known limit (see Risks) — decided by: orca-session, delegated by the user (round 3, Q-C).
 
 ## Risks
 
+- Known limit: a CDPATH that reaches only the command's shell (a `CLAUDE_ENV_FILE`, a sourced script, another runtime's shell) is not seen.
+  - As observed on the user's machine, Claude Code's Bash tool runs a non-login, non-interactive `bash -c` that sources a shell snapshot and reads no profile. The snapshot sets only PATH. With CDPATH set in `.bashrc` and `.bash_profile`, it was empty in that shell. A CDPATH exported by the shell that launched Claude Code does reach the command, and the hook sees it too.
+  - Reading every relative cd as unresolvable would not find the real dir, since the candidates are the dirs already known. It would also refuse ordinary relative cds into another repo whenever the cwd's gate is stale.
 - More refusals: a push from a stale Orca cwd whose target the hook cannot read is refused even when that target is a plain repo. The message names both ways out.
 - The candidate set cannot name a *different* Orca repo behind `$X`; #68 (the pre-push hook) covers that.
 - `read_target` runs per target per segment. It adds no subprocess beyond the existing `orca_root` and `abspath` calls, and a `cd -P`, a test for an existing dir, per target.

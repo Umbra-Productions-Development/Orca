@@ -52,6 +52,20 @@ The hook SHALL treat a `cd`, `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR=` or
 - **AND** the command is `CDPATH=/tmp; cd p && git push`
 - **THEN** the hook exits 2
 
+### Requirement: A relative target from an uncertain dir keeps every candidate
+
+When an earlier target was unresolvable, or an earlier `cd` may not have taken effect, the hook SHALL treat a relative target, or one using `$PWD` or `~+`, as unresolvable. It SHALL keep the earlier candidates and add each of them joined with the target, where that dir exists.
+
+#### Scenario: The earlier candidate is stale
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `cd "$X"; cd sub; git push`, `git -C "$X" -C sub push` or `true || cd /tmp; cd sub; git push`
+- **THEN** the hook exits 2
+
+#### Scenario: Only the joined dir is stale
+- **WHEN** the payload cwd is a plain directory whose `sub` is an Orca repository with a stale gate
+- **AND** the command is `cd "$X"; cd sub; git push`
+- **THEN** the hook exits 2
+
 ### Requirement: $PWD and $HOME are expanded before judging
 
 The hook SHALL expand `$PWD`, `${PWD}` and `~+` to the reading's current dir, and `$HOME`, `${HOME}`, `~` and `~/` to `$HOME`, without eval. Where bash would use a plain literal `HOME=`/`PWD=` statement made earlier in the same command, the hook SHALL use that value. It SHALL judge the expanded path as a literal.
@@ -108,7 +122,7 @@ The hook SHALL end a `cd` made inside `( … )` at the matching `)`. It SHALL re
 
 A `cd` SHALL leave both the dir before it and the dir after it as candidates for later segments when it is:
 - in a pipeline, or in a list ended by a single `&`
-- after `||`, or after an `&&` that follows a `||` in its list
+- directly after `||`
 - after `&&`, once its `&&` chain has ended
 
 #### Scenario: A cd that may not have run
@@ -118,16 +132,16 @@ A `cd` SHALL leave both the dir before it and the dir after it as candidates for
 
 #### Scenario: A cd in a longer list
 - **WHEN** the payload cwd is an Orca repository with a stale gate
-- **AND** the command is `false || false && cd /tmp; git push`, `false && cd /tmp || git push` or `cd /tmp && true & git push`
+- **AND** the command is `false || false && cd /tmp; git push`, `false && cd /tmp || git push`, `true || cd /tmp && git push` or `cd /tmp && true & git push`
 - **THEN** the hook exits 2
 
 ### Requirement: A cd that took effect is judged against its target only
 
-A `cd` that is first in its list, or in the same `&&` chain as the push, SHALL be judged against its target only. When that target is a resolvable absolute path, the hook SHALL drop the candidates left by earlier targets.
+A `cd` that is first in its list, or that follows an `&&` in the same `&&` chain as the push, SHALL be judged against its target only. When that target is a resolvable absolute path, the hook SHALL drop the candidates left by earlier targets.
 
 #### Scenario: A cd in the same && chain
 - **WHEN** the payload cwd is an Orca repository with a stale gate
-- **AND** the command is `cd /tmp && git push` or `true && cd /tmp && git push`
+- **AND** the command is `cd /tmp && git push`, `true && cd /tmp && git push` or `false || true && cd /tmp && git push`
 - **THEN** the hook exits 0
 
 #### Scenario: A certain absolute cd after an unresolvable one

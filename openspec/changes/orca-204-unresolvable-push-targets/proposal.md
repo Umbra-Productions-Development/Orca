@@ -22,13 +22,14 @@ Reproduced on main at f652654. In a worktree whose gate is stale, a plain `git p
   - it is `cd -` or carries an unknown `cd` option
   - it is a relative `cd` under CDPATH
   - it is a literal dir that does not exist at hook time
+  - it is relative, and the dir it starts from is not known for certain
 - An unresolvable target is judged against every candidate: the last resolved dir before it (which starts as the payload cwd) and the payload cwd. The push is refused if any candidate is an Orca repo with a stale gate. The block message names the argument and lists every stale candidate.
 - `$PWD`, `${PWD}`, `$HOME`, `${HOME}` and `~+` are expanded without eval. So are `HOME=`/`PWD=` values set earlier in the same command, where bash would use them.
 - `cd -L`, `-P`, `-e`, `-@` and `--` are skipped, so the real operand is read. `..` is read logically by default and physically under `-P`, as bash does.
 - `GIT_DIR=`/`GIT_WORK_TREE=` (as a prefix, as an earlier statement, or exported) are read like `--git-dir`/`--work-tree`.
 - A cd that bash does not carry forward no longer moves the new reading's dir:
   - A cd inside `( … )` ends at the `)`.
-  - A cd that may not have run carries both dirs as candidates: one in a pipeline, one in a list ended by a single `&`, one after `||` or an `&&` after a `||`, or one after `&&` once its chain has ended.
+  - A cd that may not have run carries both dirs as candidates: one in a pipeline, one in a list ended by a single `&`, one directly after `||`, or one after `&&` once its chain has ended.
   - `{ … }` is read as a group, so a cd inside it is seen. In a piped or backgrounded group it may not have run.
   - `tokenize` records the operators between segments for this.
 - For Bash, a payload cwd that does not exist no longer exits the hook: absolute targets are still judged.
