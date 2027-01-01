@@ -111,6 +111,17 @@ assert_eq "$(ls .orca/inbox/abc-12/*.md 2>/dev/null | wc -l | tr -d ' ')" 1 "the
 out=$(orca-lc inbox read abc-12 2>&1); assert_contains "$out" "after clear"
 rm -f "$q"/*.md; agents
 
+# the recipient exited (no agent reports its sid and none is in its pane, as role retire leaves it) and its name
+# carries a ticket: the deliverer sends nothing and moves the message to that ticket's inbox
+jq '.result.agents[0].agent_name = "abc-12-apply"' "$HERDR_STUB/agents.json" > "$HERDR_STUB/a.json" && mv "$HERDR_STUB/a.json" "$HERDR_STUB/agents.json"
+screen draft; orca-lc notify abc-12-apply "after exit" >/dev/null 2>&1; f=$(queued); screen empty
+echo '{"result":{"agents":[]}}' > "$HERDR_STUB/agents.json"
+: > "$HERDR_STUB/calls"; deliver "$f"; assert_status $? 0
+assert_eq "$(prompts)" 0 "the deliverer sent to a session that exited"
+[ ! -e "$f" ] || fail "the message stayed in the queue of a session that exited"
+out=$(orca-lc inbox read abc-12 2>&1); assert_contains "$out" "after exit"
+rm -f "$q"/*.md; agents
+
 # past notifyQueueTimeoutMin the deliverer gives up and leaves the message queued
 screen draft; orca-lc notify abc1-orchestrator "too late" >/dev/null 2>&1; f=$(queued)
 old="$q/1-$(basename "$f" | cut -d- -f2-)"; mv "$f" "$old"; : > "$HERDR_STUB/calls"

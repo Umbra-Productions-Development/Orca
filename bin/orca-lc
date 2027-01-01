@@ -558,14 +558,15 @@ deliver_target() {
     | ([$a[] | select($k != "" and ((.agent_session.value // "") | startswith($k)))] + [$a[] | select(.pane_id==$p)]) | .[0] // {}' <<<"$1" 2>/dev/null
 }
 # <queue key> <agent json from deliver_target> -> what the deliverer does now:
-#   lost  no agent has the key's sid nor is in the recorded pane: exit, the file left in the queue;
-#   gone  a queue keyed by session id whose pane reports another sid (the session ran /clear, or ended and another
-#         started there): nothing reads that queue again, so notify_orphan moves it to its ticket's inbox;
+#   lost  a pane queue whose pane holds no agent: exit, the file left in the queue;
+#   gone  a queue keyed by session id whose session no agent reports: it exited (as role retire leaves it), or ran
+#         /clear and its pane reports another sid. Nothing reads that queue again: notify_orphan moves it to its
+#         ticket's inbox;
 #   wait  the session reports no sid yet, is blocked at a prompt, or its input box holds a draft;
 #   send  otherwise. A pane queue has no session to compare and goes to whoever is in the pane.
 deliver_step() {
   local key="$1" a="$2" sid
-  if [ "$a" = '{}' ]; then echo lost; return 0; fi
+  if [ "$a" = '{}' ]; then if [ -n "$key" ]; then echo gone; else echo lost; fi; return 0; fi
   sid=$(jq -r '.agent_session.value // ""' <<<"$a")
   if [ -n "$key" ] && [ -z "$sid" ]; then echo wait; return 0; fi
   if [ -n "$key" ] && [ "${sid:0:8}" != "$key" ]; then echo gone; return 0; fi
