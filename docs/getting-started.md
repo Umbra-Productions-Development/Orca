@@ -51,7 +51,7 @@ In the repository's main checkout:
 orca-lc init
 ```
 
-`init` proposes a value for `project`, `baseBranch`, `ticketPattern`, `tracker`, `testCommand`, `gate`, `stackUp`, `stackDown` and `ports`, each detected from the repository, one prompt at a time: Enter accepts the proposal, typed input replaces it, and `-` leaves it empty. It then shows the whole config and asks `Write <file>? [y/N]`. Every other key gets a default that works in any project. It also adds a `.orca` line to `.gitignore`; commit that line.
+`init` proposes a value for `project`, `baseBranch`, `ticketPattern`, `tracker`, `testCommand`, `gate`, `stackUp` and `stackDown`, each detected from the repository, and an empty list for `ports`, one prompt at a time: Enter accepts the proposal, typed input replaces it (for `ports`, port names separated by spaces or commas), and `-` leaves it empty. It then shows the whole config and asks `Write <file>? [y/N]`. Every other key gets a default that works in any project. It also adds a `.orca` line to `.gitignore`; commit that line.
 
 - `orca-lc init --yes` accepts every proposal without asking. Without a terminal, `init` refuses unless `--yes` is given.
 - Run `orca-lc init` again to edit the config: each key already set is proposed with its current value.
