@@ -65,7 +65,7 @@ absdir() { case "$2" in /*) echo "$2";; "~") echo "$HOME";; "~/"*) echo "$HOME/$
 # -@ and --, cd -, a $ or backtick left once $PWD ${PWD} ~+ $HOME ${HOME} and ~ are expanded, a glob or brace
 # character, another ~ form, a relative cd (not . .. ./ ../) under CDPATH, a cd or -C dir that does not
 # exist, and a relative or $PWD target from an uncertain dir. cd reads .. logically unless -P is given; -C,
-# --git-dir and --work-tree read it physically, as git does. A HOME= prefix on the cd (RT_PH set: its value)
+# --git-dir and --work-tree read it physically, as git does. A HOME= prefix on the cd (RT_HP 1, RT_PH its value)
 # and a CDPATH= one (RT_PC) come from the caller.
 read_target() {
   local kind=$1 base=$2 cands=$3 a="" w p="" op=0 c; shift 3; RT_DIR="" RT_UNRES="" RT_ADD="" RT_OP=""
@@ -80,7 +80,7 @@ read_target() {
       esac
     done
     # no operand: cd goes to $HOME, a HOME= prefix's value included
-    if [ "$op" = 0 ]; then if [ -n "${RT_PH+x}" ]; then a=$RT_PH; else a='~'; fi; fi
+    if [ "$op" = 0 ]; then if [ "${RT_HP:-0}" = 1 ]; then a=$RT_PH; else a='~'; fi; fi
     RT_OP=$a
   else a=${1:-}; fi
   _rt_exp "$a" "$base" || { RT_UNRES=$a; return; }
@@ -100,7 +100,7 @@ read_target() {
 # shellcheck disable=SC2088 # "~" is matched literally on purpose, as in absdir
 _rt_exp() { local s=$1 h="" pw=""; RT_T="" RT_UP=0
   if [[ $s == '~' || $s == '~/'* || $s =~ \$(\{HOME\}|HOME([^A-Za-z0-9_]|$)) ]]; then
-    [ -z "${RT_PH+x}" ] || return 1
+    [ "${RT_HP:-0}" = 0 ] || return 1
     _rt_val HOME; case $? in 0) h=$RV;; 1) return 1;; *) h=${HOME:-};; esac
     case $s in '~') s=$h;; '~/'*) s=$h/${s#'~/'};; esac
     _rt_sub "$s" HOME "$h"; s=$RS_OUT
@@ -614,8 +614,8 @@ git_seg() {
   case "${seg[j]:-}" in
     export) _tv_set "${seg[@]:j+1}"; return;;
     cd)
-      # RT_PH stays unset without a HOME= prefix: read_target keys on it being set
-      local RT_PC RT_PH; _pv CDPATH; RT_PC=$PV; [ "$ph" = 0 ] || { _pv HOME; RT_PH=$PV; }
+      # a flag, not RT_PH being set: bash 3.2's plain 'local' sets the name it declares
+      local RT_PC RT_PH="" RT_HP=0; _pv CDPATH; RT_PC=$PV; [ "$ph" = 0 ] || { _pv HOME; RT_PH=$PV RT_HP=1; }
       read_target cd "$dir" "$CA" "${seg[@]:j+1}"
       x=U; [ "$ctx" = B ] && x=B
       if [ -n "$RT_DIR" ]; then _gt_cd "$RT_DIR" "$CM${x}cd $RT_OP"
