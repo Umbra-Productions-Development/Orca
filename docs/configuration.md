@@ -14,7 +14,7 @@ Default is what Orca does when the key is absent or empty. Where `orca-lc init` 
 | `sharedDir` | string | the repository's `.orca`, which in a worktree is the link to the main checkout's (init: `<main checkout>/.orca`) | `"/abs/path/to/main-checkout/.orca"` | Absolute path to the main checkout's `.orca`, holding the state every worktree shares |
 | `baseBranch` | string | `main` (init: origin's default branch) | `"main"` | Branch new worktrees start from, and that `test-affected`, `evidence` and `stack` measure against |
 | `gate` | string | none; `orca-lc gate` refuses (init: detected from the repository) | `"npm run lint && npm run typecheck && npm test"` | Command that must pass before a push |
-| `leakCheck` | boolean | off | `true` | Scan for denylisted terms in the gate, in shared writes and in messages; see [leakCheck](#leakcheck) |
+| `leakCheck` | boolean | off | `true` | Scan for denylisted terms in the gate, in shared writes and in queued inbox messages; see [leakCheck](#leakcheck) |
 | `gateTimeoutMin` | number | `30` | `30` | Minutes before a hung gate is stopped with `ORCA_GATE_TIMEOUT` (exit 124); fractions allowed, `0` or less sets no limit, enforced only with `timeout` or `gtimeout` on `PATH` |
 | `testCommand` | string | none; `test-affected` refuses (init: vitest, jest or pytest when detected) | `"npx vitest run"` | Test runner `orca-lc test-affected` calls with the affected test files appended |
 | `testGlob` | string (regex) | none; no file is test-locked (init: per language detected) | `"\\.test\\.tsx?$"` | Test file paths the test lock guards; see [testGlob](#testglob) |
