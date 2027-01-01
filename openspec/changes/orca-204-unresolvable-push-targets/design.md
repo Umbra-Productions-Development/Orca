@@ -45,6 +45,7 @@ In order:
   - the assignment is inside a subshell, a group, or a `bash -c` level other than the one being read (the depth from "Whether a cd took effect")
   
   A `cd` resets the tracked `PWD` to the new dir, as bash does.
+- **After `&&`**: a plain literal `HOME=`, `PWD=`, `CDPATH=`, `GIT_DIR=` or `GIT_WORK_TREE=` statement after `&&` is known for the rest of its `&&` chain, since bash reaches those words only if the statement ran. It is unknown once the chain ends, at `;`, a newline, `||`, a single `&` or the group's `}`. So `true && HOME=/x && cd "$HOME" && git push` is judged against `/x`, and in `true && HOME=/x; cd "$HOME" && git push` the target is unresolvable. A later statement that sets the same name again is not affected.
 - **`CDPATH=`**: set by a `CDPATH=`/`export CDPATH=` statement earlier in the command. It makes a later relative `cd` unresolvable (rule 3).
 - **`GIT_DIR=` / `GIT_WORK_TREE=`**: read like `--git-dir`/`--work-tree`, literal or unresolvable through `read_target`:
   - as a `NAME=value` prefix of the `git` word (`PFX` still skips the word, but its value is read first)
@@ -57,7 +58,7 @@ In order:
 - `git_seg` keeps a *resolved dir* and a *candidate set*.
 - A resolvable target moves the resolved dir, as today. A certain cd to a resolvable absolute target also clears the candidate set and the carried argument, since a certain cd is judged against its target only (round 2, Q13): `cd "$X"; cd /tmp; git push` is judged against `/tmp` only. An uncertain cd never clears it; it adds its target.
 - An unresolvable target leaves the resolved dir unchanged: the last one that resolved, starting at the payload cwd. It adds the candidates {that dir, the payload cwd} and carries the unresolved argument text into later segments.
-- A `git <verb>` then prints `"<verb> <dir>"` for its target, as today. When the target or an earlier cd was unresolvable, it prints a line for each candidate instead, marked with the unresolved argument. The exact shape is left to apply, as long as it survives the `awk '!x[$0]++'` dedupe and `gate_push`'s read.
+- A `git <verb>` then prints `"<verb> <dir>"` for its target, as today. When the target or an earlier cd was unresolvable, it prints a line for each candidate instead, marked with every argument or cd that left the candidates. The exact shape is left to apply, as long as it survives the `awk '!x[$0]++'` dedupe and `gate_push`'s read.
 - Commit targets get the same lines, which only feed the "report this commit" advice.
 
 ### `gate_push`
@@ -78,7 +79,7 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - A cd whose target resolved but that is uncertain is not called unresolvable. In place of `cannot resolve '<arg>'`, the first line names the cd by its operand, without its options (`false && cd -P /tmp; git push` names `cd /tmp`):
   - uncertain for any reason other than a backgrounded list: `'cd <dir>' may not have taken effect`
   - uncertain only because its list, or a group it is in, is backgrounded: `'cd <dir>' may not have taken effect: its list ends with a single '&', so it runs in the background`
-- When the block lists entries of more than one form, they are joined with `; `, in the order unresolvable, uncertain, backgrounded.
+- When the block lists entries of more than one form, they are joined with `; `, in the order unresolvable, uncertain, backgrounded. Every cause is named, not only the first one met; several of one form share its wording, as in `cannot resolve '<a>', '<b>'`.
 - The last line gives the ways out for the forms listed:
   - only backgrounded cds: `Run 'orca-lc gate' there, or run the push without the '&'`
   - backgrounded cds and another form: `Run 'orca-lc gate' there, or name the directory literally, or run the push without the '&'`
@@ -105,11 +106,12 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - **Group**: a cd inside `{ … }` carries on after the `}`, as in bash, unless the group itself is piped or backgrounded. In that case it is uncertain: bash runs the group in a subshell, and `{ cd /tmp; } | true; git push` pushes from the dir before the group.
 - **Uncertain cd**: later segments carry **both** dirs, the one before the cd and the one after it, as candidates. The candidate rule then refuses if any of them is a stale Orca repo. A cd is uncertain when:
   - it sits in a pipeline, fed by or feeding a `|`
-  - its list ends with a single `&`, which backgrounds the whole list. This covers every later push, whether it comes after the `&` (`cd /plain && x & git push`) or inside the list itself (`cd /plain && git push &`, `x && cd /plain && git push &`).
-    - Refusing the push inside the list is deliberate. It is stricter than main, which allows it, and than bash, where that push would run in `/plain`. See Decisions, round 4.
+  - its list, or a list around it at any nesting depth, ends with a single `&`, which backgrounds the whole list. This is one rule for bare lists, `{ … }` and `( … )`: a push inside such a list is also judged against the dir the list started from. It covers every later push, whether it comes after the `&` (`cd /plain && x & git push`) or inside the list itself (`cd /plain && git push &`, `x && cd /plain && git push &`, `{ cd /plain && git push; } &`, `(cd /plain && git push) &`, `( (cd /plain && git push) ) &`).
+    - Without the `&`, `(cd /plain && git push)` is judged against `/plain` only.
+    - Refusing the push inside the list is deliberate. It is stricter than main, which allows it, and than bash, where that push would run in `/plain`. See Decisions, rounds 4 and 5.
   - it directly follows `||` (`true || cd /tmp && git push`)
-  - it follows `&&` and the `&&` chain it is in has ended, at `;`, a newline or a `||` (`false && cd /tmp || git push` pushes from the dir before the cd). Inside the same `&&` chain the cd is certain, unless the list ends with a single `&`: `x && cd /a && git push` is judged against `/a` only. So is `a || b && cd /a && git push`: bash reaches that push only if the cd succeeded.
-- **First command**: a cd that is the first command of its list is certain, unless that list is in one of the uncertain cases above (a pipeline, or a single `&` at its end). So `cd /x && git push` and `cd /x; git push` are judged against `/x` only.
+  - it follows `&&` and the `&&` chain it is in has ended, at `;`, a newline or a `||` (`false && cd /tmp || git push` pushes from the dir before the cd). Inside the same `&&` chain the cd is certain, unless its list, or one around it, ends with a single `&`: `x && cd /a && git push` is judged against `/a` only. So is `a || b && cd /a && git push`: bash reaches that push only if the cd succeeded.
+- **First command**: a cd that is the first command of its list is certain, unless that list is in one of the uncertain cases above (a pipeline, or a single `&` at its end or at the end of a list around it). So `cd /x && git push` and `cd /x; git push` are judged against `/x` only.
 - **HOME/PWD assignments** (round 1, Q3) use the same structure: an assignment made in a subshell, group or `bash -c` level other than the one the target is read at is unresolvable.
 
 ### Unchanged
@@ -131,7 +133,10 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - `HOME=<stale>; cd "$HOME" && git push`, from a non-Orca cwd
 - `HOME=/tmp cd "$HOME" && git push` (prefix form: unresolvable)
 - `cd -P <stale> && git push` from a non-Orca cwd, and `cd -x . && git push` (unknown option)
-- `link/..` under `-L` and `-P`, where the logical and physical parents are different repos and only the one bash would enter is stale
+- `link/..` under `-L` and `-P`, where the logical and physical parents are different repos and only the one bash would enter is stale. `cd link/..` with only the physical parent stale is refused too, by main's reading, so it is not an allowed case
+- `true && HOME=<stale> && cd "$HOME" && git push` and `true && GIT_DIR=<stale>/.git && git push`, from a non-Orca cwd
+- `true && HOME=<plain>; cd "$HOME" && git push` from the stale cwd (the chain has ended)
+- `HOME=<plain> bash -c 'cd "$HOME" && git push'` from the stale cwd
 - `git -C <stale abs> push` with a payload cwd that does not exist
 - more than 10 stale candidates: the message lists 10 dirs and `+ N dirs`
 
@@ -139,6 +144,7 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - from the plain repo's cwd: `cd "$X" && git push` and `git -C "$(pwd)" push`
 - from the stale cwd: `cd <abs plain> && git push`
 - `cd "$HOME/<plain under HOME>" && git push`, with `$HOME` expanded
+- from the stale cwd: `true && HOME=<plain> && cd "$HOME" && git push`
 
 **cd that may not have taken effect (round 2):**
 - refused, from the stale cwd:
@@ -150,13 +156,18 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
   - `true || cd /tmp && git push`
   - `true || cd /tmp; cd sub; git push`, where `<cwd>/sub` exists
   - `cd <plain> && git push &`, `x && cd <plain> && git push &`, `cd <plain> && x & git push` (round 4)
+  - `(cd <plain> && git push) &`, `x && (cd <plain> && git push) &`, `( (cd <plain> && git push) ) &`, `{ (cd <plain> && git push); } &` (round 5)
 - block message:
   - `cd <plain> && git push &` names the backgrounded cd and the way out without the `&`, and does not say "cannot resolve"
+  - `(cd <plain> && git push) &` gets the same wording and way out
+  - `false && cd /tmp; cd <plain> && git push &` names both cds, uncertain then backgrounded, with both ways out
+  - `cd "$X"; cd <plain> && git push &` names `$X` as unresolvable, then the backgrounded cd
   - `false && cd -P /tmp; git push` says `'cd /tmp' may not have taken effect`, and does not say "cannot resolve"
 - refused, from a non-Orca cwd with a stale target:
   - `{ cd <stale>; }; git push`
   - `(cd <stale>); git push`: main already refuses it, and it must stay refused
-- allowed, from the stale cwd: `cd /tmp && git push`, `true && cd /tmp && git push`, `false || true && cd /tmp && git push`, `cd "$X"; cd /tmp; git push`
+- allowed, from the stale cwd: `cd /tmp && git push`, `true && cd /tmp && git push`, `false || true && cd /tmp && git push`, `cd "$X"; cd /tmp; git push`, `(cd <plain> && git push)` without the `&`
+- commit advice (`tests/hook-commit.test.sh`): `false && cd /tmp; git commit -m x` still reports the ticket's tree
 - tool advice (`tests/hook-tool-advice.test.sh`): `{ cat f; }` gets the same answer as on main
 
 ## Decisions
@@ -201,6 +212,8 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
 - A list that ends with a single `&` makes every cd in it uncertain for a push inside that list too, so `cd /plain && git push &` and `x && cd /plain && git push &` stay refused from a stale cwd, as does `cd /plain && x & git push`. This is the exception to round 2's "a cd that is certain is judged against its target only". It is deliberately stricter than main and than bash, where the push inside the list would run in `/plain` — decided by: user (round 4, changed from the recommendation), on the code review's should-fix finding that `_gt_ctx` tests for a backgrounded list before it tests for the `&&` chain.
 - The block message for a backgrounded cd does not say "cannot resolve", since the path resolves. It says the cd is uncertain because its list runs in the background, and gives running the push without the `&` as a way out — decided by: user (round 4).
 - Any other uncertain cd whose target resolved is worded as one that may not have taken effect, and is named by its operand instead of the first word after `cd` — decided by: apply, from the code review's suggestion on the "cannot resolve" wording.
+- A push inside a list that ends with a single `&` is also judged against the dir the list started from, at any nesting depth: one rule for bare lists, `{ … }` and `( … )`. So `(cd /plain && git push) &`, `x && (cd /plain && git push) &`, `( (cd /plain && git push) ) &` and `{ (cd /plain && git push); } &` are refused from a stale cwd, with round 4's block message. `(cd /plain && git push)` without the `&` stays judged against `/plain` only. Refusing more than main in these forms is accepted; allowing a push main refuses is not — decided by: user (round 5), on code review round 2's suggestion that round 4 left the backgrounded `( … )` open.
+- A `HOME=`, `PWD=`, `CDPATH=`, `GIT_DIR=` or `GIT_WORK_TREE=` statement after `&&` is known for the rest of its `&&` chain and unknown once the chain ends. This reads round 1 Q3 and Q1-A the way round 2 Q13 and round 3 Q-B read a cd — decided by: apply, from code review round 2's should fix 2 (`_tv_set`).
 
 ## Risks
 
@@ -208,6 +221,12 @@ Run 'orca-lc gate' there, or name the directory literally. If this block was une
   - As observed on the user's machine, Claude Code's Bash tool runs a non-login, non-interactive `bash -c` that sources a shell snapshot and reads no profile. The snapshot sets only PATH. With CDPATH set in `.bashrc` and `.bash_profile`, it was empty in that shell. A CDPATH exported by the shell that launched Claude Code does reach the command, and the hook sees it too.
   - Reading every relative cd as unresolvable would not find the real dir, since the candidates are the dirs already known. It would also refuse ordinary relative cds into another repo whenever the cwd's gate is stale.
 - More refusals: a push from a stale Orca cwd whose target the hook cannot read is refused even when that target is a plain repo. The message names both ways out.
-- A backgrounded push into a plain repo (`cd /plain && git push &`) is refused from a stale Orca cwd, although main allows it and bash would run it in `/plain` (round 4). The way out is running the push without the `&`.
+- A backgrounded push into a plain repo (`cd /plain && git push &`, `(cd /plain && git push) &`) is refused from a stale Orca cwd, although main allows it and bash would run it in `/plain` (rounds 4 and 5). The way out is running the push without the `&`.
+- Once its `&&` chain ends, a value set after `&&` is unknown and is not itself a candidate. So `true && HOME=<stale>; cd "$HOME" && git push` from a plain cwd is allowed, as on main.
+- bash 3.2 (macOS `/bin/bash`) runs this hook, and two constructs behave differently there without failing on bash 5 (code review round 2, should fix 1):
+  - `printf -v` cannot set an array element. The per-level candidates go through a scalar, then a plain array assignment.
+  - A plain `local NAME` leaves the name set, so "is it set" cannot tell whether a cd has a `HOME=` prefix. A separate flag says so.
+
+  The test suite runs under the host's bash, so it does not catch either on Linux. Apply checked them by hand under bash 3.2.57.
 - The candidate set cannot name a *different* Orca repo behind `$X`; #68 (the pre-push hook) covers that.
 - `read_target` runs per target per segment. It adds no subprocess beyond the existing `orca_root` and `abspath` calls, and a `cd -P`, a test for an existing dir, per target.
