@@ -264,6 +264,14 @@ for c in "x || bash -c 'cd $plain/p && git push' &" "x | bash -c 'cd $plain/p &&
   assert_eq "$(hook "$r" "$c")" 2 "$c, from a stale cwd"
 done
 assert_eq "$(hook "$r" "x || bash -c 'cd $plain/p && git push'")" 0 "x || bash -c 'cd <plain> && git push' without the &, from a stale cwd"
+# the rule is a cd's: a literal absolute -C in a background line names its repo for certain (#204, round 7)
+for c in "git -C $plain/p push &" "(git -C $plain/p push) &" "bash -c 'git -C $plain/p push' &"; do
+  assert_eq "$(hook "$r" "$c")" 0 "$c, from a stale cwd"
+done
+assert_eq "$(hook "$plain/p" "git -C $d/stale push &")" 2 "git -C <stale> push &, from a plain cwd"
+mkdir -p "$plain/p/sub"
+assert_eq "$(hook "$r" "cd $plain/p && git -C sub push &")" 2 "a relative -C after a backgrounded cd, from a stale cwd"
+assert_eq "$(hook "$r" "cd $plain/p && git -C sub push")" 0 "a relative -C after a cd without the &, from a stale cwd"
 o=$(hook_json Bash "$r" "bash -c 'cd $plain/p && git push' &" | bash "$ORCA_SRC/hooks/pretool.sh" 2>&1)
 assert_contains "$o" "'cd $plain/p' may not have taken effect: its list ends with a single '&'" "a cd in a backgrounded bash -c is named as backgrounded"
 assert_contains "$o" "run the push without the '&'" "the block for a backgrounded bash -c names running the push without &"
