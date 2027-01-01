@@ -2,14 +2,7 @@
 
 ### Requirement: Unresolvable push targets are judged against every candidate
 
-The PreToolUse hook SHALL treat a `cd`, `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR=` or `GIT_WORK_TREE=` target as unresolvable when, after expanding `$PWD`, `${PWD}`, `$HOME`, `${HOME}`, `~`, `~/` and `~+` without eval, any of these holds:
-- it holds `$` or a backtick, or a glob or brace character
-- it uses another tilde form
-- it is `cd -` or carries an unknown `cd` option
-- it is a relative `cd` under CDPATH
-- it names a dir that does not exist at hook time
-
-For an unresolvable target, the hook SHALL judge the push against every candidate: the last resolved dir before the target and the payload cwd. It SHALL refuse the push when any candidate is an Orca repository whose gate marker is missing or stale.
+For an unresolvable push target (see "Which targets are unresolvable"), the PreToolUse hook SHALL judge the push against every candidate: the last resolved dir before the target and the payload cwd. It SHALL refuse the push when any candidate is an Orca repository whose gate marker is missing or stale.
 
 #### Scenario: Command substitution as the cd target
 - **WHEN** the payload cwd is an Orca repository with a stale gate
@@ -40,6 +33,24 @@ For an unresolvable target, the hook SHALL judge the push against every candidat
 - **WHEN** a push is refused for an unresolvable target
 - **THEN** stderr names the argument and lists each stale candidate dir, one per line, at most 10
 - **AND** when there are more than 10, one more line reads `+ <N-10> dirs`
+
+### Requirement: Which targets are unresolvable
+
+The hook SHALL treat a `cd`, `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR=` or `GIT_WORK_TREE=` target as unresolvable when, after the `$PWD`/`$HOME` expansion, any of these holds:
+- it holds `$`, a backtick, or a glob or brace character
+- it uses a tilde form other than `~`, `~/` or `~+`
+- it is `cd -`, or a relative `cd` under CDPATH
+- it names a dir that does not exist at hook time
+
+#### Scenario: A tilde form other than ~, ~/ and ~+
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `cd ~nobody && git push`, `cd ~- && git push` or `cd ~1 && git push`
+- **THEN** the hook exits 2
+
+#### Scenario: A relative cd under CDPATH
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `CDPATH=/tmp; cd p && git push`
+- **THEN** the hook exits 2
 
 ### Requirement: $PWD and $HOME are expanded before judging
 
