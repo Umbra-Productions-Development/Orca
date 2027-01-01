@@ -97,7 +97,7 @@ read_target() {
 # <dir>; RT_UP 1 when that dir was used. Status 1 when a value used cannot be known: HOME set by a prefix
 # (bash expands the old one), or a tracked HOME=/PWD= _rt_val cannot read.
 # shellcheck disable=SC2088 # "~" is matched literally on purpose, as in absdir
-_rt_exp() { local s=$1 h="" pw="" x; RT_T="" RT_UP=0
+_rt_exp() { local s=$1 h="" pw=""; RT_T="" RT_UP=0
   if [[ $s == '~' || $s == '~/'* || $s =~ \$(\{HOME\}|HOME([^A-Za-z0-9_]|$)) ]]; then
     [ -z "${RT_PH+x}" ] || return 1
     _rt_val HOME; case $? in 0) h=$RV;; 1) return 1;; *) h=${HOME:-};; esac
@@ -592,11 +592,11 @@ git_seg() {
   case "${seg[j]:-}" in
     export) _tv_set "${seg[@]:j+1}"; return;;
     cd) a=${seg[j+1]:-"~"}
-      _pv CDPATH; x=$PV
-      if [ "$ph" = 1 ]; then _pv HOME; RT_PH=$PV RT_PC=$x read_target cd "$dir" "$CA" "${seg[@]:j+1}"
-      else RT_PC=$x read_target cd "$dir" "$CA" "${seg[@]:j+1}"; fi
+      # RT_PH stays unset without a HOME= prefix: read_target keys on it being set
+      local RT_PC RT_PH; _pv CDPATH; RT_PC=$PV; [ "$ph" = 0 ] || { _pv HOME; RT_PH=$PV; }
+      read_target cd "$dir" "$CA" "${seg[@]:j+1}"
       if [ -n "$RT_DIR" ]; then _gt_cd "$RT_DIR" "$a"
-      else _sadd CA "$dir"$'\n'"$cwd"$'\n'"$RT_ADD"; UA=$RT_UNRES; fi
+      else _gt_unres CA UA "$dir" "$RT_UNRES"; _sadd CA "$RT_ADD"; fi
       TV_PWD=""; return;;
     bash|sh) [ "${seg[j+1]:-}" = -c ] || return
       # a tracked value the inner shell gets from a prefix is not read there
@@ -638,15 +638,18 @@ git_seg() {
 # be resolved: dc then takes d, the payload cwd and the dirs it names (a --git-dir's as their worktrees), da
 # the argument.
 _gt_t() { local x; read_target "$1" "$d" "$dc" "$2"; [ -z "$RT_DIR" ] || return 0
-  _sadd dc "$d"$'\n'"$cwd"; da=$RT_UNRES
+  _gt_unres dc da "$d" "$RT_UNRES"
   while IFS= read -r x; do [ -n "$x" ] || continue; [ "$1" = gitdir ] && { _gdwt "${x%/}"; x=$GW; }; _sadd dc "$x"; done <<<"$RT_ADD"
   return 1; }
 # _gt_env <NAME> <kind>: a GIT_DIR/GIT_WORK_TREE the git command gets from a prefix (git_seg's pfx) or an
 # earlier statement, through _gt_t. Status 2 when there is none, 1 when it cannot be read.
 _gt_env() { local x
   _pv "$1"; x=$PV; if [ -z "$x" ]; then [[ $pfx == *"$1="* ]] && return 2
-    _rt_val "$1"; case $? in 0) x=$RV;; 1) _sadd dc "$d"$'\n'"$cwd"; da=$1; return 1;; *) return 2;; esac; fi
+    _rt_val "$1"; case $? in 0) x=$RV;; 1) _gt_unres dc da "$d" "$1"; return 1;; *) return 2;; esac; fi
   _gt_t "$2" "$x"; }
+# _gt_unres <cands var> <arg var> <dir> <arg>: a target that cannot be resolved from <dir>: <dir> and the payload
+# cwd join the candidates, and <arg> becomes the argument that left them.
+_gt_unres() { _sadd "$1" "$3"$'\n'"$cwd"; printf -v "$2" %s "$4"; }
 # _gdwt <git dir>: GW, the worktree a --git-dir names: a linked worktree's, else the .git's parent.
 _gdwt() { if [ -f "$1/gitdir" ]; then GW=$(dirname "$(cat "$1/gitdir")"); else GW=${1%/.git}; fi; }
 # _pv <NAME>: PV, the value of the last NAME= line in git_seg's pfx; empty when none.
