@@ -21,7 +21,7 @@ The no-live-session path (ticket inbox) is unchanged.
 
 ## Session queue
 
-`<shared>/inbox/session/<key>/`, where `<key>` is the recipient's session id (`.sid` from `agents_json`, the first 8 characters, as `peers` prints it), or `pane-<pane id>` when herdr reports no session id, the pane id's `:` written as `-` since Windows paths cannot hold a colon. This is the same key #341 (ORCA-70) moves session identity to. Each file is written like an inbox file (`from:`, `at:`, blank line, text) plus the `to-pane:` line the deliverer reads back (the pane it watches and sends to) and, when the recipient's cwd or name carries a ticket (`ticketPattern`), a `to-ticket:` line naming that ticket. The text passes `leak_guard` first, as `inbox send` does; a hit queues nothing and exits as `inbox send` does.
+`<shared>/inbox/session/<key>/`, where `<key>` is the recipient's session id (`.sid` from `agents_json`, the first 8 characters, as `peers` prints it), or `pane-<pane id>` when herdr reports no session id, the pane id's `:` written as `-` since Windows paths cannot hold a colon. This is the same key #341 (ORCA-70) moves session identity to. Each file is written like an inbox file (`from:`, `at:`, blank line, text) plus the `to-pane:` line the deliverer reads back (the pane it watches and sends to) and, when the recipient's cwd or name carries a ticket (`ticketPattern`), a `to-ticket:` line naming that ticket. The text passes `leak_guard` first, as `inbox send` does; a hit queues nothing and exits as `inbox send` does. A queue folder that cannot be created or written fails with `could not write <file>, nothing queued` and a non-zero exit, never `queued for`.
 
 ## Deliverer
 
@@ -80,6 +80,7 @@ Passing failures never end the deliverer: only the timeout, a drained file and a
 - The deliverer compares the queue key's sid8 with the pane agent's `sid` and leaves the message queued when they differ, waiting while the pane reports no sid — apply (review finding on pane reuse).
 - A rule line may carry text between a leading run of `─` and a closing `─`, so a titled session's box is read; a box whose first line starts with `!` is shell mode and always a draft, as seen on a live Claude Code pane (a pink `!` prompt between the rules) — apply (review finding on draft detection).
 
+- `inbox_write` checks the write's status, so an unwritable queue or ticket inbox fails with a message instead of reporting the message queued — apply (review finding on `inbox_write`).
 - A message whose session is gone (another sid in its pane, as after `/clear`) moves to the ticket inbox named by the `to-ticket:` line recorded at queue time from the recipient's cwd or name, instead of staying in a queue nothing reads; with no ticket it stays — apply (review finding on the deliverer's session id check).
 - A queue keyed by session id finds its recipient by that id and uses the pane it is in now, falling back to the recorded pane; a `pane-<id>` queue keeps the pane lookup — apply (review finding on the deliverer's pane lookup).
 

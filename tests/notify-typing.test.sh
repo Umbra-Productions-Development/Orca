@@ -139,6 +139,15 @@ assert_eq "$(queued)" "" "a denylisted text was queued"
 assert_eq "$(prompts)" 0 "a denylisted text was sent"
 cp "$TMPDIR/config.json" .orca/config.json; rm -f .orca/denylist
 
+# a queue folder that cannot be written: notify fails with a message and does not say it queued anything
+rm -f "$q"/*.md; mkdir -p "$q"; chmod 555 "$q"
+if [ ! -w "$q" ]; then
+  screen draft; out=$(orca-lc notify abc1-orchestrator "unwritable" 2>&1); st=$?
+  [ "$st" != 0 ] || fail "an unwritable queue exited 0: $out"
+  assert_contains "$out" "nothing queued"; assert_not_contains "$out" "queued for"
+fi
+chmod 755 "$q"
+
 # passing failures keep the deliverer going: a failed agent list once, then herdr refusing the prompt once (the message
 # goes back to the queue), and the message still goes out on a later try, once
 rm -f "$q"/*.md; screen draft; orca-lc notify abc1-orchestrator "refused once" >/dev/null 2>&1; f=$(queued); screen empty

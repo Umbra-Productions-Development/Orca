@@ -30,3 +30,4 @@
 
 - [x] 6.1 Deliverer: a queue keyed by session id finds the recipient by sid and sends to its current pane (design.md "Deliverer" step 4, test 9).
 - [x] 6.2 Deliverer: a message whose session is gone (another sid in its pane, as after `/clear`) moves to the ticket inbox its `to-ticket:` line names (design.md "Deliverer" step 5, test 10).
+- [x] 6.3 `inbox_write`: an unwritable queue folder fails with a message and a non-zero exit (design.md "Session queue").

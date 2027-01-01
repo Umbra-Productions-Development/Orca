@@ -505,10 +505,13 @@ notify_queue() {
 }
 # <dir> <text> [<header line>]... -> path of a new inbox file in dir, named <epoch>-<own sid8>.md: from:, at:, the
 # extra header lines, a blank line, the text. The one writer of the format inbox read and the deliverer read back.
+# A folder it cannot create or a file it cannot write fails with a message, and nothing is reported as queued.
 inbox_write() {
-  local d="$1" t="$2" i f; shift 2; mkdir -p "$d"; i=$(me id | cut -c1-8)
+  local d="$1" t="$2" i f; shift 2; mkdir -p "$d" || return 1; i=$(me id | cut -c1-8)
   f=$(free_path "$d" "$(date +%s)-${i:-anon}.md")
-  { printf 'from: %s\nat: %s\n' "$(me_tag)" "$(date -Is)"; [ $# -gt 0 ] && printf '%s\n' "$@"; printf '\n%s\n' "$t"; } > "$f"; echo "$f"
+  { printf 'from: %s\nat: %s\n' "$(me_tag)" "$(date -Is)"; [ $# -gt 0 ] && printf '%s\n' "$@"; printf '\n%s\n' "$t"; } > "$f" \
+    || { rm -f "$f" 2>/dev/null; echo "orca-lc: could not write $f, nothing queued" >&2; return 1; }
+  echo "$f"
 }
 # <sender tag> -> the header every cross-session message opens with.
 orca_hdr() { echo "[orca from $1]"; }
