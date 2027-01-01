@@ -54,6 +54,88 @@ textpath() {
 # shellcheck disable=SC2088 # "~" is matched literally on purpose; $HOME is what it is replaced with
 absdir() { case "$2" in /*) echo "$2";; "~") echo "$HOME";; "~/"*) echo "$HOME/${2#"~/"}";; *) echo "$1/$2";; esac; }
 
+# read_target <kind> <base> <cands> [<word>...]: one cd, -C, --git-dir or --work-tree target (kind cd, C, gitdir
+# or worktree; for cd the words after it), read as bash and git read it from the dir <base>, with the
+# candidates <cands> (newline-joined; not empty when <base> is not known for certain). The one place the new
+# push reading reads a target; absdir stays main's. ORCA-230 adds the Windows forms here. Sets RT_DIR to the
+# dir, or leaves it empty and sets RT_UNRES to the argument when it cannot be read, with RT_ADD the dirs that
+# exist among those it names from <base> and from each candidate. Unreadable: a cd option other than -L -P -e
+# -@ and --, cd -, a $ or backtick left once $PWD ${PWD} ~+ $HOME ${HOME} and ~ are expanded, a glob or brace
+# character, another ~ form, a relative cd (not . .. ./ ../) under CDPATH, a cd or -C dir that does not
+# exist, and a relative or $PWD target from an uncertain dir. cd reads .. logically unless -P is given; -C,
+# --git-dir and --work-tree read it physically, as git does. A HOME= prefix on the cd (RT_PH set: its value)
+# and a CDPATH= one (RT_PC) come from the caller.
+read_target() {
+  local kind=$1 base=$2 cands=$3 a="" w p="" op=0 c; shift 3; RT_DIR="" RT_UNRES="" RT_ADD=""
+  if [ "$kind" = cd ]; then
+    while [ $# -gt 0 ]; do w=$1; shift
+      case $w in
+        --) [ $# -gt 0 ] && { a=$1; op=1; }; break;;
+        -) RT_UNRES=-; return;;
+        -*) [[ $w =~ ^-[LPe@]+$ ]] || { RT_UNRES=$w; return; }
+          w=${w//[!LP]/}; if [ "${w: -1}" = P ]; then p=1; elif [ -n "$w" ]; then p=""; fi;;
+        *) a=$w; op=1; break;;
+      esac
+    done
+    # no operand: cd goes to $HOME, a HOME= prefix's value included
+    if [ "$op" = 0 ]; then if [ -n "${RT_PH+x}" ]; then a=$RT_PH; else a='~'; fi; fi
+  else a=${1:-}; fi
+  _rt_exp "$a" "$base" || { RT_UNRES=$a; return; }
+  if [[ $RT_T == *[\$\`\*\?\[\{]* || $RT_T == '~'* ]]; then RT_UNRES=$a; return; fi
+  if [ "$kind" = cd ]; then case $RT_T in /*|.|..|./*|../*) ;; *) _rt_cdpath && { RT_UNRES=$a; return; };; esac; fi
+  if [ -n "$cands" ] && { [ "${RT_T:0:1}" != / ] || [ "$RT_UP" = 1 ]; }; then
+    while IFS= read -r c; do
+      [ -n "$c" ] && _rt_exp "$a" "$c" && _rt_path "$RT_T" "$c" && _sadd RT_ADD "$RP"
+    done <<<"$base"$'\n'"$cands"
+    RT_UNRES=$a; return
+  fi
+  if _rt_path "$RT_T" "$base"; then RT_DIR=$RP; else RT_UNRES=$a; fi
+}
+# _rt_exp <arg> <dir>: RT_T, <arg> with $HOME ${HOME} ~ ~/ and $PWD ${PWD} ~+ ~+/ expanded, the current dir
+# <dir>; RT_UP 1 when that dir was used. Status 1 when a value used cannot be known: HOME set by a prefix
+# (bash expands the old one), or a tracked HOME=/PWD= _rt_val cannot read.
+_rt_exp() { local s=$1 h="" pw="" x; RT_T="" RT_UP=0
+  if [[ $s == '~' || $s == '~/'* || $s =~ \$(\{HOME\}|HOME([^A-Za-z0-9_]|$)) ]]; then
+    [ -z "${RT_PH+x}" ] || return 1
+    _rt_val HOME; case $? in 0) h=$RV;; 1) return 1;; *) h=${HOME:-};; esac
+    case $s in '~') s=$h;; '~/'*) s=$h/${s#'~/'};; esac
+    _rt_sub "$s" HOME "$h"; s=$RS_OUT
+  fi
+  if [[ $s == '~+' || $s == '~+/'* || $s =~ \$(\{PWD\}|PWD([^A-Za-z0-9_]|$)) ]]; then
+    _rt_val PWD; case $? in 0) pw=$RV;; 1) return 1;; *) pw=$2; RT_UP=1;; esac
+    case $s in '~+') s=$pw;; '~+/'*) s=$pw/${s#'~+/'};; esac
+    _rt_sub "$s" PWD "$pw"; s=$RS_OUT
+  fi
+  RT_T=$s; }
+# _rt_sub <text> <NAME> <value>: RS_OUT, <text> with each ${NAME}, and each $NAME not followed by a name
+# character, replaced by <value>.
+_rt_sub() { local s=$1 o="" r x="\$$2"; s=${s//"\${$2}"/$3}
+  while [[ $s == *"$x"* ]]; do o+=${s%%"$x"*}; r=${s#*"$x"}
+    if [[ $r == [A-Za-z0-9_]* ]]; then o+=$x; else o+=$3; fi; s=$r; done
+  RS_OUT=$o$s; }
+# _rt_val <NAME>: RV, the value of a NAME= the command set before (TV_<NAME>: empty when none, u when it cannot
+# be known, v<frame id>:<value>). Status 2 when none, 1 when unknown or set in a frame (subshell, group) that
+# is not open here, 0 otherwise.
+_rt_val() { local t=TV_$1 x y; t=${!t:-}; RV=""
+  case $t in "") return 2;; u) return 1;; esac
+  x=${t%%:*}; x=${x#v}; RV=${t#*:}
+  for ((y=${lv:-0}; y>=0; y--)); do [ "${FI[y]:-0}" = "$x" ] && return 0; done; return 1; }
+# _rt_cdpath: CDPATH is set for this cd: by a prefix, by the command before, or in the hook's environment.
+_rt_cdpath() { [ -n "${RT_PC:-}" ] && return 0
+  _rt_val CDPATH; case $? in 0) [ -n "$RV" ];; 1) return 0;; *) [ -n "${CDPATH:-}" ];; esac; }
+# _rt_path <path> <dir>: RP, <path> joined to <dir> when relative and read as read_target's kind reads it
+# (_lnorm logical, abspath physical). Status 1 when a cd or -C dir does not exist.
+_rt_path() { local x=$1; [ "${x:0:1}" = / ] || x=$2/$x
+  if [ "$kind" = cd ] && [ -z "$p" ]; then _lnorm "$x"; RP=$LN
+  elif abspath "$x"; then RP=$ap; else RP=$x; fi
+  case $kind in cd|C) [ -d "$RP" ];; esac; }
+# _lnorm <abs path>: LN, the path with . and .. collapsed as text, as bash's cd does without -P.
+_lnorm() { local s=${1#/} c o=""
+  while :; do c=${s%%/*}
+    case $c in ""|.) ;; ..) o=${o%/*};; *) o+=/$c;; esac
+    [ "$c" = "$s" ] && break; s=${s#*/}; done
+  LN=${o:-/}; }
+
 # The sleep rule.
 SLEEP='(^|[^[:alnum:]_-])sleep[[:space:]]+[0-9.]'
 # What may stand before a loop keyword: the start, a separator or brace (a newline is flattened to ';'), or then/do/else.
