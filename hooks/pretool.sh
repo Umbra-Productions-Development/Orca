@@ -677,13 +677,25 @@ main_targets() {
 main_union() {
   local v; for v in $1; do [[ ${2//[\'\"\\]/} != *"$v"* ]] || main_targets "$v" "$2" | sed "s/^/$v /"; done
 }
-# gate_push <targets>: block on the first "push <dir>" line whose Orca repo has no fresh gate marker.
+# gate_push <targets>: block on the first "push <dir>" line whose Orca repo has no fresh gate marker. Then the
+# "push? <arg>US<dir>" lines, a target the new reading could not resolve and one dir it may be: every such dir
+# whose Orca repo is stale is listed in one block (10 at most), with the arguments that were not read.
 gate_push() {
-  local t
+  local t a="" l="" n=0 r k=""
   while IFS= read -r t; do
     [ -n "$(orca_root "$t")" ] || continue
     (cd "$t" && orca-lc gate-fresh) || block "git push blocked: gate marker missing or stale for $t. Run 'orca-lc gate' there and push only after it passes"
   done < <(sed -n 's/^push //p' <<<"$1")
+  while IFS= read -r t; do
+    r=${t##*"$US"} t=${t%"$US"*}
+    [[ $'\n'$k$'\n' != *$'\n'"$r"$'\n'* ]] || continue; k+=$'\n'$r
+    [ -n "$(orca_root "$r")" ] && ! (cd "$r" && orca-lc gate-fresh) >/dev/null 2>&1 || continue
+    [[ $'\n'$a$'\n' == *$'\n'"$t"$'\n'* ]] || a+=${a:+$'\n'}$t
+    n=$((n+1)); [ "$n" -gt 10 ] || l+=$'\n'$r
+  done < <(sed -n 's/^push? //p' <<<"$1")
+  [ "$n" = 0 ] && return
+  [ "$n" -le 10 ] || l+=$'\n'"+ $((n-10)) dirs"
+  block "git push blocked: cannot resolve '${a//$'\n'/"', '"}'; judged against these dirs, whose gate marker is missing or stale:$l"$'\n'"Run 'orca-lc gate' there, or name the directory literally"
 }
 # One segment of main_targets: reads and moves the caller's $dir, prints a target when it is git <verb>.
 main_seg() {
