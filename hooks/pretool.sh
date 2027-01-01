@@ -574,9 +574,11 @@ _sadd() { local x v=${!1}
 # _gt_cd <dir> <arg>: a cd to <dir>, as the command's place (ctx, alv) says: uncertain (U or B), it adds both
 # dirs to the candidates; otherwise it is judged against <dir> only, and each && level in alv keeps the state
 # before it.
-_gt_cd() { local x
+_gt_cd() { local x s
   if [ "$ctx" = U ] || [ "$ctx" = B ]; then _sadd CA "$dir"$'\n'"$1"; [ -n "$UA" ] || UA=$2
-  else for x in $alv; do _sadd "PD[$x]" "$dir${CA:+$'\n'$CA}"; [ -n "${PA[x]}" ] || PA[x]=${UA:-$2}; done; CA="" UA=""; fi
+  else
+    # through the scalar s: bash 3.2's printf -v cannot set an array element
+    for x in $alv; do s=${PD[x]}; _sadd s "$dir${CA:+$'\n'$CA}"; PD[x]=$s; [ -n "${PA[x]}" ] || PA[x]=${UA:-$2}; done; CA="" UA=""; fi
   dir=$1; }
 # One segment of git_targets: reads and moves the caller's state, prints the target lines for git <verb>.
 git_seg() {
