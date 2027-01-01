@@ -1,0 +1,92 @@
+## ADDED Requirements
+
+### Requirement: Unresolvable push targets are judged against every candidate
+
+The PreToolUse hook SHALL treat a `cd`, `git -C`, `--git-dir`, `--work-tree`, `GIT_DIR=` or `GIT_WORK_TREE=` target as unresolvable when, after expanding `$PWD`, `${PWD}`, `$HOME`, `${HOME}`, `~`, `~/` and `~+` without eval, any of these holds:
+- it holds `$` or a backtick, or a glob or brace character
+- it uses another tilde form
+- it is `cd -` or carries an unknown `cd` option
+- it is a relative `cd` under CDPATH
+- it names a dir that does not exist at hook time
+
+For an unresolvable target, the hook SHALL judge the push against every candidate: the last resolved dir before the target and the payload cwd. It SHALL refuse the push when any candidate is an Orca repository whose gate marker is missing or stale.
+
+#### Scenario: Command substitution as the cd target
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `cd "$(git rev-parse --show-toplevel)" && git push`
+- **THEN** the hook exits 2
+
+#### Scenario: A variable as the -C target
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `R=.; git -C "$R" push`
+- **THEN** the hook exits 2
+
+#### Scenario: A cd into a dir that does not exist
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `cd nonexistent-dir; git push`
+- **THEN** the hook exits 2
+
+#### Scenario: GIT_DIR as a prefix
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `GIT_DIR="$X" git push`
+- **THEN** the hook exits 2
+
+#### Scenario: An unresolvable target from a plain repository
+- **WHEN** the payload cwd is a git repository without `.orca/config.json`
+- **AND** the command is `cd "$X" && git push` or `git -C "$(pwd)" push`
+- **THEN** the hook exits 0
+
+#### Scenario: The block message lists the stale candidates
+- **WHEN** a push is refused for an unresolvable target
+- **THEN** stderr names the argument and lists each stale candidate dir, one per line, at most 10
+- **AND** when there are more than 10, one more line reads `+ <N-10> dirs`
+
+### Requirement: $PWD and $HOME are expanded before judging
+
+The hook SHALL expand `$PWD`, `${PWD}` and `~+` to the reading's current dir, and `$HOME`, `${HOME}`, `~` and `~/` to `$HOME`, without eval. Where bash would use a plain literal `HOME=`/`PWD=` statement made earlier in the same command, the hook SHALL use that value. It SHALL judge the expanded path as a literal.
+
+#### Scenario: $HOME into a plain repository
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `cd "$HOME/p" && git push`, where `$HOME/p` is a plain repository
+- **THEN** the hook exits 0
+
+#### Scenario: HOME set earlier in the command
+- **WHEN** the payload cwd is a plain directory
+- **AND** the command is `HOME=<stale orca repo>; cd "$HOME" && git push`
+- **THEN** the hook exits 2
+
+#### Scenario: HOME as a prefix assignment
+- **WHEN** the payload cwd is an Orca repository with a stale gate
+- **AND** the command is `HOME=/tmp cd "$HOME" && git push`
+- **THEN** the hook exits 2
+
+### Requirement: cd options and .. are read as bash reads them
+
+The hook SHALL skip the `cd` options `-L`, `-P`, `-e`, `-@` and `--` and read the operand after them. It SHALL treat any other word after `cd` that starts with `-`, except a bare `-`, as unresolvable. It SHALL read `..` in a `cd` target logically unless `-P` is given, and physically with `-P`.
+
+#### Scenario: cd -P into a stale repository
+- **WHEN** the payload cwd is a plain directory
+- **AND** the command is `cd -P <stale orca repo> && git push`
+- **THEN** the hook exits 2
+
+#### Scenario: link/.. under -L and -P
+- **WHEN** `link` is a symlink whose logical and physical parents are different repositories
+- **AND** only the parent bash would enter has a stale gate
+- **THEN** `cd link/.. && git push` and `cd -P link/.. && git push` are each refused when bash would enter the stale repository, and allowed otherwise
+
+### Requirement: A missing payload cwd still gates absolute push targets
+
+For a Bash tool call whose payload cwd does not exist, the hook SHALL NOT exit before the push check. It SHALL judge absolute push targets.
+
+#### Scenario: git -C into a stale repository from a missing cwd
+- **WHEN** the payload cwd does not exist
+- **AND** the command is `git -C <stale orca repo> push`
+- **THEN** the hook exits 2
+
+### Requirement: Main's push reading is kept
+
+Push and commit detection SHALL remain the union of origin/main's reading and the new one: every push main refuses SHALL still be refused.
+
+#### Scenario: A literal target main already gates
+- **WHEN** the command is `cd <stale orca repo> && git push`
+- **THEN** the hook exits 2, as on main
