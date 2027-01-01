@@ -1,7 +1,9 @@
 # orca-lc notify reads the target's input box: a draft there queues the message for a deliverer instead of
 # pasting it into the draft; an empty box, a dim suggestion or an unrecognized screen sends at once.
 [ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
-r=$(new_repo); cd "$r" || exit 1
+# to-ticket: takes the first ticket-like word in the recipient's cwd, then its name: a pattern only the names here
+# match keeps a temp path such as /tmp/claude-1000/ from counting as the recipient's ticket
+r=$(new_repo '{"project":"proj","gate":"true","ticketPattern":"ABC-[0-9]+"}'); cd "$r" || exit 1
 export HERDR_STUB; temp_dir HERDR_STUB
 export PATH="$ORCA_SRC/tests/stub:$PATH" HERDR_ENV=1 ORCA_NOTIFY_DELIVERER=off
 fx="$ORCA_SRC/tests/fixtures/notify-typing"
