@@ -119,10 +119,10 @@ inst() {
   [ "$st" != 127 ] || fail "install.sh exited 127 (a command missing from the sandbox): $err"
 }
 
-# one <case> <mode> [args]: run a case in a subshell with its own sandbox; both <case> runs it in copy and link mode.
-# The sandbox goes through safe_rm when the subshell exits; a refusal keeps it and stops the file.
-one() { local c=$1 m=$2; shift 2; echo "-- $c ($m)"
-  ( fails=0; sandbox "$m" || exit 0; trap 'safe_rm "$d" || stop_file "one: kept the sandbox $d"' EXIT
-    "$c" "$@"; [ "$fails" -lt 100 ] || fails=99; exit "$fails" )
-  fails=$((fails + $?)); }
+# one <case> <mode> [args]: run a case as a run_case job (lib.sh) with its own sandbox; both <case> runs it in copy
+# and link mode. Cases run in parallel; each one's output prints whole, in order, and its failures add to fails.
+# The sandbox goes through safe_rm when the job exits; a refusal keeps it and stops the file.
+one_body() { sandbox "$2" || exit 0; trap 'safe_rm "$d" || stop_file "one: kept the sandbox $d"' EXIT
+  local c=$1; shift 2; "$c" "$@"; }
+one() { run_case "-- $1 ($2)" one_body "$@"; }
 both() { one "$1" copy "${@:2}"; one "$1" link "${@:2}"; }

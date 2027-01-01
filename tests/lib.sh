@@ -35,8 +35,9 @@ assert_not_contains() { if grep -qF -- "$2" <<<"$1"; then fail "${3:-'$2' unexpe
 assert_status() { [ "$1" = "$2" ] || fail "${3:-exit $1, expected $2}"; }
 
 # stop_file <reason>: setup the rest of the file relies on failed (#347), so the whole file stops, not just the case.
-# The FAIL line goes to stderr: stdout may be a $(...) that dies with the file. Under run.sh, $$ in the file is the
-# anchor's pid, which is the file's group id. That id cannot be handed out again while the group has a member, and a
+# The FAIL line goes to stderr: stdout may be a $(...) that dies with the file. In a run_case job it goes to fd 7,
+# the file's own stderr, since the job's stderr is a buffer that dies unprinted with the file. Under run.sh, $$ in
+# the file is the anchor's pid, which is the file's group id. That id cannot be handed out again while the group has a member, and a
 # caller inside the group is one, so the KILL stays in the file's group. It assumes such a caller: a process that left
 # the group (#354) and calls temp_dir once the anchor and the rest of the group are gone could KILL another group that
 # was handed the id. No test does that. One KILL ends the test, its subshells, anything it left and the anchor, from
@@ -44,7 +45,8 @@ assert_status() { [ "$1" = "$2" ] || fail "${3:-exit $1, expected $2}"; }
 # own group has that group KILLed; otherwise the kill fails and exit 1 ends the shell or subshell that called it.
 # Builtins only: the temp-safety fixtures run it with a PATH of stubs alone.
 stop_file() {
-  printf '  FAIL: %s; stopping this test file\n' "$1" >&2
+  if [ -n "${_rc_job:-}" ]; then printf '  FAIL: %s; stopping this test file\n' "$1" >&7
+  else printf '  FAIL: %s; stopping this test file\n' "$1" >&2; fi
   kill -KILL -- "-$$" 2>/dev/null
   exit 1
 }
@@ -149,3 +151,53 @@ payload() {
                       tool_response: {type: "text"}}}[$ev] // {})
     | '"$f"
 }
+
+# Parallel case runner. run_case <label> <cmd> [args…] starts <cmd args…> as a background job in a subshell with
+# fails=0; the job's output is buffered and printed later, whole, under <label>, in start order, and its failure
+# count (its fails, or the status of an early exit, capped at 99) is added to fails. Up to ORCA_TEST_JOBS jobs run
+# at once (run.sh exports it). cases_done waits for every job left and prints it; run.sh calls it after each file.
+# Both always return 0: failures travel only through fails. A job is finished once its .done marker exists; the
+# outer subshell writes the status to .st, then makes .done, after the inner one ends however it ends. Bash 3.2: no
+# wait -n, so the throttle waits for the oldest running job. Builtins only once the buffer dir exists, made here
+# while PATH is still the real one: a case may run with a PATH of stubs (the temp-safety fixtures do). The jobs stay
+# in the file's process group (no set -m, no setsid), so stop_file and run.sh's KILL of the group reach them (#347).
+_rc_dir="$TMPDIR/.cases" _rc_n=0 _rc_shown=0; _rc_pids=() _rc_labels=()
+mkdir "$_rc_dir"
+# _rc_cat <file>: print <file>, a line at a time.
+_rc_cat() { local l; while IFS= read -r l || [ -n "$l" ]; do printf '%s\n' "$l"; done < "$1"; }
+# _rc_flush: print every finished job from the oldest unprinted one up to the first one still running.
+_rc_flush() { local s
+  while [ "$_rc_shown" -lt "$_rc_n" ] && [ -e "$_rc_dir/$_rc_shown.done" ]; do
+    printf '%s\n' "${_rc_labels[_rc_shown]}"; _rc_cat "$_rc_dir/$_rc_shown.out"
+    s=; read -r s < "$_rc_dir/$_rc_shown.st"; case $s in ''|*[!0-9]*) s=1;; esac
+    fails=$((fails + (s > 99 ? 99 : s))); _rc_shown=$((_rc_shown + 1))
+  done; }
+# _rc_wait <n>: block until job n ends. An outer subshell killed before its marker counts as one failure,
+# so the runner never waits on it forever.
+# It must call plain wait, not builtin/command wait: run.test.sh's par.test.sh overrides wait to free its waiter.
+_rc_wait() { wait "${_rc_pids[$1]}" 2>/dev/null
+  [ -e "$_rc_dir/$1.done" ] || { echo "  FAIL: case job ended without a status" >> "$_rc_dir/$1.out"; echo 1 > "$_rc_dir/$1.st"; : > "$_rc_dir/$1.done"; }; }
+# _rc_scan: one walk over the unprinted jobs; sets _rc_run to how many have no .done marker and _rc_old to the
+# first of them (empty when none).
+_rc_scan() { local i=$_rc_shown; _rc_run=0 _rc_old=''
+  while [ "$i" -lt "$_rc_n" ]; do
+    [ -e "$_rc_dir/$i.done" ] || { _rc_run=$((_rc_run + 1)); [ -n "$_rc_old" ] || _rc_old=$i; }; i=$((i + 1))
+  done; }
+# The job's own stderr is its buffer, so fd 7 keeps the file's stderr for stop_file, whose KILL means the buffer is
+# never printed; _rc_job tells stop_file it runs in a job.
+run_case() { local label=$1 n; shift
+  _rc_flush; _rc_scan
+  while [ "$_rc_run" -ge "${ORCA_TEST_JOBS:-1}" ]; do
+    _rc_wait "$_rc_old"; _rc_flush; _rc_scan
+  done
+  n=$_rc_n
+  # trap - INT: a background job ignores SIGINT by default, so Ctrl-C would leave it running.
+  ( trap - INT; ( _rc_job=1; fails=0; "$@"; exit $((fails > 99 ? 99 : fails)) ) 7>&2 > "$_rc_dir/$n.out" 2>&1
+    echo $? > "$_rc_dir/$n.st"; : > "$_rc_dir/$n.done" ) &
+  _rc_pids[n]=$!; _rc_labels[n]=$label; _rc_n=$((n + 1))
+  return 0; }
+cases_done() {
+  while [ "$_rc_shown" -lt "$_rc_n" ]; do
+    _rc_scan; [ -z "$_rc_old" ] || _rc_wait "$_rc_old"; _rc_flush
+  done
+  return 0; }
