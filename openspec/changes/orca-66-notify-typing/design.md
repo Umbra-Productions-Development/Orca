@@ -21,7 +21,7 @@ The no-live-session path (ticket inbox) is unchanged.
 
 ## Session queue
 
-`<shared>/inbox/session/<key>/`, where `<key>` is the recipient's session id (`.sid` from `agents_json`, the first 8 characters, as `peers` prints it), or `pane-<pane id>` when herdr reports no session id, the pane id's `:` written as `-` since Windows paths cannot hold a colon. This is the same key #341 (ORCA-70) moves session identity to. Each file is written like an inbox file (`from:`, `at:`, blank line, text) plus the `to-pane:` line the deliverer reads back (the pane it watches and sends to). The text passes `leak_guard` first, as `inbox send` does; a hit queues nothing and exits as `inbox send` does.
+`<shared>/inbox/session/<key>/`, where `<key>` is the recipient's session id (`.sid` from `agents_json`, the first 8 characters, as `peers` prints it), or `pane-<pane id>` when herdr reports no session id, the pane id's `:` written as `-` since Windows paths cannot hold a colon. This is the same key #341 (ORCA-70) moves session identity to. Each file is written like an inbox file (`from:`, `at:`, blank line, text) plus the `to-pane:` line the deliverer reads back (the pane it watches and sends to) and, when the recipient's cwd or name carries a ticket (`ticketPattern`), a `to-ticket:` line naming that ticket. The text passes `leak_guard` first, as `inbox send` does; a hit queues nothing and exits as `inbox send` does.
 
 ## Deliverer
 
@@ -31,12 +31,12 @@ The no-live-session path (ticket inbox) is unchanged.
 2. `notifyQueueTimeoutMin` (default 60; `0` means no limit) has passed since the epoch the file name starts with (the second the message was queued; `at:` is ISO 8601, which `date` cannot parse portably) → exit 0, file left in the queue;
 3. `herdr agent list` fails or prints something other than its JSON → wait and try again;
 4. the recipient is looked up in that raw list: for a queue keyed by session id, the agent whose sid starts with the key, whose current pane the deliverer then reads and sends to (herdr gives a pane moved to another workspace a new id), else the agent in the recorded pane; for a `pane-<id>` queue, the agent in that pane. Neither there → exit 0, file left in the queue. The raw list, not `agents_json`, which keeps only sessions whose cwd is a worktree root: a recipient that moved into a subdirectory is still there;
-5. the queue is keyed by session id and the pane's agent reports a sid that does not start with that key → exit 0, file left in the queue: the session ended and another started in the pane (as `role start` does in a retired role's tab), and the message is not the new one's. A pane whose agent reports no sid yet → wait. A `pane-<id>` queue has no session to compare;
+5. the queue is keyed by session id, no agent reports that sid, and the pane's agent reports another → the session ran `/clear` or ended and another started in the pane (as `role start` does in a retired role's tab), and the message is not the new one's. Nothing would read that queue again, so the file moves to the inbox of the ticket its `to-ticket:` line names, as a `notify` to a ticket with no live session queues there, and the deliverer exits 0; a file without that line stays in the queue. A pane whose agent reports no sid yet → wait. A `pane-<id>` queue has no session to compare;
 6. status `blocked` → wait;
 7. `pane_draft` is **draft** → wait;
 8. otherwise touch the file and claim it with an atomic `mv` to `<file>.sending`, which keeps the fresh mtime (a failed `mv` means the recipient drained it: exit 0); a file with no text is archived unsent; else `herdr agent prompt` to the pane with the header and text, then move it to the queue's `archive/`. A refused prompt (the target turned `blocked` after the list, say) moves it back and the loop goes on.
 
-Passing failures never end the deliverer: only the timeout, a drained file and a gone pane do. This matters beyond `notify`: `role start` sends its first prompt through `cmd_notify`, which returns 0 on a queued message, so the handoff is stamped as sent and a rerun prints `already sent`; the deliverer is what still gets the prompt there.
+Passing failures never end the deliverer: only the timeout, a drained file and a gone recipient do. This matters beyond `notify`: `role start` sends its first prompt through `cmd_notify`, which returns 0 on a queued message, so the handoff is stamped as sent and a rerun prints `already sent`; the deliverer is what still gets the prompt there.
 
 ## Draining
 
@@ -58,8 +58,9 @@ Passing failures never end the deliverer: only the timeout, a drained file and a
 5. Queue file drained by `inbox read` before the deliverer runs → the deliverer exits 0 with no prompt.
 6. Target gone from `agent list` → the deliverer exits, file stays.
 7. A failed `agent list` once and a refused prompt once → the deliverer keeps looping and sends the message on a later try; a recipient whose cwd moved into a subdirectory is still found; a prompt herdr always refuses leaves the file queued (never `.sending`) while the deliverer keeps trying. The stub's `$HERDR_STUB/list-fail-once` and `prompt-fail-once` files make the next call fail.
-8. Another session in the target's pane (its sid does not start with the queue's sid8) → the deliverer exits, no prompt, file stays; a pane with no sid → it waits.
+8. Another session in the target's pane (its sid does not start with the queue's sid8), the recipient's cwd and name carrying no ticket → the deliverer exits, no prompt, file stays; a pane with no sid → it waits.
 9. The recipient's pane moved to another workspace (a new pane id, the same sid) → the deliverer reads and sends to the new pane.
+10. The recipient ran `/clear` (a new sid in its pane) and its name carries a ticket → no prompt; the file is in that ticket's inbox and `inbox read <ticket>` prints it.
 
 ## Decisions
 
@@ -79,10 +80,12 @@ Passing failures never end the deliverer: only the timeout, a drained file and a
 - The deliverer compares the queue key's sid8 with the pane agent's `sid` and leaves the message queued when they differ, waiting while the pane reports no sid — apply (review finding on pane reuse).
 - A rule line may carry text between a leading run of `─` and a closing `─`, so a titled session's box is read; a box whose first line starts with `!` is shell mode and always a draft, as seen on a live Claude Code pane (a pink `!` prompt between the rules) — apply (review finding on draft detection).
 
+- A message whose session is gone (another sid in its pane, as after `/clear`) moves to the ticket inbox named by the `to-ticket:` line recorded at queue time from the recipient's cwd or name, instead of staying in a queue nothing reads; with no ticket it stays — apply (review finding on the deliverer's session id check).
 - A queue keyed by session id finds its recipient by that id and uses the pane it is in now, falling back to the recorded pane; a `pane-<id>` queue keeps the pane lookup — apply (review finding on the deliverer's pane lookup).
 
 ## Risks
 
+- A message whose session went away and whose recipient had no ticket in its cwd or name stays in that session's queue, read only if the session is resumed.
 - herdr reuses pane ids: a message queued by pane for a session that has since gone is delivered to, or drained by, the next session in that pane. This only happens when herdr reported no session id for the target; a queue keyed by session id is compared with the pane's sid and never reaches another session.
 
 - Claude Code may change its input box drawing; the unrecognized path then sends as today, so the failure mode is the current bug, not lost messages.
