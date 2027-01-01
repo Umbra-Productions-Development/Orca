@@ -13,7 +13,15 @@ printf 'MemAvailable:   8192000 kB\n' >"$H/meminfo"
 # Fake herdr: agents and tabs live in $H as JSON; every mutating call is logged. Each agent start and /clear gives a new
 # Claude session id (sidN). Switch files in $H: start-fails (agent start errors, no agent), starts-blocked (agent start
 # succeeds but the agent comes up blocked at a prompt), no-sid (agent get reports no id),
-# stale (N or never: polls of agent get that still report the id from before /clear), prompt-fails (a prompt other than /clear fails).
+# stale (N or never: polls of agent get that still report the id from before /clear), prompt-fails (a prompt other than /clear fails),
+# prompt-locks (with prompt-fails: the failing prompt first makes every later mv into the directory it names fail,
+# through the fake mv below, until mv-locked is removed; a chmod would not fail as root or on Git Bash).
+cat >"$tmp/bin/mv" <<EOF
+#!/usr/bin/env bash
+[ -f "$H/mv-locked" ] && case "\${!#}" in "\$(cat "$H/mv-locked")"/*) echo "mv: locked by the test" >&2; exit 1;; esac
+exec "$(command -v mv)" "\$@"
+EOF
+chmod +x "$tmp/bin/mv"
 cat >"$tmp/bin/herdr" <<EOF
 #!/usr/bin/env bash
 H="$H"; wt="$wt"
@@ -40,7 +48,7 @@ case "$1 $2" in
                  [ "$st" = unknown ] && [ -f "$H/unknown-settles" ] && grep -qw idle <<<"$u" && { put agents --arg n "$3" 'map(if .name==$n then .agent_status="idle" else . end)'; exit 0; }
                  [ "$st" = working ] && grep -qw idle <<<"$u" && { put agents --arg n "$3" 'map(if .name==$n then .agent_status="idle" else . end)'; exit 0; }
                  grep -qw "$st" <<<"$u";;
-  "agent prompt") [ -f "$H/prompt-fails" ] && [ "$4" != /clear ] && exit 1
+  "agent prompt") [ -f "$H/prompt-fails" ] && [ "$4" != /clear ] && { [ -f "$H/prompt-locks" ] && cp "$H/prompt-locks" "$H/mv-locked"; exit 1; }
                   echo "prompt $3 $4" >>"$H/log"; [ "$4" = /exit ] && [ "$3" != abc1-stuck ] && put agents --arg n "$3" 'map(if .name==$n then .agent=null | .agent_status="idle" else . end)'
                   [ "$4" = /clear ] && put agents --arg n "$3" --arg s "$(newsid)" 'map(if .name==$n then .agent_status="done" | .pending=$s else . end)'; :;;
   "agent start") printf '%s\n' "${@:3}" >"$H/start.args"
@@ -267,11 +275,21 @@ C=$(sent_path)
 check '--new replaces the unread handoff' '[ "$(live_apply)" = "$C" ] && grep -qx "apply job C" "$C" && [ "$(find "$hd/archive" -name "apply-*" -exec grep -lx "apply job B" {} + | wc -l)" = 1 ] && [ "$(prompts)" = 3 ]'
 rm "$rd/$(apsid)"; BODY="apply job C" run role start ABC-1 apply
 check 'a handoff sent to this session with this body is already sent, even with its ledger file missing' '[ "$(cat "$H/rc")" = 0 ] && grep -qx "already sent: $C" "$H/out" && [ "$(prompts)" = 3 ] && [ "$(live_apply)" = "$C" ]'
+# The ledger reads the live handoff's fields through fm(): written by hand with no space after the colon and
+# trailing whitespace, sent-to, body-sha1 and an empty consumed-by read as before.
+cp "$C" "$tmp/C.bak"
+sed -i -E '2,/^---$/{s/^(sent-to|body-sha1): (.*)$/\1:\2  /;s/^consumed-by:.*$/consumed-by:   /;}' "$C"
+BODY="apply job C" run role start ABC-1 apply
+check 'hand-spaced sent-to, body-sha1 and consumed-by fields read the same in the ledger checks' 'grep -q "^sent-to:[^ ].*  \$" "$C" && grep -q "^body-sha1:[^ ].*  \$" "$C" && [ "$(cat "$H/rc")" = 0 ] && grep -qx "already sent: $C" "$H/out" && [ "$(prompts)" = 3 ] && [ "$(live_apply)" = "$C" ]'
+cp "$tmp/C.bak" "$C"
 BODY="apply job C2" run role start ABC-1 apply
 check 'a different body for a session sent an unread handoff refuses, even with its ledger file missing' '[ "$(cat "$H/rc")" = 1 ] && grep -q "already received $C (not read yet)" "$H/out" && grep -q "rerun with --new" "$H/out" && [ "$(prompts)" = 3 ] && [ "$(live_apply)" = "$C" ]'
 
+# sent and sent-to written by hand with no space after the colon: the resend rewrites them, never leaves the old line for fm() to read first.
+sed -i -E '2,/^---$/s/^(sent|sent-to): /\1:/' "$C"
 gone_apply; s0=$(starts); BODY="apply job C" run role start ABC-1 apply
 check 'a session gone before reading: the same body opens a new one and resends the same handoff' '[ "$(cat "$H/rc")" = 0 ] && [ "$(starts)" = $((s0+1)) ] && [ "$(sent_path)" = "$C" ] && [ "$(fmv sent-to "$C")" = "$(apsid)" ] && [ "$(prompts)" = 4 ]'
+check 'the resend replaces a hand-written no-space sent and sent-to, one line each' '[ "$(sed -n "2,/^---\$/p" "$C" | grep -c "^sent-to:")" = 1 ] && [ "$(sed -n "2,/^---\$/p" "$C" | grep -c "^sent:")" = 1 ]'
 gone_apply; BODY="apply job D" run role start ABC-1 apply
 D=$(sent_path)
 check 'a session gone before reading: a different body replaces the handoff without refusing' '[ "$(cat "$H/rc")" = 0 ] && [ "$(live_apply)" = "$D" ] && grep -qx "apply job D" "$D" && [ "$(prompts)" = 5 ]'
@@ -327,6 +345,18 @@ rm "$H/starts-blocked"; set_status abc1-apply idle
 BODY="apply job J" run role start ABC-1 apply; p0=$(prompts); clears=$(grep -c /clear "$H/log")
 BODY="apply job K" HERDR_PANE_ID=other run role start ABC-1 apply --new; K=$(sent_path)
 check '--new from another session replaces a sent, unread handoff' '[ "$(cat "$H/rc")" = 0 ] && [ -n "$K" ] && [ "$(live_apply)" = "$K" ] && grep -qx "apply job K" "$K" && [ "$(fmv sent-to "$K")" = "$(apsid)" ] && [ "$(find "$hd/archive" -name "apply-*" -exec grep -lx "apply job J" {} + | wc -l)" = 1 ] && [ "$(prompts)" = $((p0+1)) ] && [ "$(grep -c /clear "$H/log")" = $((clears+1)) ]'
+
+# The first prompt fails and the handoff can no longer be rewritten: the rollback still removes the ledger file and
+# names --new, since the handoff still reads as sent; a plain rerun says already sent, the rerun with --new sends it.
+echo "$hd" >"$H/prompt-locks"; touch "$H/prompt-fails"; p0=$(prompts); BODY="apply job L" run role start ABC-1 apply --new
+rm "$H/prompt-fails" "$H/prompt-locks" "$H/mv-locked"; L=$(live_apply)
+check 'a failed first prompt whose clear fails exits 1, leaves no ledger file, and asks for --new' '[ "$(cat "$H/rc")" = 1 ] && grep -q "could not be cleared, so it still reads as sent; rerun this command with --new" "$H/out" && [ ! -e "$rd/$(apsid)" ] && [ "$(fmv sent-to "$L")" = "$(apsid)" ] && [ "$(prompts)" = "$p0" ]'
+BODY="apply job L" run role start ABC-1 apply
+check 'the rerun without --new still says already sent' '[ "$(cat "$H/rc")" = 0 ] && grep -qx "already sent: $L" "$H/out" && [ "$(prompts)" = "$p0" ]'
+BODY="apply job L" run role start ABC-1 apply --new
+check 'the same command rerun with --new resends the same handoff and the first prompt' '[ "$(cat "$H/rc")" = 0 ] && [ "$(sent_path)" = "$L" ] && [ "$(live_apply)" = "$L" ] && [ "$(fmv sent-to "$L")" = "$(apsid)" ] && grep -qxF "handoff: $L" "$rd/$(apsid)" && [ "$(prompts)" = $((p0+1)) ]'
+BODY="apply job L" run role start ABC-1 apply --new
+check 'once sent, the same body with --new says already sent' '[ "$(cat "$H/rc")" = 0 ] && grep -qx "already sent: $L" "$H/out" && [ "$(prompts)" = $((p0+1)) ]'
 
 # ---- claude.mcp.<role> (#104): a new session gets the role's whole MCP set after --, as --strict-mcp-config --mcp-config <json>.
 # A role without an entry gets nothing after --; a malformed entry refuses before the handoff is written or a session opens.
