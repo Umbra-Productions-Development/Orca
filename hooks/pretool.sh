@@ -484,7 +484,7 @@ new_targets() {
 # argument itself, or for a cd that may not have taken effect CM, then B when only a list ending in a single &
 # made it so (else U), then "cd <operand>" (see gate_push). `bash|sh -c "<cmd>"` is read as
 # a command too, from the dir and candidates it is reached with, and as backgrounded throughout (GT_FB, the
-# top frame's FB) when the bash -c itself is.
+# top frame's FB) when the bash -c itself is, after || or in a pipeline too.
 # State, read and moved by git_seg: dir, the resolved dir; CA, the candidates (newline-joined, empty while dir
 # is certain); UA, the labels of the arguments that left them (newline-joined, a newline in one made a space). The scopes are walked twice by _gt_walk, first by _gt_bg (BG,
 # GBG, GNX, which need the end of a list), then by _gt_step. Frames (see _gt_walk) also hold FC, a group's
@@ -628,8 +628,10 @@ git_seg() {
       # a tracked value the inner shell gets from a prefix is not read there
       local TV_HOME=$TV_HOME TV_CDPATH=$TV_CDPATH TV_GIT_DIR=$TV_GIT_DIR TV_GIT_WORK_TREE=$TV_GIT_WORK_TREE
       while IFS= read -r w; do [ -z "$w" ] || printf -v "TV_${w%%=*}" u; done <<<"$pfx"
-      # a backgrounded bash -c runs its whole command in the background: its reading starts backgrounded (GT_FB)
-      local GT_FB=0; [ "$ctx" != B ] || GT_FB=1
+      # a backgrounded bash -c runs its whole command in the background: its reading starts backgrounded (GT_FB),
+      # whatever else makes it uncertain (ctx U after || or in a pipeline): its list ends with a single & (BG)
+      # or it is inside a list that does, at any depth (FB)
+      local GT_FB=0; [ "${BG[k]:-0}" = 0 ] && [ "${FB[lv]:-0}" = 0 ] || GT_FB=1
       local S_W S_P S_R S_H S_HEAD S_O S_AMB=0; _treset; tokenize "${seg[j+2]:-}"; new_targets "$verbs" "${seg[j+2]:-}" "$dir"
       return;;
     git) ;; *) return;;
