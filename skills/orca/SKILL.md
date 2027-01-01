@@ -36,7 +36,7 @@ Edits to test files, creating a new one included, are blocked by default. When t
 
 ## Identity, peers, messages
 
-Herdr is the session board. Your identity was written once at start; `orca-lc name` prints it, nothing else changes it. `orca-lc peers` lists live sessions across every worktree of this repo. The first column is the notify target.
+Herdr is the session board. Your identity was written once at start, keyed by your session id, so it survives a pane move; `orca-lc name` prints it, nothing else changes it. A session with no session id has none, and its messages name its pane. `orca-lc peers` lists live sessions across every worktree of this repo. The first column is the notify target.
 
 Two channels, one header. Every cross-session message opens with `[orca from <session-id-prefix> <name> cwd=<path>]`. `orca-lc notify` writes it for you. `SendMessage` does not, so write it yourself.
 

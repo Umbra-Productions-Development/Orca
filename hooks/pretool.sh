@@ -5,6 +5,8 @@
 # reads, searches or writes files the Read/Grep/Glob/Write/Edit tools cover; once per session per kind).
 set -uo pipefail
 in=$(cat)
+# orca-lc reads identity by session id; the payload's is authoritative, after /clear too.
+export CLAUDE_SESSION_ID; CLAUDE_SESSION_ID=$(jq -r '.session_id // empty' <<<"$in")
 cwd=$(jq -r '.cwd // empty' <<<"$in"); cd "${cwd:-.}" 2>/dev/null || exit 0
 cwd=$PWD
 tool=$(jq -r '.tool_name' <<<"$in")

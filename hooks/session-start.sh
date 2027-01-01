@@ -2,7 +2,8 @@
 # SessionStart: set this session's identity once, then print context. Plain stdout becomes Claude's session context.
 # A fork (source "fork": /fork's background copy, /branch) never writes identity or renames the pane: the copy
 # inherits the pane's environment but may run in another checkout, where it would find no identity, write one and
-# herdr-rename the shared pane. /branch keeps the pane's identity written at startup. Context still prints.
+# herdr-rename the shared pane. Either copy runs under its own session id, so it reads no identity (#70). Context
+# still prints.
 set -uo pipefail
 in=$(cat)
 cwd=$(jq -r '.cwd // empty' <<<"$in"); cd "${cwd:-.}" 2>/dev/null || exit 0
