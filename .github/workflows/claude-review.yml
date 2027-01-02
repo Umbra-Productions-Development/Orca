@@ -16,6 +16,9 @@ on:
   issue_comment:
     types: [created]
 
+env:
+  PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+
 jobs:
   review:
     # The login is the PR's author on pull_request, and the commenter on issue_comment.
@@ -30,6 +33,7 @@ jobs:
         startsWith(github.event.comment.body, '@claude review')))
     # Job-level, so it applies only to runs that pass the if above: an ordinary comment
     # (or the review's own summary comment) cannot cancel a review in progress.
+    # The group spells the PR number out: concurrency cannot read env.
     concurrency:
       group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: true
@@ -43,8 +47,6 @@ jobs:
     outputs:
       review: ${{ steps.claude.outputs.structured_output }}
       head: ${{ steps.inputs.outputs.head }}
-    env:
-      PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
     steps:
       # An issue_comment event does not say whether the PR comes from a fork. Keep this step first:
       # the steps after it run with the PR's code in the workspace.
@@ -180,7 +182,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
           HEAD_SHA: ${{ needs.review.outputs.head }}
           REVIEW: ${{ needs.review.outputs.review }}
         run: |
