@@ -1,5 +1,6 @@
 # The Claude review workflow keeps tokens away from the agent that reads PR text: the job running the
 # agent has no GitHub write permission and gives it no shell, and the job that can write runs no agent.
+# It also pins who can start a review, and its limits.
 [ -n "${ORCA_TEST_TMP:-}" ] && [ "$HOME" = "$ORCA_TEST_TMP/home" ] || { echo "run via tests/run.sh" >&2; fails=1; return 1 2>/dev/null || exit 1; }
 
 wf=$(cat "$ORCA_SRC/.github/workflows/claude-review.yml")
@@ -28,12 +29,37 @@ assert_eq "$(grep -c 'uses: actions/checkout@' <<<"$review")" "$(grep -c 'persis
 # the action stops at the first answer, so a pass in the background would be lost
 assert_contains "$review" 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"'
 
+# 4. who starts a review, and the limits. The condition is compared whole, so any change to it fails here
+cond=$(awk '/^    if: >$/{on=1; next} /^    [^ ]/{on=0} on' <<<"$review" | tr -s ' \n' ' ')
+want=$(tr -s ' \n' ' ' <<'EOF'
+ contains(fromJSON('["Excalimbito","LFPaiser"]'),
+   github.event.pull_request.user.login || github.event.comment.user.login) &&
+ ((github.event_name == 'pull_request' &&
+   !github.event.pull_request.draft &&
+   github.event.pull_request.head.repo.full_name == github.repository) ||
+  (github.event_name == 'issue_comment' &&
+   github.event.issue.pull_request &&
+   (startsWith(format('{0} ', github.event.comment.body), '@claude review ') ||
+    startsWith(github.event.comment.body, fromJSON('"@claude review\r"')) ||
+    startsWith(github.event.comment.body, fromJSON('"@claude review\n"')))))
+EOF
+)
+assert_eq "$cond" "$want" "the condition that starts a review changed: $cond"
+assert_eq "$(grep -E '^    timeout-minutes:' <<<"$review" | xargs)" "timeout-minutes: 25" "the review job's timeout changed"
+assert_eq "$(grep -E '^ *--max-turns' <<<"$review" | xargs)" "--max-turns 40" "the agent's turn limit changed"
+assert_eq "$(grep -A2 -E '^    concurrency:$' <<<"$review" | tail -n 2 | xargs)" \
+  'group: claude-review-${{ github.event.pull_request.number || github.event.issue.number }} cancel-in-progress: true' \
+  "the review job's concurrency changed"
+
 # The steps below run as GitHub runs them (bash -e), with a stub gh.
 temp_dir d
+# step <name>: that step of the job on stdin, up to the next step
+step() { awk -v first="      - name: $1" '/^      - /{on = ($0 == first)} on'; }
 script() { awk '/^        run: \|$/{on=1; next} on' | sed 's/^          //'; }
 
-# 4. a fork's code is never checked out: the first step refuses the PR unless GitHub says it is not from a fork
-awk '/^    steps:$/{on=1; next} on && /^      - /{n++} n==1' <<<"$review" | script > "$d/fork.sh"
+# 5. a fork's code is never checked out: the first step refuses the PR unless GitHub says it is not from a fork
+assert_eq "$(grep -m1 -E '^      - ' <<<"$review" | xargs)" "- name: Refuse a PR from a fork" "the fork check is not the first step"
+step "Refuse a PR from a fork" <<<"$review" | script > "$d/fork.sh"
 mkdir "$d/bin"
 printf '#!/bin/sh\necho "$FORK"\n' > "$d/bin/gh"; chmod +x "$d/bin/gh"
 for f in false true ''; do
@@ -42,8 +68,8 @@ for f in false true ''; do
   assert_eq "$s" "$want" "fork check with isCrossRepository='$f': exit $s, expected $want"
 done
 
-# 5. the post step. This gh saves each payload, and fails once when $d/refuse exists
-script <<<"$post" > "$d/post.sh"
+# 6. the post step. This gh saves each payload, and fails once when $d/refuse exists
+step "Post the review" <<<"$post" | script > "$d/post.sh"
 cat > "$d/bin/gh" <<'EOF'
 #!/bin/sh
 n=$(($(cat "$D/calls") + 1)); echo "$n" > "$D/calls"; cat > "$D/payload$n"
