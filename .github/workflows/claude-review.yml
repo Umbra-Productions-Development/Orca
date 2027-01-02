@@ -1,6 +1,6 @@
 # Claude reviews pull requests.
 # - Runs by itself on non-draft PRs opened by the maintainers listed in `if:` below.
-# - On any other PR from a branch in this repository, one of them comments "@claude review".
+# - On any other PR from a branch in this repository, one of them starts a comment with "@claude review".
 # PRs from forks are never reviewed, not even on request, and their code is never checked out.
 # The action also refuses anyone without write access to the repo.
 #
@@ -22,6 +22,9 @@ env:
 jobs:
   review:
     # The login is the PR's author on pull_request, and the commenter on issue_comment.
+    # "@claude review" must end the comment or be followed by a space or a line break, so that
+    # "@claude reviewed this" starts nothing. format() adds the space that a bare comment lacks;
+    # fromJSON() writes the line breaks, which a plain expression string cannot hold.
     if: >
       contains(fromJSON('["Excalimbito","LFPaiser"]'),
                github.event.pull_request.user.login || github.event.comment.user.login) &&
@@ -30,7 +33,9 @@ jobs:
         github.event.pull_request.head.repo.full_name == github.repository) ||
        (github.event_name == 'issue_comment' &&
         github.event.issue.pull_request &&
-        startsWith(github.event.comment.body, '@claude review')))
+        (startsWith(format('{0} ', github.event.comment.body), '@claude review ') ||
+         startsWith(github.event.comment.body, fromJSON('"@claude review\r"')) ||
+         startsWith(github.event.comment.body, fromJSON('"@claude review\n"')))))
     # Job-level, so it applies only to runs that pass the if above: an ordinary comment
     # (or the review's own summary comment) cannot cancel a review in progress.
     # The group spells the PR number out: concurrency cannot read env.
